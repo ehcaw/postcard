@@ -29,3 +29,21 @@ describe("app Worker", () => {
     expect(row?.n).toBe(1);
   });
 });
+
+describe("prototype wrapper /a/proto (ticket 3)", () => {
+  it("embeds a signed, sandboxed iframe on the artifact's subdomain", async () => {
+    const res = await exports.default.fetch("https://shard.wache.dev/a/proto?c=abc&ttl=60");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toContain("frame-src https://*.pointer.ink");
+    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    const html = await res.text();
+    const src = /<iframe src="([^"]+)" sandbox="([^"]+)"/.exec(html);
+    expect(src?.[1]).toMatch(/^https:\/\/abc\.pointer\.ink\/t\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/index\.html$/);
+    expect(src?.[2]).toBe("allow-scripts allow-same-origin allow-forms allow-popups allow-downloads");
+  });
+
+  it("rejects content ids that aren't DNS-safe", async () => {
+    const res = await exports.default.fetch("https://shard.wache.dev/a/proto?c=Bad.Host");
+    expect(res.status).toBe(400);
+  });
+});
