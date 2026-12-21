@@ -1,0 +1,19 @@
+// Content Worker: untrusted files. Serves *.pointer.ink (route added in ticket 2).
+// It binds R2 only. It must never get a D1 binding (see DESIGN.md).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "shard-content",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "port": 8788, "inspector_port": 9230 },
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      // Placeholder until ticket 2 creates the real bucket. Same bucket as the app Worker.
+      // R2 bindings can't be read-only, so the content Worker only reads by convention.
+      "bucket_name": "shard-files"
+    }
+  ]
+}

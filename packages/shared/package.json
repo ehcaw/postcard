@@ -1,0 +1,15 @@
+{
+  "name": "@shard/shared",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "typescript": "7.0.2",
+    "@cloudflare/workers-types": "5.20261203.1"
+  }
+}

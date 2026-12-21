@@ -1,0 +1,26 @@
+// App Worker: trusted. Serves shard.wache.dev (route added in ticket 2).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "shard-app",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Nothing may bypass Cloudflare Access (see DESIGN.md).
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "port": 8787, "inspector_port": 9229 },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shard",
+      // Placeholder until ticket 2 creates the real database.
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "FILES",
+      // Placeholder until ticket 2 creates the real bucket.
+      "bucket_name": "shard-files"
+    }
+  ]
+}

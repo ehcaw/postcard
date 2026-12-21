@@ -1,0 +1,17 @@
+{
+  "name": "shard",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "check": "pnpm -r run typecheck && pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "types": "pnpm -r run types",
+    "dev:app": "pnpm --filter @shard/app dev",
+    "dev:content": "pnpm --filter @shard/content dev"
+  }
+}
