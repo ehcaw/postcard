@@ -15,8 +15,10 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **RBAC on artifacts.** Access comes from a workspace role or a grant on a single artifact.
 - **Owned by a person or workspace.**
 - **Browser confirmation for wider access (for now).** Artifacts start private. `set_visibility` is an MCP tool, but going unlisted or public only takes effect after a click in the browser.
-- **One subdomain per artifact.** People share `shard.wache.dev/a/<id>`, a wrapper page that holds the login and access check. It shows the content in an iframe from `<id>.pointer.ink`, on a separate domain, so artifacts can't read each other's storage or reach the login session. One wildcard DNS record covers every artifact.
+- **One subdomain per artifact.** People share `shard.wache.dev/a/<id>`, a wrapper page that holds the login and access check. It shows the content in an iframe from `<content_id>.pointer.ink`, on a separate domain, so artifacts can't read each other's storage or reach the login session. One wildcard DNS record covers every artifact.
 - **Host-only login cookie.** `wache.dev` also hosts other sites, so the session cookie uses the `__Host-` prefix and is never set for the parent domain.
+- **D1 for metadata, R2 for files,** aiming to stay on Cloudflare's free tier.
+- **No internet access from artifacts.** They use preset themes and their own files instead of CDNs. We can loosen this later.
 - **WorkOS for OAuth.**
 - **Closed beta first,** to limit abuse.
 
@@ -25,7 +27,6 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - [ ] **Ownership:** every user gets a personal workspace, so every artifact has a workspace as its owner.
 - [ ] **Roles:** owner, editor, viewer. Unlisted links only ever grant viewing.
 - [ ] **Source formats:** slides and spreadsheets are stored as text (Markdown, CSV/JSON). Office files are download-only.
-- [ ] **Storage:** metadata in D1, file contents in R2.
 
 ## Non-goals for v1
 
@@ -43,7 +44,9 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - [ ] Set up `pointer.ink` as its own Cloudflare zone, with a wildcard DNS record and Worker route, used only for artifact content
 - [ ] DNS-safe artifact IDs (lowercase letters and numbers)
 - [ ] Wrapper page at `/a/<id>`, with HTML rendered in an iframe on the artifact's subdomain
-- [ ] Throwaway prototype of private access: wrapper to iframe token handoff, with a multi-file page, in Safari, Chrome, and Firefox
+- [ ] Cloudflare Access on the wrapper page, limited to me until milestone 3
+- [ ] One default theme
+- [ ] Prototype first: wrapper to iframe token handoff, with a multi-file page, in Safari, Chrome, and Firefox
 
 **Done when** I can ask an agent for a page and open its link, and one artifact can't read another's storage.
 

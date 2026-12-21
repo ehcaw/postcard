@@ -1,0 +1,150 @@
+# Shard System Design
+
+Status: agreed for milestone 1, not yet proven. See [ROADMAP.md](ROADMAP.md) for scope.
+
+## Overview
+
+```mermaid
+flowchart LR
+  Agent[MCP client] -->|/mcp| App
+  Viewer[Browser] -->|/a/id| App
+  Viewer -->|iframe, signed URL| Content
+  App[App Worker<br/>shard.wache.dev] --> D1[(D1<br/>metadata)]
+  App -->|read and write| R2[(R2<br/>files)]
+  Content[Content Worker<br/>*.pointer.ink] -->|read only| R2
+  App -.->|milestone 3| WorkOS
+```
+
+There are two Workers:
+
+- **App Worker** is trusted. It handles MCP, login, access checks, the wrapper page, and all writes.
+- **Content Worker** serves untrusted files. It has no D1 binding and no login session. It verifies a signed URL, reads a file from R2, and returns it. R2 bindings can't be made read-only, so "read only" is a rule in our code.
+
+## Viewing an artifact
+
+1. The browser opens `shard.wache.dev/a/<id>`.
+2. The App Worker loads the artifact from D1 and checks access.
+3. It signs a one-hour token containing `content_id`, `version_id`, and `exp`. This happens on every page load, so the share link itself never changes or expires.
+4. The wrapper page loads an iframe from `<content_id>.pointer.ink/t/<token>/index.html`.
+5. The Content Worker checks the signature, the expiry, and that the hostname matches `content_id`, then serves the file.
+
+Every artifact uses this path, including public ones, so there is only one flow to get right.
+
+- **Token in the path, not a cookie.** Relative URLs such as `style.css` keep the token automatically, and nothing depends on third-party cookies. Root-relative URLs such as `/style.css` lose it, so publishing warns about them.
+- **Signed with a key pair.** The App Worker holds the private key. The Content Worker holds only the public key, so it can't issue tokens.
+- **Revocation isn't instant.** A page that is already open keeps working until its token expires. Files loaded after expiry fail.
+- **Separate `content_id`.** For an unlisted artifact, the ID in the link is the secret. Hostnames are visible to DNS resolvers, so the hostname uses a different random ID.
+
+### Headers
+
+- Content: `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`, and this policy:
+
+  ```
+  Content-Security-Policy:
+    default-src 'self' 'unsafe-inline' data: blob:;
+    form-action 'none';
+    base-uri 'none';
+    frame-ancestors https://shard.wache.dev
+  ```
+
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink`, so an artifact can't navigate its iframe to another site
+- Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
+
+### No internet access
+
+Artifacts can only load their own files. Scripts, styles, fonts, images, and `fetch` calls to other sites are blocked. Inline code works, and links to other sites work if they open in a new tab.
+
+- **Themes replace CDNs.** Shard provides preset themes. The chosen theme's CSS is copied into the version at publish time, so later theme changes don't alter old versions.
+- **Agents are told.** Tool descriptions state the rule, and `create` and `edit` return warnings listing any external URLs found.
+- This can be loosened later if it proves too strict.
+
+## Storage
+
+### R2
+
+```
+c/<content_id>/blobs/<sha256>
+c/<content_id>/versions/<version_id>/manifest.json
+uploads/<upload_id>
+```
+
+The manifest maps each path to a blob hash, size, and content type. An edit writes only the changed files plus a new manifest. Blobs are never shared between artifacts, which keeps deletion simple.
+
+### D1
+
+| Table | Main columns | Milestone |
+|---|---|---|
+| `artifacts` | `id`, `content_id`, `workspace_id`, `created_by`, `title`, `format`, `visibility`, `current_version_id`, `deleted_at` | 1 |
+| `versions` | `id`, `artifact_id`, `number`, `created_by`, `created_at` | 1 |
+| `users` | `id`, `workos_user_id`, `email` | 3 |
+| `workspaces` | `id`, `name`, `personal` | 3 |
+| `memberships` | `workspace_id`, `user_id`, `role` | 3 |
+| `grants` | `artifact_id`, `email`, `user_id`, `role` | 3 |
+| `visibility_requests` | `id`, `artifact_id`, `requested_by`, `visibility`, `expires_at` | 3 |
+
+Milestone 1 uses one fixed workspace and user ID, so ownership doesn't need a rewrite later.
+
+IDs are random, with at least 100 bits, in lowercase letters and numbers.
+
+## Publishing
+
+1. Validate paths, sizes, and content types.
+2. Write new blobs to R2, then the manifest.
+3. In one D1 batch, insert the version and move `current_version_id`, both only if it still names the base version.
+4. If no row changed, return a conflict that names the live version.
+
+Viewers never see a half-published version, because the pointer moves last. A failed publish can leave unused files in R2, to be cleaned up later. `version_id` is random, so concurrent publishes can't overwrite each other's manifest. `number` is for display, and is always one more than the highest so far, even after a rollback.
+
+## MCP tools
+
+| Tool | Input | Returns | Milestone |
+|---|---|---|---|
+| `create` | `title`, `format`, `files`, `theme?` | `id`, `url`, `version`, `warnings` | 1 |
+| `read` | `id`, `path?`, `version?` | file list, or one file | 1 |
+| `list` | `cursor?` | artifacts | 1 |
+| `edit` | `id`, `base_version`, `edits` | `version`, `url`, `warnings` | 2 |
+| `list_versions` | `id` | versions | 2 |
+| `rollback` | `id`, `version` | `version`, `url` | 2 |
+| `delete` | `id` | confirmation | 2 |
+| `share`, `revoke` | `id`, `email`, `role?` | current access | 3 |
+| `set_visibility` | `id`, `visibility` | confirmation link, if access widens | 3 |
+| `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
+
+- Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
+- Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. All edits apply, or none do.
+- The server is stateless: each call carries its credentials and leaves no session behind.
+
+## Identity and access
+
+**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers.
+
+**Milestone 3:** WorkOS issues the tokens, and the App Worker verifies them on each MCP call. The web login sets the `__Host-` session cookie.
+
+All access checks go through one function, used by both MCP and the web:
+
+```
+can(user, action, artifact) =
+  (action is view and visibility is public or unlisted)
+  or the user's workspace role allows it
+  or the user's grant on the artifact allows it
+```
+
+How workspace roles apply to private artifacts is still an open question in the roadmap.
+
+## Formats
+
+The source file is the truth. Rendering to HTML happens at publish time, and the output is stored alongside the source. The Content Worker then only ever serves files and knows nothing about formats. If a renderer improves, old versions can be rendered again.
+
+## Limits
+
+- 5 MB per file and 25 MB per version
+- 1 MB of text per `create` or `edit` call. Larger files use presigned uploads, which go straight to R2.
+
+The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Viewing should fit easily. Publishing is the risk, because it parses, hashes, and renders. If it goes over, move rendering into the viewer's browser or upgrade to the Workers paid plan.
+
+## To prove in milestone 1
+
+- The signed-path iframe works with a multi-file page in Safari, Chrome, and Firefox.
+- Browser storage inside the iframe behaves acceptably, especially in Safari.
+- One artifact can't read another's storage or files.
+- Publishing 1 MB of text stays under 10 ms of CPU.
