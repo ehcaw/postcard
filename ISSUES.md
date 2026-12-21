@@ -4,7 +4,7 @@
 
 **Done when** I can ask an agent for a page and open its link, and one artifact can't read another's storage. See [DESIGN.md](DESIGN.md).
 
-- [ ] **1.** Scaffold the repo
+- [x] **1.** Scaffold the repo
 - [ ] **2.** Set up Cloudflare
 - [ ] **3.** Prototype the signed iframe (after 1, 2)
 - [ ] **4.** Build storage and publishing (after 1, 3)
@@ -20,9 +20,9 @@
 
 ### 1. Scaffold the repo
 
-- [ ] TypeScript workspace with an app Worker, a content Worker, and a shared package
-- [ ] Both run locally with local D1 and R2
-- [ ] Type checking and tests run with one command
+- [x] TypeScript workspace with an app Worker, a content Worker, and a shared package
+- [x] Both run locally with local D1 and R2
+- [x] Type checking and tests run with one command
 
 **Accept when** a fresh clone can start both Workers and pass a sample test.
 

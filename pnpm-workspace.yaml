@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Only install releases that are at least two weeks old (in minutes).
+minimumReleaseAge: 20160
+
+# Native binaries that wrangler and vitest need.
+allowBuilds:
+  esbuild: true
+  workerd: true
