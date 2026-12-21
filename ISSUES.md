@@ -5,7 +5,7 @@
 **Done when** I can ask an agent for a page and open its link, and one artifact can't read another's storage. See [DESIGN.md](DESIGN.md).
 
 - [x] **1.** Scaffold the repo
-- [ ] **2.** Set up Cloudflare
+- [x] **2.** Set up Cloudflare
 - [ ] **3.** Prototype the signed iframe (after 1, 2)
 - [ ] **4.** Build storage and publishing (after 1, 3)
 - [ ] **5.** Build signed tokens (after 1, 3)
@@ -28,12 +28,12 @@
 
 ### 2. Set up Cloudflare
 
-- [ ] Buy `pointer.ink` or choose another content domain, and add it as its own zone
-- [ ] Wildcard DNS record and Worker route for `*.pointer.ink`
-- [ ] Route `shard.wache.dev` to the app Worker
-- [ ] Create the D1 database and a private R2 bucket
-- [ ] Cloudflare Access on `shard.wache.dev/a/*`, allowing only my email. `/mcp` stays outside it.
-- [ ] Turn off `workers.dev` and preview URLs for both Workers, so nothing bypasses Access
+- [x] Buy `pointer.ink` or choose another content domain, and add it as its own zone
+- [x] Wildcard DNS record and Worker route for `*.pointer.ink`
+- [x] Route `shard.wache.dev` to the app Worker
+- [x] Create the D1 database and a private R2 bucket
+- [x] Cloudflare Access on `shard.wache.dev/a/*`, allowing only my email. `/mcp` stays outside it.
+- [x] Turn off `workers.dev` and preview URLs for both Workers, so nothing bypasses Access
 
 **Accept when** both hostnames reach their Worker over HTTPS, and `/a/test` asks me to log in.
 

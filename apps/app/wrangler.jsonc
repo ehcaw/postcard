@@ -1,4 +1,4 @@
-// App Worker: trusted. Serves shard.wache.dev (route added in ticket 2).
+// App Worker: trusted. Serves shard.wache.dev as a custom domain (see docs/cloudflare-setup.md).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "shard-app",
@@ -8,18 +8,18 @@
   "workers_dev": false,
   "preview_urls": false,
   "dev": { "port": 8787, "inspector_port": 9229 },
+  // A custom domain binds exactly this hostname, so it can't catch other wache.dev sites.
+  "routes": [{ "pattern": "shard.wache.dev", "custom_domain": true }],
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "shard",
-      // Placeholder until ticket 2 creates the real database.
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "3c21af1b-b8eb-48c2-822d-72875119330a"
     }
   ],
   "r2_buckets": [
     {
       "binding": "FILES",
-      // Placeholder until ticket 2 creates the real bucket.
       "bucket_name": "shard-files"
     }
   ]

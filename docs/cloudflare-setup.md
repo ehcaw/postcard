@@ -223,6 +223,20 @@ Expected:
 
 When each check passes, tick the matching checkbox in ISSUES.md.
 
+## Current setup
+
+Done on 2026-12-21. Everything below passed the [verification](#verification) checks.
+
+| Thing | Value |
+|---|---|
+| Content domain | `pointer.ink` (registered at Namecheap, DNS on Cloudflare) |
+| App domain | `wache.dev` (registered at Namecheap, DNS moved to Cloudflare; other records left DNS only) |
+| D1 `database_id` | `3c21af1b-b8eb-48c2-822d-72875119330a` |
+| Access team domain | `wispy-fire-c761.cloudflareaccess.com` |
+| Access AUD tag (ticket 7) | `957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66` |
+
+The Worker routes come from the wrangler configs. Deploy with `pnpm deploy:app` and `pnpm deploy:content`.
+
 ## Rollback
 
 Everything here can be undone in the dashboard: delete the Access application and policy, the DNS record, the R2 bucket (it must be empty), and the D1 database (`npx wrangler d1 delete shard`). Remove a route or custom domain by deleting it from the config and redeploying, or under **Domains & Routes**.

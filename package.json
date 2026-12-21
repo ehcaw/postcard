@@ -12,6 +12,8 @@
     "test": "pnpm -r run test",
     "types": "pnpm -r run types",
     "dev:app": "pnpm --filter @shard/app dev",
-    "dev:content": "pnpm --filter @shard/content dev"
+    "dev:content": "pnpm --filter @shard/content dev",
+    "deploy:app": "pnpm --filter @shard/app exec wrangler deploy",
+    "deploy:content": "pnpm --filter @shard/content exec wrangler deploy"
   }
 }

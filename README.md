@@ -30,4 +30,4 @@ Tests run inside the Workers runtime with [`@cloudflare/vitest-plugin`](https://
 
 After changing a `wrangler.jsonc`, regenerate the binding types with `pnpm types` and commit the updated `worker-configuration.d.ts`.
 
-The D1 `database_id` and R2 bucket name in the Wrangler configs are placeholders until the Cloudflare resources exist (ticket 2). Both configs set `workers_dev` and `preview_urls` to `false`, so nothing can bypass Cloudflare Access.
+The Wrangler configs point at the real D1 database, R2 bucket, and routes, set up as in [docs/cloudflare-setup.md](docs/cloudflare-setup.md). `wrangler dev` still uses local storage only. Deploy with `pnpm deploy:app` and `pnpm deploy:content`. Both configs set `workers_dev` and `preview_urls` to `false`, so nothing can bypass Cloudflare Access.
