@@ -62,9 +62,9 @@ Depends on: 1, 3
 
 Depends on: 1, 3
 
-- [ ] Sign with a private key, verify with a public key
-- [ ] Token holds `content_id`, `version_id`, and a one-hour expiry
-- [ ] Private key stored as a secret on the app Worker only
+- [x] Sign with a private key, verify with a public key
+- [x] Token holds `content_id`, `version_id`, and a one-hour expiry
+- [x] Private key stored as a secret on the app Worker only (binding and [docs](docs/cloudflare-setup.md#token-keys-ticket-5) done; the `wrangler secret put` step is still yours to run)
 
 **Accept when** tests reject expired, altered, and wrongly signed tokens.
 
