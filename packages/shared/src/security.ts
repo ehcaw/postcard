@@ -1,0 +1,37 @@
+/** Security settings from DESIGN.md ("Headers"). Ticket 3 tests them in real browsers. */
+
+export const APP_ORIGIN = "https://shard.wache.dev";
+
+/** content_id and other subdomain labels: lowercase letters and numbers only. */
+export const CONTENT_ID_PATTERN = /^[a-z0-9]{1,63}$/;
+
+/** CSP on every response from the content Worker, including errors. */
+export const CONTENT_CSP = [
+  "default-src 'self' 'unsafe-inline' data: blob:",
+  "form-action 'none'",
+  "base-uri 'none'",
+  `frame-ancestors ${APP_ORIGIN}`,
+].join("; ");
+
+/** Sets the content Worker's security headers on a Headers object. */
+export function setContentSecurityHeaders(headers: Headers): Headers {
+  headers.set("content-security-policy", CONTENT_CSP);
+  headers.set("referrer-policy", "no-referrer");
+  headers.set("x-content-type-options", "nosniff");
+  return headers;
+}
+
+/** CSP for the wrapper page. It has no scripts of its own. */
+export function wrapperCsp(contentDomain: string): string {
+  return [
+    "default-src 'none'",
+    "style-src 'unsafe-inline'",
+    `frame-src https://*.${contentDomain}`,
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'none'",
+  ].join("; ");
+}
+
+/** The iframe sandbox. Top-level navigation stays blocked. */
+export const IFRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads";

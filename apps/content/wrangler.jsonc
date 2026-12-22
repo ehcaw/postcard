@@ -7,6 +7,7 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
+  "vars": { "CONTENT_DOMAIN": "pointer.ink" },
   "dev": { "port": 8788, "inspector_port": 9230 },
   // Custom domains don't support wildcards, so this is a route on the proxied *.pointer.ink record.
   "routes": [{ "pattern": "*.pointer.ink/*", "zone_name": "pointer.ink" }],

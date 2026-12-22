@@ -1,4 +1,5 @@
 import { json, type HealthBody } from "@shard/shared";
+import { protoWrapper } from "./proto";
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -10,6 +11,9 @@ export default {
       const body: HealthBody = { ok: true, service: "app" };
       return json(body);
     }
+
+    // Ticket 3 prototype. Behind Cloudflare Access like the rest of /a/*.
+    if (url.pathname === "/a/proto") return protoWrapper(url, env);
 
     return json({ error: "not found" }, { status: 404 });
   },
