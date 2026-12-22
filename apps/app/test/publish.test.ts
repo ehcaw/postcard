@@ -1,0 +1,385 @@
+import {
+  CONTENT_ID_PATTERN,
+  DEFAULT_USER_ID,
+  DEFAULT_WORKSPACE_ID,
+  ID_LENGTH,
+  ID_PATTERN,
+  MAX_FILE_BYTES,
+  MAX_TEXT_BYTES_PER_CALL,
+  blobKey,
+  manifestKey,
+  randomId,
+  type Manifest,
+} from "@shard/shared";
+import { env } from "cloudflare:workers";
+import { beforeEach, describe, expect, it } from "vitest";
+import { publish, type PublishFile, type PublishResult, type Storage } from "../src/publish";
+
+const storage: Storage = { DB: env.DB, FILES: env.FILES };
+const MiB = 1024 * 1024;
+
+const file = (path: string, content: string | Uint8Array, contentType = "text/plain"): PublishFile => ({
+  path,
+  content,
+  contentType,
+});
+const page = (text: string) => file("index.html", `<h1>${text}</h1>`, "text/html; charset=utf-8");
+
+type Ok = Extract<PublishResult, { ok: true }>;
+
+function expectOk(result: PublishResult): Ok {
+  if (!result.ok) throw new Error(`expected ok, got ${JSON.stringify(result)}`);
+  return result;
+}
+
+async function create(files: PublishFile[] = [page("v1")]): Promise<Ok> {
+  return expectOk(await publish(storage, { title: "Test", format: "html", files }));
+}
+
+async function liveVersion(artifactId: string): Promise<string | null | undefined> {
+  const row = await env.DB.prepare("SELECT current_version_id FROM artifacts WHERE id = ?")
+    .bind(artifactId)
+    .first<{ current_version_id: string | null }>();
+  return row?.current_version_id;
+}
+
+async function count(table: "artifacts" | "versions"): Promise<number> {
+  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+async function manifestOf(result: Ok): Promise<Manifest> {
+  const object = await env.FILES.get(manifestKey(result.contentId, result.versionId));
+  if (!object) throw new Error("no manifest");
+  return object.json<Manifest>();
+}
+
+// Storage isn't reset between tests, so start each one empty.
+beforeEach(async () => {
+  await env.DB.batch([env.DB.prepare("DELETE FROM versions"), env.DB.prepare("DELETE FROM artifacts")]);
+  const keys = (await env.FILES.list()).objects.map((object) => object.key);
+  if (keys.length > 0) await env.FILES.delete(keys);
+});
+
+describe("randomId", () => {
+  it("has at least 100 bits in lowercase letters and digits", () => {
+    expect(ID_LENGTH * Math.log2(36)).toBeGreaterThanOrEqual(100);
+    const ids = Array.from({ length: 1000 }, randomId);
+    for (const id of ids) {
+      expect(id).toMatch(ID_PATTERN);
+      expect(id).toMatch(CONTENT_ID_PATTERN);
+    }
+    expect(new Set(ids).size).toBe(ids.length);
+    // 20,000 characters: every one of the 36 should show up.
+    expect(new Set(ids.join("")).size).toBe(36);
+  });
+
+  it("fixed milestone 1 IDs use the same format", () => {
+    expect(DEFAULT_WORKSPACE_ID).toMatch(ID_PATTERN);
+    expect(DEFAULT_USER_ID).toMatch(ID_PATTERN);
+  });
+});
+
+describe("create", () => {
+  it("writes blobs, the manifest, and rows for version 1", async () => {
+    const result = await create([page("hello"), file("css/site.css", "body{}", "text/css")]);
+    expect(result.number).toBe(1);
+    expect(result.artifactId).toMatch(ID_PATTERN);
+    expect(result.contentId).toMatch(CONTENT_ID_PATTERN);
+    expect(result.contentId).not.toBe(result.artifactId);
+
+    const artifact = await env.DB.prepare("SELECT * FROM artifacts WHERE id = ?").bind(result.artifactId).first();
+    expect(artifact).toMatchObject({
+      content_id: result.contentId,
+      workspace_id: DEFAULT_WORKSPACE_ID,
+      created_by: DEFAULT_USER_ID,
+      title: "Test",
+      format: "html",
+      visibility: "private",
+      current_version_id: result.versionId,
+      deleted_at: null,
+    });
+    const version = await env.DB.prepare("SELECT * FROM versions WHERE id = ?").bind(result.versionId).first();
+    expect(version).toMatchObject({ artifact_id: result.artifactId, number: 1, created_by: DEFAULT_USER_ID });
+
+    const manifest = await manifestOf(result);
+    expect(Object.keys(manifest.files).sort()).toEqual(["css/site.css", "index.html"]);
+    const entry = manifest.files["index.html"]!;
+    expect(entry).toMatchObject({ size: 14, contentType: "text/html; charset=utf-8" });
+    expect(entry.hash).toMatch(/^[0-9a-f]{64}$/);
+    const blob = await env.FILES.get(blobKey(result.contentId, entry.hash));
+    expect(await blob?.text()).toBe("<h1>hello</h1>");
+  });
+
+  it("requires index.html", async () => {
+    const result = await publish(storage, { title: "T", format: "html", files: [file("about.html", "x")] });
+    expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path: "index.html" }] });
+    expect(await count("artifacts")).toBe(0);
+  });
+
+  it("checks the title, format, and content type", async () => {
+    const result = await publish(storage, {
+      title: "  ",
+      format: "pdf",
+      files: [file("index.html", "x", "html")],
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok || result.error !== "invalid") return;
+    expect(result.issues).toHaveLength(3);
+  });
+
+  it("refuses the same path twice", async () => {
+    const result = await publish(storage, { title: "T", format: "html", files: [page("a"), page("b")] });
+    expect(result).toMatchObject({ ok: false, error: "invalid" });
+  });
+});
+
+describe("paths", () => {
+  const invalid = [
+    "../x",
+    "a/../b",
+    "./a",
+    "a/.",
+    "/abs",
+    "a//b",
+    "a/",
+    "",
+    "a\\b",
+    "a\u0000b",
+    "a\nb",
+    "a\u007fb",
+    "a?b",
+    "a#b",
+    "%2e%2e/x",
+    "x".repeat(257),
+  ];
+
+  it.each(invalid)("refuses %j and writes nothing", async (path) => {
+    const result = await publish(storage, { title: "T", format: "html", files: [page("x"), file(path, "x")] });
+    expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path }] });
+    expect(await count("artifacts")).toBe(0);
+    expect((await env.FILES.list()).objects).toHaveLength(0);
+  });
+
+  it("accepts nested paths and dots inside names", async () => {
+    const result = await create([page("x"), file("a/b.c/.well-known/x..y.txt", "x"), file("x".repeat(256), "y")]);
+    expect(Object.keys((await manifestOf(result)).files)).toHaveLength(3);
+  });
+
+  it("refuses invalid paths to delete", async () => {
+    const v1 = await create();
+    const result = await publish(storage, {
+      artifactId: v1.artifactId,
+      baseVersionId: v1.versionId,
+      files: [],
+      deletePaths: ["../index.html"],
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path: "../index.html" }] });
+  });
+});
+
+describe("limits", () => {
+  it("refuses a file over 5 MB", async () => {
+    const result = await publish(storage, {
+      title: "T",
+      format: "html",
+      files: [page("x"), file("big.bin", new Uint8Array(MAX_FILE_BYTES + 1), "application/octet-stream")],
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path: "big.bin" }] });
+  });
+
+  it("accepts a file of exactly 5 MB", async () => {
+    await create([page("x"), file("big.bin", new Uint8Array(MAX_FILE_BYTES), "application/octet-stream")]);
+  });
+
+  it("refuses more than 1 MB of text in one call", async () => {
+    const half = "a".repeat(MAX_TEXT_BYTES_PER_CALL / 2);
+    const result = await publish(storage, {
+      title: "T",
+      format: "html",
+      files: [page("x"), file("a.txt", half), file("b.txt", half)],
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid" });
+    if (result.ok || result.error !== "invalid") return;
+    expect(result.issues[0]?.message).toContain("text");
+  });
+
+  it("counts text as UTF-8 bytes", async () => {
+    // 350,000 three-byte characters: under 1 MB in characters, over it in bytes.
+    const result = await publish(storage, { title: "T", format: "html", files: [page("€".repeat(350_000))] });
+    expect(result).toMatchObject({ ok: false, error: "invalid" });
+  });
+
+  it("refuses a version over 25 MB, counting files kept from the base", async () => {
+    const chunk = (n: number) => file(`part${n}.bin`, new Uint8Array(4.5 * MiB).fill(n), "application/octet-stream");
+    const v1 = await create([page("x"), chunk(1), chunk(2), chunk(3), chunk(4), chunk(5)]);
+
+    const result = await publish(storage, {
+      artifactId: v1.artifactId,
+      baseVersionId: v1.versionId,
+      files: [chunk(6)],
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid" });
+    expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
+  });
+});
+
+describe("edit", () => {
+  it("merges changed files onto the base manifest", async () => {
+    const v1 = await create([page("v1"), file("a.css", "a1", "text/css"), file("b.js", "b", "text/javascript")]);
+    const before = await manifestOf(v1);
+
+    const v2 = expectOk(
+      await publish(storage, {
+        artifactId: v1.artifactId,
+        baseVersionId: v1.versionId,
+        files: [file("a.css", "a2", "text/css"), file("c.txt", "c")],
+        deletePaths: ["b.js"],
+      }),
+    );
+    expect(v2.contentId).toBe(v1.contentId);
+    expect(v2.number).toBe(2);
+    expect(await liveVersion(v1.artifactId)).toBe(v2.versionId);
+
+    const after = await manifestOf(v2);
+    expect(Object.keys(after.files).sort()).toEqual(["a.css", "c.txt", "index.html"]);
+    expect(after.files["index.html"]).toEqual(before.files["index.html"]);
+    expect(after.files["a.css"]?.hash).not.toBe(before.files["a.css"]?.hash);
+    // The old version's manifest is untouched.
+    expect(await manifestOf(v1)).toEqual(before);
+  });
+
+  it("refuses to delete a missing file or index.html", async () => {
+    const v1 = await create();
+    for (const deletePaths of [["nope.txt"], ["index.html"]]) {
+      const result = await publish(storage, {
+        artifactId: v1.artifactId,
+        baseVersionId: v1.versionId,
+        files: [],
+        deletePaths,
+      });
+      expect(result).toMatchObject({ ok: false, error: "invalid" });
+    }
+    expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
+  });
+
+  it("returns not-found for an unknown artifact", async () => {
+    const result = await publish(storage, { artifactId: randomId(), baseVersionId: randomId(), files: [page("x")] });
+    expect(result).toEqual({ ok: false, error: "not-found" });
+  });
+
+  it("numbers versions one more than the highest, even after a rollback", async () => {
+    const v1 = await create();
+    let base = v1.versionId;
+    for (const expected of [2, 3]) {
+      const next = expectOk(
+        await publish(storage, { artifactId: v1.artifactId, baseVersionId: base, files: [page(`v${expected}`)] }),
+      );
+      expect(next.number).toBe(expected);
+      base = next.versionId;
+    }
+    // A rollback (milestone 2) moves the pointer back without deleting versions.
+    await env.DB.prepare("UPDATE artifacts SET current_version_id = ? WHERE id = ?")
+      .bind(v1.versionId, v1.artifactId)
+      .run();
+    const v4 = expectOk(
+      await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v4")] }),
+    );
+    expect(v4.number).toBe(4);
+  });
+});
+
+describe("conflicts", () => {
+  it("rejects a stale base version and names the live one", async () => {
+    const v1 = await create();
+    const v2 = expectOk(
+      await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] }),
+    );
+    const stale = await publish(storage, {
+      artifactId: v1.artifactId,
+      baseVersionId: v1.versionId,
+      files: [page("v3")],
+    });
+    expect(stale).toEqual({ ok: false, error: "conflict", liveVersionId: v2.versionId });
+    expect(await liveVersion(v1.artifactId)).toBe(v2.versionId);
+    expect(await count("versions")).toBe(2);
+  });
+
+  it("rejects in the D1 batch when another publish lands after the early check", async () => {
+    const v1 = await create();
+    let rival: Ok | undefined;
+    // Run a competing publish while ours is writing its manifest.
+    const racingFiles = {
+      head: (key: string) => env.FILES.head(key),
+      get: (key: string) => env.FILES.get(key),
+      put: async (key: string, value: string | Uint8Array, options?: R2PutOptions) => {
+        if (key.endsWith("manifest.json") && !rival) {
+          rival = expectOk(
+            await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("rival")] }),
+          );
+        }
+        return env.FILES.put(key, value, options);
+      },
+    } as unknown as R2Bucket;
+
+    const result = await publish(
+      { DB: env.DB, FILES: racingFiles },
+      { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("mine")] },
+    );
+    expect(result).toEqual({ ok: false, error: "conflict", liveVersionId: rival?.versionId });
+    expect(await liveVersion(v1.artifactId)).toBe(rival?.versionId);
+    expect(await count("versions")).toBe(2);
+  });
+});
+
+describe("failed publishes leave the live version unchanged", () => {
+  it("when R2 fails to write the manifest", async () => {
+    const v1 = await create();
+    const failingFiles = {
+      head: (key: string) => env.FILES.head(key),
+      get: (key: string) => env.FILES.get(key),
+      put: (key: string, value: string | Uint8Array, options?: R2PutOptions) =>
+        key.endsWith("manifest.json") ? Promise.reject(new Error("injected R2 failure")) : env.FILES.put(key, value, options),
+    } as unknown as R2Bucket;
+
+    await expect(
+      publish(
+        { DB: env.DB, FILES: failingFiles },
+        { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] },
+      ),
+    ).rejects.toThrow("injected R2 failure");
+    expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
+    expect(await count("versions")).toBe(1);
+  });
+
+  it("when the D1 batch fails, the version insert is rolled back too", async () => {
+    const v1 = await create();
+    // Same database, but every batch ends with a statement that fails.
+    const failingDb = {
+      prepare: (query: string) => env.DB.prepare(query),
+      batch: (statements: D1PreparedStatement[]) =>
+        env.DB.batch([...statements, env.DB.prepare("INSERT INTO no_such_table VALUES (1)")]),
+    } as unknown as D1Database;
+
+    await expect(
+      publish(
+        { DB: failingDb, FILES: env.FILES },
+        { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] },
+      ),
+    ).rejects.toThrow();
+    expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
+    expect(await count("versions")).toBe(1);
+  });
+
+  it("when validation fails", async () => {
+    const v1 = await create();
+    const result = await publish(storage, {
+      artifactId: v1.artifactId,
+      baseVersionId: v1.versionId,
+      files: [page("v2"), file("../x", "x")],
+    });
+    expect(result).toMatchObject({ ok: false, error: "invalid" });
+    expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
+    expect(await count("versions")).toBe(1);
+  });
+});
