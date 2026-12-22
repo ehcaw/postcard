@@ -1,0 +1,21 @@
+/** Publishing limits from DESIGN.md ("Limits"). 1 MB here means 1 MiB. */
+
+const MiB = 1024 * 1024;
+
+/** Largest single file, in bytes. */
+export const MAX_FILE_BYTES = 5 * MiB;
+
+/** Largest version (every file in its manifest, including unchanged ones), in bytes. */
+export const MAX_VERSION_BYTES = 25 * MiB;
+
+/** Most text (UTF-8 bytes of string contents) accepted in one publish call. */
+export const MAX_TEXT_BYTES_PER_CALL = 1 * MiB;
+
+/** Longest file path, in characters. */
+export const MAX_PATH_LENGTH = 256;
+
+/** Most files in one version. */
+export const MAX_FILES_PER_VERSION = 1000;
+
+/** Longest artifact title, in characters. */
+export const MAX_TITLE_LENGTH = 200;

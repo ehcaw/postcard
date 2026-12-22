@@ -15,7 +15,8 @@
     {
       "binding": "DB",
       "database_name": "shard",
-      "database_id": "3c21af1b-b8eb-48c2-822d-72875119330a"
+      "database_id": "3c21af1b-b8eb-48c2-822d-72875119330a",
+      "migrations_dir": "migrations"
     }
   ],
   "r2_buckets": [
