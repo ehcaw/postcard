@@ -223,6 +223,22 @@ Expected:
 
 When each check passes, tick the matching checkbox in ISSUES.md.
 
+## Token keys (ticket 5)
+
+View tokens are signed with an Ed25519 key pair (see [`packages/shared/src/token.ts`](../packages/shared/src/token.ts)). The app Worker holds the private key. The content Worker holds only the public key, so it can check tokens but never issue them. Not done yet: run these two steps yourself.
+
+1. Generate a pair: `node scripts/gen-token-keys.mjs`. It prints a `PRIVATE` and a `PUBLIC` JWK.
+2. Store the private key as a secret on the **app Worker only**, pasting the `PRIVATE` line when asked:
+
+   ```sh
+   pnpm --filter @shard/app exec wrangler secret put TOKEN_PRIVATE_KEY
+   ```
+
+   Never commit it, and never put it on the content Worker.
+3. Put the `PUBLIC` line in `apps/content/wrangler.jsonc` as `vars.TOKEN_PUBLIC_KEY` (it is public, so it is committed), then run `pnpm types` and deploy the content Worker.
+
+Until step 3 is done, every token fails to verify. Tests don't need either step: each run makes its own throwaway key pair in `vitest.config.ts`. To rotate, repeat all three steps and deploy both Workers. Tokens signed with the old key stop working, and they last an hour at most anyway.
+
 ## Current setup
 
 Done on 2026-12-21. Everything below passed the [verification](#verification) checks.

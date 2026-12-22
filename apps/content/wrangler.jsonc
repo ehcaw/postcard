@@ -7,7 +7,13 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "vars": { "CONTENT_DOMAIN": "pointer.ink" },
+  "vars": {
+    "CONTENT_DOMAIN": "pointer.ink",
+    // Ed25519 public JWK that checks view tokens (ticket 5). It is public, so it is a plain var.
+    // Generate the pair with scripts/gen-token-keys.mjs. The private key is a secret on the app Worker only.
+    // Until this is set, every token fails to verify.
+    "TOKEN_PUBLIC_KEY": "unset: run scripts/gen-token-keys.mjs"
+  },
   "dev": { "port": 8788, "inspector_port": 9230 },
   // Custom domains don't support wildcards, so this is a route on the proxied *.pointer.ink record.
   "routes": [{ "pattern": "*.pointer.ink/*", "zone_name": "pointer.ink" }],
