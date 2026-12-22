@@ -41,8 +41,8 @@
 
 Depends on: 1, 2
 
-- [ ] Hard-coded page with separate CSS, JS module, image, and font files, loaded through `/t/<token>/`
-- [ ] The design's CSP and sandbox settings applied
+- [x] Hard-coded page with separate CSS, JS module, image, and font files, loaded through `/t/<token>/`
+- [x] The design's CSP and sandbox settings applied
 - [ ] Tried in Safari, Chrome, and Firefox, including `localStorage`
 
 **Accept when** the results are written into DESIGN.md, and any design change is made before ticket 4 starts.

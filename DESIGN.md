@@ -58,6 +58,20 @@ Artifacts can only load their own files. Scripts, styles, fonts, images, and `fe
 - **Agents are told.** Tool descriptions state the rule, and `create` and `edit` return warnings listing any external URLs found.
 - This can be loosened later if it proves too strict.
 
+### Prototype results
+
+Ticket 3 tested this flow with a hard-coded multi-file page (`prototype/signed-iframe`), served through `/t/<token>/` with the headers and sandbox above.
+
+| Check | Chrome 159 (macOS) | Safari | Firefox |
+| --- | --- | --- | --- |
+| Inline script, relative module, stylesheet, font, subfolder image, own `fetch` | works | not yet tested | not yet tested |
+| Root-relative URL loses the token | 404, as expected | not yet tested | not yet tested |
+| `fetch`, image, and script from another site | blocked | not yet tested | not yet tested |
+| `localStorage`, `sessionStorage`, IndexedDB, partitioned cookie | work on first load | not yet tested | not yet tested |
+| Wrong host, expired token | 403 (checked with curl) | n/a | n/a |
+
+No design change is needed so far. Safari and Firefox results, plus persistence across a browser restart, are still to be added.
+
 ## Storage
 
 ### R2
