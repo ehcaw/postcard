@@ -7,7 +7,7 @@
 - [x] **1.** Scaffold the repo
 - [x] **2.** Set up Cloudflare
 - [ ] **3.** Prototype the signed iframe (after 1, 2)
-- [ ] **4.** Build storage and publishing (after 1, 3)
+- [x] **4.** Build storage and publishing (after 1, 3)
 - [ ] **5.** Build signed tokens (after 1, 3)
 - [ ] **6.** Build the content Worker (after 4, 5)
 - [ ] **7.** Build the wrapper page (after 4, 5, 6)
@@ -51,10 +51,10 @@ Depends on: 1, 2
 
 Depends on: 1, 3
 
-- [ ] D1 migration for `artifacts` and `versions`
-- [ ] Random, DNS-safe IDs
-- [ ] Publish function: validate, write blobs, write manifest, then move the pointer
-- [ ] Path, file size, version size, and text size limits enforced
+- [x] D1 migration for `artifacts` and `versions`
+- [x] Random, DNS-safe IDs
+- [x] Publish function: validate, write blobs, write manifest, then move the pointer
+- [x] Path, file size, version size, and text size limits enforced
 
 **Accept when** tests show that a failed publish leaves the live version unchanged, a stale base version is rejected, and invalid paths such as `../x` are refused.
 
