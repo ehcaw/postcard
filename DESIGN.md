@@ -133,7 +133,7 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 
 ## Identity and access
 
-**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers.
+**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) on everything under `/a`, so a mistake in the Access rules doesn't expose artifacts. Who may log in is decided only by the Access policy.
 
 **Milestone 3:** WorkOS issues the tokens, and the App Worker verifies them on each MCP call. The web login sets the `__Host-` session cookie.
 

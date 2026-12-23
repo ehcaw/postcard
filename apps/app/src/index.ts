@@ -1,5 +1,5 @@
 import { json, type HealthBody } from "@shard/shared";
-import { protoWrapper } from "./proto";
+import { handleArtifactRoute } from "./wrapper";
 
 export default {
   async fetch(request, env): Promise<Response> {
@@ -12,8 +12,7 @@ export default {
       return json(body);
     }
 
-    // Ticket 3 prototype. Behind Cloudflare Access like the rest of /a/*.
-    if (url.pathname === "/a/proto") return protoWrapper(url, env);
+    if (url.pathname === "/a" || url.pathname.startsWith("/a/")) return handleArtifactRoute(request, url, env);
 
     return json({ error: "not found" }, { status: 404 });
   },

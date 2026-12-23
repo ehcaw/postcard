@@ -82,9 +82,9 @@ Depends on: 4, 5
 
 Depends on: 4, 5, 6
 
-- [ ] `/a/<id>` loads the artifact, signs a token, and shows the iframe
-- [ ] Verify the Cloudflare Access token in the Worker, not just at the edge
-- [ ] Title, not-found page, and a layout that works on a phone
+- [x] `/a/<id>` loads the artifact, signs a token, and shows the iframe
+- [x] Verify the Cloudflare Access token in the Worker, not just at the edge
+- [x] Title, not-found page, and a layout that works on a phone
 
 **Accept when** a published artifact opens from its link on desktop and phone.
 
