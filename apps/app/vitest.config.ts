@@ -17,6 +17,7 @@ export default defineConfig(async () => {
           bindings: {
             PROTO_TOKEN_KEY: "test-key",
             TOKEN_PRIVATE_KEY: testKey,
+            MCP_SECRET: "test-secret-".repeat(4),
             TEST_MIGRATIONS: migrations,
           },
         },

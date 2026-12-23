@@ -10,8 +10,8 @@
 - [x] **4.** Build storage and publishing (after 1, 3)
 - [x] **5.** Build signed tokens (after 1, 3)
 - [x] **6.** Build the content Worker (after 4, 5)
-- [ ] **7.** Build the wrapper page (after 4, 5, 6)
-- [ ] **8.** Build the MCP server with `create` (after 4)
+- [x] **7.** Build the wrapper page (after 4, 5, 6)
+- [x] **8.** Build the MCP server with `create` (after 4)
 - [ ] **9.** Add `read` and `list` (after 8)
 - [ ] **10.** Add the default theme and warnings (after 8)
 - [ ] **11.** Prove the milestone (after 6, 7, 8, 9, 10)
@@ -64,7 +64,7 @@ Depends on: 1, 3
 
 - [x] Sign with a private key, verify with a public key
 - [x] Token holds `content_id`, `version_id`, and a one-hour expiry
-- [x] Private key stored as a secret on the app Worker only (binding and [docs](docs/cloudflare-setup.md#token-keys-ticket-5) done; the `wrangler secret put` step is still yours to run)
+- [x] Private key stored as a secret on the app Worker only ([docs](docs/cloudflare-setup.md#token-keys-ticket-5))
 
 **Accept when** tests reject expired, altered, and wrongly signed tokens.
 
@@ -92,9 +92,9 @@ Depends on: 4, 5, 6
 
 Depends on: 4
 
-- [ ] Stateless `/mcp` endpoint protected by a bearer secret
-- [ ] `create` publishes HTML and returns the ID, URL, version, and warnings
-- [ ] Tool description explains the no-internet rule and relative paths
+- [x] Stateless `/mcp` endpoint protected by a bearer secret
+- [x] `create` publishes HTML and returns the ID, URL, version, and warnings
+- [x] Tool description explains the no-internet rule and relative paths
 
 **Accept when** Claude Code can create an artifact, and a request with a missing or wrong secret is refused.
 

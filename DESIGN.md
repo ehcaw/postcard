@@ -129,7 +129,9 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
 - Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. All edits apply, or none do.
-- The server is stateless: each call carries its credentials and leaves no session behind.
+- `create` takes text files only, and sets content types from file extensions. `format` defaults to `html`. `version` is the version ID.
+- The server is stateless: each call carries its credentials and leaves no session behind. It uses the official MCP SDK, and serves both the 2026-07-28 protocol and older clients.
+- `/mcp` refuses requests whose `Origin` is another site, and refuses everything if the secret is missing or shorter than 32 characters.
 
 ## Identity and access
 
