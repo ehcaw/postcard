@@ -37,7 +37,7 @@ describe("content Worker", () => {
   });
 });
 
-describe("signed paths (ticket 3 prototype)", () => {
+describe("prototype paths /p/ (ticket 3)", () => {
   beforeAll(async () => {
     await env.FILES.put("proto/index.html", "<h1>hi</h1>", { httpMetadata: { contentType: "text/html; charset=utf-8" } });
     await env.FILES.put("proto/lib/util.js", "export {}", { httpMetadata: { contentType: "text/javascript" } });
@@ -45,7 +45,7 @@ describe("signed paths (ticket 3 prototype)", () => {
 
   it("serves a file for a valid token on the matching host", async () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: hour() });
-    const res = await get(`https://abc.pointer.ink/t/${token}/index.html`);
+    const res = await get(`https://abc.pointer.ink/p/${token}/index.html`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(await res.text()).toBe("<h1>hi</h1>");
@@ -54,20 +54,20 @@ describe("signed paths (ticket 3 prototype)", () => {
 
   it("serves nested paths", async () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: hour() });
-    const res = await get(`https://abc.pointer.ink/t/${token}/lib/util.js`);
+    const res = await get(`https://abc.pointer.ink/p/${token}/lib/util.js`);
     expect(res.status).toBe(200);
   });
 
   it("rejects a token for another artifact's hostname", async () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: hour() });
-    const res = await get(`https://xyz.pointer.ink/t/${token}/index.html`);
+    const res = await get(`https://xyz.pointer.ink/p/${token}/index.html`);
     expect(res.status).toBe(403);
     expectSecurityHeaders(res);
   });
 
   it("rejects an expired token", async () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: Math.floor(Date.now() / 1000) - 1 });
-    const res = await get(`https://abc.pointer.ink/t/${token}/index.html`);
+    const res = await get(`https://abc.pointer.ink/p/${token}/index.html`);
     expect(res.status).toBe(403);
     expect(await res.text()).toContain("expired");
   });
@@ -76,13 +76,13 @@ describe("signed paths (ticket 3 prototype)", () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: hour() });
     const [, sig] = token.split(".");
     const forged = btoa(JSON.stringify({ c: "abc", v: "proto", exp: hour() + 999 })).replace(/=+$/, "");
-    const res = await get(`https://abc.pointer.ink/t/${forged}.${sig}/index.html`);
+    const res = await get(`https://abc.pointer.ink/p/${forged}.${sig}/index.html`);
     expect(res.status).toBe(403);
   });
 
   it("rejects a token signed with another key", async () => {
     const token = await signProtoToken("other-key", { c: "abc", v: "proto", exp: hour() });
-    const res = await get(`https://abc.pointer.ink/t/${token}/index.html`);
+    const res = await get(`https://abc.pointer.ink/p/${token}/index.html`);
     expect(res.status).toBe(403);
   });
 
@@ -90,7 +90,7 @@ describe("signed paths (ticket 3 prototype)", () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: hour() });
     // "lib/../x" never arrives as such: URL parsing resolves dot segments first.
     for (const path of ["missing.html", "lib/%2E%2E%2Findex.html", ".hidden", "lib//util.js", "a%20b.txt", ""]) {
-      const res = await get(`https://abc.pointer.ink/t/${token}/${path}`);
+      const res = await get(`https://abc.pointer.ink/p/${token}/${path}`);
       expect(res.status, path).toBe(404);
       expectSecurityHeaders(res);
     }
@@ -98,7 +98,7 @@ describe("signed paths (ticket 3 prototype)", () => {
 
   it("refuses hosts outside the content domain", async () => {
     const token = await signProtoToken(KEY, { c: "abc", v: "proto", exp: hour() });
-    const res = await get(`https://abc.example.com/t/${token}/index.html`);
+    const res = await get(`https://abc.example.com/p/${token}/index.html`);
     expect(res.status).toBe(404);
   });
 

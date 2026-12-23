@@ -8,6 +8,6 @@ A hard-coded test page for checking DESIGN.md's viewing path in real browsers. T
 
 The page runs its checks itself and shows the results in tables. Upload changes with `scripts/proto-upload.sh`, which writes to R2 under `proto/`.
 
-Tokens use a stand-in HMAC key (`PROTO_TOKEN_KEY`, a secret on both Workers). Ticket 5 replaces it with a key pair.
+Tokens use a stand-in HMAC key (`PROTO_TOKEN_KEY`, a secret on both Workers). The content Worker serves this page from `/p/<token>/`; real artifacts use `/t/<token>/` with key-pair tokens (tickets 5 and 6).
 
 Inter font: SIL Open Font License 1.1, see `fonts/LICENSE-inter.txt`.

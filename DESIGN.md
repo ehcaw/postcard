@@ -30,6 +30,8 @@ There are two Workers:
 
 Every artifact uses this path, including public ones, so there is only one flow to get right.
 
+The Content Worker decodes the path, maps `""` and paths ending in `/` to that folder's `index.html`, and looks it up in the version's manifest. Unknown paths, and paths publishing would refuse, return 404. Manifests are cached in memory, because versions never change. Responses are `Cache-Control: private` for no longer than the token has left, and support `Range` (for video) and `If-None-Match`.
+
 - **Token in the path, not a cookie.** Relative URLs such as `style.css` keep the token automatically, and nothing depends on third-party cookies. Root-relative URLs such as `/style.css` lose it, so publishing warns about them.
 - **Signed with a key pair.** The App Worker holds the private key. The Content Worker holds only the public key, so it can't issue tokens.
 - **Revocation isn't instant.** A page that is already open keeps working until its token expires. Files loaded after expiry fail.
@@ -61,7 +63,7 @@ Artifacts can only load their own files. Scripts, styles, fonts, images, and `fe
 
 ### Prototype results
 
-Ticket 3 tested this flow with a hard-coded multi-file page (`prototype/signed-iframe`), served through `/t/<token>/` with the headers and sandbox above.
+Ticket 3 tested this flow with a hard-coded multi-file page (`prototype/signed-iframe`), served through `/t/<token>/` with the headers and sandbox above. Since ticket 6 the prototype is served from `/p/<token>/`, so `/t/` only accepts real tokens. It will be removed after the remaining browser checks.
 
 | Check | Chrome 159 (macOS) | Safari | Firefox |
 | --- | --- | --- | --- |

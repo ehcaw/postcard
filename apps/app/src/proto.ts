@@ -20,7 +20,7 @@ export async function protoWrapper(url: URL, env: Env): Promise<Response> {
   const exp = Math.floor(Date.now() / 1000) + ttl;
 
   const token = await signProtoToken(env.PROTO_TOKEN_KEY, { c, v: "proto", exp });
-  const src = `https://${c}.${env.CONTENT_DOMAIN}/t/${token}/index.html`;
+  const src = `https://${c}.${env.CONTENT_DOMAIN}/p/${token}/index.html`;
   const other = c === DEFAULT_CONTENT_ID ? "proto2" : DEFAULT_CONTENT_ID;
 
   // Every value in the page is either a constant or matched [a-z0-9] / digits above,
