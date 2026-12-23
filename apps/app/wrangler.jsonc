@@ -4,6 +4,11 @@
   "name": "shard-app",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // The default theme (src/theme) is part of the Worker, which copies it into artifacts.
+  "rules": [
+    { "type": "Text", "globs": ["**/*.css", "**/*.txt"] },
+    { "type": "Data", "globs": ["**/*.woff2"] }
+  ],
   // Nothing may bypass Cloudflare Access (see DESIGN.md).
   "workers_dev": false,
   "preview_urls": false,

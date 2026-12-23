@@ -13,7 +13,7 @@
 - [x] **7.** Build the wrapper page (after 4, 5, 6)
 - [x] **8.** Build the MCP server with `create` (after 4)
 - [x] **9.** Add `read` and `list` (after 8)
-- [ ] **10.** Add the default theme and warnings (after 8)
+- [x] **10.** Add the default theme and warnings (after 8)
 - [ ] **11.** Prove the milestone (after 6, 7, 8, 9, 10)
 
 ## Details
@@ -111,9 +111,9 @@ Depends on: 8
 
 Depends on: 8
 
-- [ ] One default theme with light and dark modes
-- [ ] Theme CSS copied into the version at publish time
-- [ ] Warnings for external URLs and root-relative paths
+- [x] One default theme with light and dark modes
+- [x] Theme CSS copied into the version at publish time
+- [x] Warnings for external URLs and root-relative paths
 
 **Accept when** a plain, unstyled HTML page looks good with the theme, and a page using a CDN returns a warning naming the URL.
 

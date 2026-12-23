@@ -15,3 +15,17 @@ declare namespace Cloudflare {
     MCP_SECRET: string;
   }
 }
+
+// Theme files, bundled as modules by the rules in wrangler.jsonc.
+declare module "*.css" {
+  const text: string;
+  export default text;
+}
+declare module "*.txt" {
+  const text: string;
+  export default text;
+}
+declare module "*.woff2" {
+  const bytes: ArrayBuffer;
+  export default bytes;
+}
