@@ -1,5 +1,6 @@
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { accessHeaders, mockAccessKeys } from "./access-login";
 
 describe("app Worker", () => {
   it("answers /health", async () => {
@@ -31,8 +32,12 @@ describe("app Worker", () => {
 });
 
 describe("prototype wrapper /a/proto (ticket 3)", () => {
+  beforeEach(() => {
+    mockAccessKeys();
+  });
+
   it("embeds a signed, sandboxed iframe on the artifact's subdomain", async () => {
-    const res = await exports.default.fetch("https://shard.wache.dev/a/proto?c=abc&ttl=60");
+    const res = await exports.default.fetch("https://shard.wache.dev/a/proto?c=abc&ttl=60", { headers: await accessHeaders() });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toContain("frame-src https://*.pointer.ink");
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
@@ -43,7 +48,7 @@ describe("prototype wrapper /a/proto (ticket 3)", () => {
   });
 
   it("rejects content ids that aren't DNS-safe", async () => {
-    const res = await exports.default.fetch("https://shard.wache.dev/a/proto?c=Bad.Host");
+    const res = await exports.default.fetch("https://shard.wache.dev/a/proto?c=Bad.Host", { headers: await accessHeaders() });
     expect(res.status).toBe(400);
   });
 });

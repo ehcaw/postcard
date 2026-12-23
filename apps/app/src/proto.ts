@@ -2,7 +2,7 @@
  * Ticket 3 prototype wrapper: /a/proto?c=<content_id>&ttl=<seconds>
  *
  * Signs a stand-in token on every load and shows the hard-coded test page in
- * a sandboxed iframe on <content_id>.<CONTENT_DOMAIN>. Ticket 7 replaces this.
+ * a sandboxed iframe on <content_id>.<CONTENT_DOMAIN>. Real artifacts use wrapper.ts.
  */
 import { CONTENT_ID_PATTERN, IFRAME_SANDBOX, signProtoToken, wrapperCsp } from "@shard/shared";
 
