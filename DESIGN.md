@@ -57,7 +57,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
 
 Artifacts can only load their own files. Scripts, styles, fonts, images, and `fetch` calls to other sites are blocked. Inline code works, and links to other sites work if they open in a new tab.
 
-- **Themes replace CDNs.** Shard provides preset themes. The chosen theme's CSS is copied into the version at publish time, so later theme changes don't alter old versions.
+- **Themes replace CDNs.** Shard provides preset themes. The chosen theme's CSS is copied into the version at publish time, so later theme changes don't alter old versions. The look and classes are in [docs/theme.md](docs/theme.md).
 - **Agents are told.** Tool descriptions state the rule, and `create` and `edit` return warnings listing any external URLs found.
 - This can be loosened later if it proves too strict.
 
@@ -130,6 +130,8 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
 - Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. All edits apply, or none do.
 - `create` takes text files only, and sets content types from file extensions. `format` defaults to `html`. `version` is the version ID.
+- `theme` is `default` or `none`. The default theme adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS wins. The folder name is reserved, and doesn't count toward the text limit.
+- `warnings` name URLs that won't work: ones on other sites, ones starting with `/`, and links to other sites that don't open a new tab. The page is published anyway. URLs that a script builds while running aren't found, but are still blocked.
 - `read` takes an ID or a share link, and defaults to the live version. A file comes back as its details, then its exact text. `list` returns 50 artifacts at a time, newest first, with a `next_cursor` if there are more.
 - The server is stateless: each call carries its credentials and leaves no session behind. It uses the official MCP SDK, and serves both the 2026-07-28 protocol and older clients.
 - `/mcp` refuses requests whose `Origin` is another site, and refuses everything if the secret is missing or shorter than 32 characters.

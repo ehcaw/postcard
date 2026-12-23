@@ -89,7 +89,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
   it("publishes files and returns the link", async () => {
     const result = await (await connect(mode)).callTool({
       name: "create",
-      arguments: { title: "Hello", files: [page, { path: "css/site.css", content: "h1{color:teal}" }] },
+      arguments: { title: "Hello", theme: "none", files: [page, { path: "css/site.css", content: "h1{color:teal}" }] },
     });
     expect(result.isError).toBeFalsy();
     const created = result.structuredContent as Created;
@@ -150,7 +150,7 @@ async function call(name: string, args: Record<string, unknown>, mode: "legacy" 
   return { result, blocks };
 }
 const create = async (title: string, files = [page]) =>
-  (await call("create", { title, files })).result.structuredContent as Created;
+  (await call("create", { title, files, theme: "none" })).result.structuredContent as Created;
 
 describe.each<[string, "legacy" | { pin: string }]>([
   ["older clients", "legacy"],

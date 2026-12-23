@@ -1,0 +1,69 @@
+/**
+ * The default theme (DESIGN.md, "No internet access"; look and classes: docs/theme.md).
+ *
+ * Its files are copied into every version that uses it, so changing the theme
+ * later never alters a published page.
+ */
+import type { Issue, PublishFile } from "./publish";
+import licenseText from "./theme/fonts-license.txt";
+import font from "./theme/paper-mono.woff2";
+import css from "./theme/theme.css";
+
+export const THEMES = ["default", "none"] as const;
+export type Theme = (typeof THEMES)[number];
+
+/** Where the theme goes inside an artifact. Pages can't use this folder themselves. */
+export const THEME_FOLDER = "_theme/";
+
+const encoder = new TextEncoder();
+
+// All as bytes, so the theme doesn't use up the page's own text limit.
+const themeFiles = (): PublishFile[] => [
+  { path: `${THEME_FOLDER}theme.css`, content: encoder.encode(css), contentType: "text/css; charset=utf-8" },
+  { path: `${THEME_FOLDER}paper-mono.woff2`, content: new Uint8Array(font), contentType: "font/woff2" },
+  { path: `${THEME_FOLDER}fonts-license.txt`, content: encoder.encode(licenseText), contentType: "text/plain; charset=utf-8" },
+];
+
+const isTheme = (path: string) => path.startsWith(THEME_FOLDER);
+const isHtml = (path: string) => /\.html?$/i.test(path);
+
+export function checkThemePaths(files: { path: string }[]): Issue[] {
+  return files
+    .filter((file) => isTheme(file.path))
+    .map(({ path }) => ({ path, message: `${THEME_FOLDER} is reserved for the theme. Use another folder` }));
+}
+
+/** Adds the theme's files, and links them from every page. */
+export function applyTheme(files: (PublishFile & { content: string })[]): PublishFile[] {
+  return [
+    ...files.map((file) => (isHtml(file.path) ? { ...file, content: linkTheme(file.path, file.content) } : file)),
+    ...themeFiles(),
+  ];
+}
+
+const ATTRIBUTES = `(?:\\s(?:[^>"']|"[^"]*"|'[^']*')*)?`;
+/** Everything up to where <head>'s contents start, whether or not the tags are written out. */
+const PREAMBLE = new RegExp(
+  `^(?:\\s|<!--[\\s\\S]*?-->|<!doctype[^>]*>|<html${ATTRIBUTES}>|<head${ATTRIBUTES}>)*`,
+  "i",
+);
+
+/**
+ * Links the theme first in <head>, so the page's own styles come later and win.
+ * Leaves out HTML fragments other than index.html: a script probably loads those into a page.
+ */
+export function linkTheme(path: string, source: string): string {
+  const html = source.replace(/^\ufeff/, "");
+  const preamble = PREAMBLE.exec(html)![0];
+  const withoutComments = preamble.replace(/<!--[\s\S]*?-->/g, "");
+  if (path !== "index.html" && withoutComments.trim() === "") return source;
+
+  const up = "../".repeat(path.split("/").length - 1);
+  // Without a doctype, browsers use quirks mode. Without a viewport, phones show a tiny desktop page.
+  const doctype = /<!doctype/i.test(withoutComments) ? "" : "<!doctype html>\n";
+  const viewport = /<meta\s[^>]*viewport/i.test(html)
+    ? ""
+    : `<meta name="viewport" content="width=device-width, initial-scale=1">\n`;
+  const added = `${/\S$/.test(preamble) ? "\n" : ""}${viewport}<link rel="stylesheet" href="${up}${THEME_FOLDER}theme.css">\n`;
+  return doctype + preamble + added + html.slice(preamble.length);
+}

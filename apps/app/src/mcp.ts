@@ -11,7 +11,9 @@ import { APP_ORIGIN, json, MAX_TEXT_BYTES_PER_CALL } from "@shard/shared";
 import * as z from "zod/v4";
 import { textContentType } from "./content-type";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
-import { FORMATS, publish, type Issue, type PublishFile } from "./publish";
+import { FORMATS, publish, type Issue } from "./publish";
+import { applyTheme, checkThemePaths, THEMES } from "./theme";
+import { findWarnings } from "./warnings";
 
 /** A shorter secret is treated as a setup mistake. The docs generate 64 characters. */
 const MIN_SECRET_LENGTH = 32;
@@ -58,12 +60,25 @@ Rules for the files:
 - Links to other sites work only if they open in a new tab: <a href="..." target="_blank">.
 - Files are text. For images, use SVG or data: URIs.
 - At most 1 MB of text in total.
+- If the result has warnings, parts of the page won't work. Publish a fixed version.
+
+The default theme styles plain HTML, so simple pages need no CSS. It is linked for you, and your own CSS overrides it. If you write a complete design of your own, pass theme "none" instead.
+- Light and dark: every page has both, and follows the device. For your own colors use the variables below, or light-dark(light, dark), so both modes stay readable. Only fix one mode if asked: <html data-theme="dark"> or "light".
+- Style: flat and editorial, like ink on paper. One monospace font, Paper Mono, for all text. It is already loaded, so don't set another. Headings are regular weight, never bold. Corners are 4px, never pills. No gradients, glows, or emoji as icons.
+- Color: mostly ink on paper. The orange accent is for links and short emphasized phrases, never for backgrounds or buttons.
+- Width: 800px for reading. <body class="s-wide"> for dashboards and landing pages.
+- Layout: s-section, s-grid (equal columns; set --s-col for their minimum width), s-row, s-nav, s-center
+- Text: s-display (large hero heading), s-lead, s-muted
+- Buttons: s-btn (the one main action), plain <button> (secondary), s-btn-ghost (text only); add s-lg for large
+- Components: s-card (add s-lift for a shadow, for one hero item at most), s-stat (big number), s-tag, s-tag-green, s-tag-red, s-tag-accent (small colored labels), s-badge (filled label). Use <details> for FAQs.
+- Variables for your own CSS: --s-canvas, --s-surface, --s-raised, --s-ink, --s-ink-soft, --s-ink-muted, --s-hairline, --s-accent, --s-green, --s-red, --s-font
 
 Artifacts are private: only the owner can open the link, after signing in.`;
 
 const createInput = z.object({
   title: z.string().describe("Shown above the page and in the browser tab"),
   format: z.enum(FORMATS).default("html"),
+  theme: z.enum(THEMES).default("default").describe('"none" for a page with its own complete design'),
   files: z
     .array(
       z.object({
@@ -169,24 +184,41 @@ const failure = (message: string) => ({ content: [text(message)], isError: true 
 const formatIssue = ({ path, message }: Issue) => (path === undefined ? `- ${message}` : `- ${path}: ${message}`);
 
 async function create(env: Env, input: z.output<typeof createInput>) {
-  const issues: Issue[] = [];
-  const files: PublishFile[] = [];
+  const issues: Issue[] = input.theme === "none" ? [] : checkThemePaths(input.files);
+  const files: { path: string; content: string; contentType: string }[] = [];
   for (const { path, content } of input.files) {
     const contentType = textContentType(path);
     if (contentType) files.push({ path, content, contentType });
     else issues.push({ path, message: "only text files can be published. For images, use SVG or a data: URI" });
   }
   if (issues.length === 0) {
-    const result = await publish({ DB: env.DB, FILES: env.FILES }, { title: input.title, format: input.format, files });
+    const result = await publish(
+      { DB: env.DB, FILES: env.FILES },
+      { title: input.title, format: input.format, files: input.theme === "none" ? files : applyTheme(files) },
+    );
     if (result.ok) {
-      // Ticket 10 fills in the warnings.
-      const output = { id: result.artifactId, url: shareUrl(result.artifactId), version: result.versionId, warnings: [] as string[] };
+      const output = {
+        id: result.artifactId,
+        url: shareUrl(result.artifactId),
+        version: result.versionId,
+        warnings: await warningsFor(files),
+      };
       return { content: [text(JSON.stringify(output))], structuredContent: output };
     }
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
   }
   return failure(`Nothing was published. Fix these and try again:\n${issues.map(formatIssue).join("\n")}`);
+}
+
+/** The page is already live by now, so a scan that fails must not look like a failed publish. */
+async function warningsFor(files: { path: string; content: string }[]): Promise<string[]> {
+  try {
+    return await findWarnings(files);
+  } catch (err) {
+    console.error("warnings failed", err);
+    return [];
+  }
 }
 
 async function list(env: Env, input: z.output<typeof listInput>) {
