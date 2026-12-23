@@ -1,4 +1,5 @@
 import { json, type HealthBody } from "@shard/shared";
+import { handleMcp } from "./mcp";
 import { handleArtifactRoute } from "./wrapper";
 
 export default {
@@ -13,6 +14,8 @@ export default {
     }
 
     if (url.pathname === "/a" || url.pathname.startsWith("/a/")) return handleArtifactRoute(request, url, env);
+
+    if (url.pathname === "/mcp") return handleMcp(request, env);
 
     return json({ error: "not found" }, { status: 404 });
   },

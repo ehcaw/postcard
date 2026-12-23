@@ -225,7 +225,7 @@ When each check passes, tick the matching checkbox in ISSUES.md.
 
 ## Token keys (ticket 5)
 
-View tokens are signed with an Ed25519 key pair (see [`packages/shared/src/token.ts`](../packages/shared/src/token.ts)). The app Worker holds the private key. The content Worker holds only the public key, so it can check tokens but never issue them. Not done yet: run these two steps yourself.
+View tokens are signed with an Ed25519 key pair (see [`packages/shared/src/token.ts`](../packages/shared/src/token.ts)). The app Worker holds the private key. The content Worker holds only the public key, so it can check tokens but never issue them. Done on 2026-12-23. To set it up again:
 
 1. Generate a pair: `node scripts/gen-token-keys.mjs`. It prints a `PRIVATE` and a `PUBLIC` JWK.
 2. Store the private key as a secret on the **app Worker only**, pasting the `PRIVATE` line when asked:
@@ -235,9 +235,30 @@ View tokens are signed with an Ed25519 key pair (see [`packages/shared/src/token
    ```
 
    Never commit it, and never put it on the content Worker.
-3. Put the `PUBLIC` line in `apps/content/wrangler.jsonc` as `vars.TOKEN_PUBLIC_KEY` (it is public, so it is committed), then run `pnpm types` and deploy the content Worker.
+3. Put the `PUBLIC` line in `apps/content/wrangler.jsonc` as `vars.TOKEN_PUBLIC_KEY` (it is public, so it is committed). It goes inside a JSON string, so put a backslash before each inner quote: `"{\"kty\":\"OKP\",...}"`. Then run `pnpm types` and deploy the content Worker.
 
 Until step 3 is done, every token fails to verify. Tests don't need either step: each run makes its own throwaway key pair in `vitest.config.ts`. To rotate, repeat all three steps and deploy both Workers. Tokens signed with the old key stop working, and they last an hour at most anyway.
+
+## MCP secret (ticket 8)
+
+`/mcp` is outside Cloudflare Access, so a bearer secret is its only guard. Anyone who has it can publish. Done on 2026-12-23. To set it up again:
+
+1. Generate a secret and keep it in your password manager: `openssl rand -hex 32`
+2. Store it on the **app Worker only**, pasting it when asked:
+
+   ```sh
+   pnpm --filter @shard/app exec wrangler secret put MCP_SECRET
+   ```
+
+3. Connect Claude Code, for your user only. Don't use `--scope project`, which would write the secret into the repo:
+
+   ```sh
+   read -rs MCP_SECRET   # paste the secret, then press Enter
+   claude mcp add --scope user --transport http shard https://shard.wache.dev/mcp \
+     --header "Authorization: Bearer $MCP_SECRET"
+   ```
+
+Until step 2 is done, `/mcp` answers 503. To rotate, repeat all three steps (run `claude mcp remove shard` first).
 
 ## Current setup
 
