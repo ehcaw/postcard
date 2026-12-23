@@ -10,6 +10,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { APP_ORIGIN, json, MAX_TEXT_BYTES_PER_CALL } from "@shard/shared";
 import * as z from "zod/v4";
 import { textContentType } from "./content-type";
+import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { FORMATS, publish, type Issue, type PublishFile } from "./publish";
 
 /** A shorter secret is treated as a setup mistake. The docs generate 64 characters. */
@@ -80,8 +81,43 @@ const createOutput = z.object({
   warnings: z.array(z.string()),
 });
 
+const LIST_DESCRIPTION = `List published artifacts, newest first, ${LIST_PAGE_SIZE} at a time. Use it to find an artifact made in an earlier session.
+
+If the result has a next_cursor, there are more: call again with it as cursor.`;
+
+const listInput = z.object({
+  cursor: z.string().optional().describe("next_cursor from the page before. Leave out for the first page"),
+});
+
+const listOutput = z.object({
+  artifacts: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      url: z.string(),
+      version: z.string().describe("ID of the live version"),
+      created_at: z.string(),
+    }),
+  ),
+  next_cursor: z.string().optional(),
+});
+
+const READ_DESCRIPTION = `Read a published artifact's source.
+
+- Without path: returns the title, the version, and the list of files.
+- With path: returns that file's details, then its exact text.
+
+Reads the live version unless you give a version ID.`;
+
+const readInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+  path: z.string().optional().describe('File to read, such as "index.html"'),
+  version: z.string().optional().describe("Version ID. Leave out for the live version"),
+});
+
 function buildServer(env: Env): McpServer {
   const server = new McpServer({ name: "shard", version: "0.1.0" });
+  const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool(
     "create",
     {
@@ -91,20 +127,44 @@ function buildServer(env: Env): McpServer {
       outputSchema: createOutput,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     },
-    async (input) => {
-      try {
-        return await create(env, input);
-      } catch (err) {
-        // The SDK would send the error's text to the client.
-        console.error("create failed", err);
-        return failure("Publishing failed because of a server problem. Nothing was published. Try again.");
-      }
+    (input) =>
+      guard("create", "Publishing failed because of a server problem. Nothing was published. Try again.", () =>
+        create(env, input),
+      ),
+  );
+  server.registerTool(
+    "list",
+    {
+      title: "List artifacts",
+      description: LIST_DESCRIPTION,
+      inputSchema: listInput,
+      outputSchema: listOutput,
+      annotations: readOnly,
     },
+    (input) => guard("list", "Listing failed because of a server problem. Try again.", () => list(env, input)),
+  );
+  server.registerTool(
+    "read",
+    // No output schema: a file is returned as plain text, not escaped inside JSON.
+    { title: "Read artifact", description: READ_DESCRIPTION, inputSchema: readInput, annotations: readOnly },
+    (input) => guard("read", "Reading failed because of a server problem. Try again.", () => read(env, input)),
   );
   return server;
 }
 
-const failure = (text: string) => ({ content: [{ type: "text" as const, text }], isError: true });
+/** Logs unexpected errors and hides them. The SDK would send their text to the client. */
+async function guard<T>(tool: string, message: string, run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (err) {
+    console.error(`${tool} failed`, err);
+    return failure(message);
+  }
+}
+
+const text = (value: string) => ({ type: "text" as const, text: value });
+
+const failure = (message: string) => ({ content: [text(message)], isError: true });
 
 const formatIssue = ({ path, message }: Issue) => (path === undefined ? `- ${message}` : `- ${path}: ${message}`);
 
@@ -119,13 +179,57 @@ async function create(env: Env, input: z.output<typeof createInput>) {
   if (issues.length === 0) {
     const result = await publish({ DB: env.DB, FILES: env.FILES }, { title: input.title, format: input.format, files });
     if (result.ok) {
-      const url = `${APP_ORIGIN}/a/${result.artifactId}`;
       // Ticket 10 fills in the warnings.
-      const output = { id: result.artifactId, url, version: result.versionId, warnings: [] as string[] };
-      return { content: [{ type: "text" as const, text: JSON.stringify(output) }], structuredContent: output };
+      const output = { id: result.artifactId, url: shareUrl(result.artifactId), version: result.versionId, warnings: [] as string[] };
+      return { content: [text(JSON.stringify(output))], structuredContent: output };
     }
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
   }
   return failure(`Nothing was published. Fix these and try again:\n${issues.map(formatIssue).join("\n")}`);
+}
+
+async function list(env: Env, input: z.output<typeof listInput>) {
+  const page = await listArtifacts(env.DB, input.cursor);
+  if (!page) return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
+  const output = {
+    artifacts: page.artifacts.map(({ id, title, versionId, createdAt }) => ({
+      id,
+      title,
+      url: shareUrl(id),
+      version: versionId,
+      created_at: new Date(createdAt).toISOString(),
+    })),
+    ...(page.nextCursor ? { next_cursor: page.nextCursor } : {}),
+  };
+  return { content: [text(JSON.stringify(output))], structuredContent: output };
+}
+
+async function read(env: Env, input: z.output<typeof readInput>) {
+  const id = parseArtifactId(input.id);
+  const opened = id ? await openVersion(env, id, input.version) : null;
+  if (!opened || (!opened.ok && opened.error === "no-artifact")) {
+    return failure("No artifact has that ID. Use list to find it.");
+  }
+  if (!opened.ok) return failure("This artifact has no version with that ID. Leave version out to read the live one.");
+
+  const { version } = opened;
+  const details = {
+    id: version.id,
+    title: version.title,
+    url: shareUrl(version.id),
+    version: version.versionId,
+    is_live: version.versionId === version.liveVersionId,
+  };
+  if (input.path === undefined) {
+    const files = Array.from(version.files, ([path, { size, contentType }]) => ({ path, size, content_type: contentType }));
+    return { content: [text(JSON.stringify({ ...details, files }))] };
+  }
+
+  const entry = version.files.get(input.path);
+  if (!entry) return failure("This version has no file at that path. Call read without path to see its files.");
+  const content = await readText(env.FILES, version.contentId, entry);
+  if (content === null) return failure(`That file isn't text (${entry.contentType}), so it can't be read here.`);
+  const file = { path: input.path, size: entry.size, content_type: entry.contentType };
+  return { content: [text(JSON.stringify({ ...details, file })), text(content)] };
 }
