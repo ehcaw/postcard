@@ -38,7 +38,7 @@ describe("prototype wrapper /a/proto (ticket 3)", () => {
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
     const html = await res.text();
     const src = /<iframe src="([^"]+)" sandbox="([^"]+)"/.exec(html);
-    expect(src?.[1]).toMatch(/^https:\/\/abc\.pointer\.ink\/t\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/index\.html$/);
+    expect(src?.[1]).toMatch(/^https:\/\/abc\.pointer\.ink\/p\/[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\/index\.html$/);
     expect(src?.[2]).toBe("allow-scripts allow-same-origin allow-forms allow-popups allow-downloads");
   });
 

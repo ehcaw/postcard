@@ -8,8 +8,8 @@
 - [x] **2.** Set up Cloudflare
 - [ ] **3.** Prototype the signed iframe (after 1, 2)
 - [x] **4.** Build storage and publishing (after 1, 3)
-- [ ] **5.** Build signed tokens (after 1, 3)
-- [ ] **6.** Build the content Worker (after 4, 5)
+- [x] **5.** Build signed tokens (after 1, 3)
+- [x] **6.** Build the content Worker (after 4, 5)
 - [ ] **7.** Build the wrapper page (after 4, 5, 6)
 - [ ] **8.** Build the MCP server with `create` (after 4)
 - [ ] **9.** Add `read` and `list` (after 8)
@@ -72,9 +72,9 @@ Depends on: 1, 3
 
 Depends on: 4, 5
 
-- [ ] Verify the token and match its `content_id` to the hostname
-- [ ] Look up the path in the manifest and stream the blob
-- [ ] Security headers on every response, including errors
+- [x] Verify the token and match its `content_id` to the hostname
+- [x] Look up the path in the manifest and stream the blob
+- [x] Security headers on every response, including errors
 
 **Accept when** a token for one artifact fails on another's hostname, and unknown paths return 404.
 
