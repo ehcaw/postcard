@@ -24,6 +24,7 @@ import {
   checkPath,
   manifestKey,
   randomId,
+  randomName,
   type Manifest,
   type ManifestEntry,
 } from "@shard/shared";
@@ -80,21 +81,62 @@ async function create(storage: Storage, input: CreateInput): Promise<PublishResu
   if (issues.length > 0) return invalid(issues);
 
   const artifactId = randomId();
-  const contentId = randomId();
   const versionId = randomId();
-  await writeFiles(storage.FILES, contentId, versionId, blobs, manifest);
+  for (let attempt = 1; ; attempt++) {
+    const contentId = await freeContentId(storage.DB);
+    await writeFiles(storage.FILES, contentId, versionId, blobs, manifest);
 
-  const now = Date.now();
-  await storage.DB.batch([
-    storage.DB.prepare(
-      `INSERT INTO artifacts (id, content_id, workspace_id, created_by, title, format, current_version_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(artifactId, contentId, DEFAULT_WORKSPACE_ID, DEFAULT_USER_ID, input.title.trim(), input.format, versionId, now),
-    storage.DB.prepare(
-      `INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, 1, ?, ?)`,
-    ).bind(versionId, artifactId, DEFAULT_USER_ID, now),
-  ]);
-  return { ok: true, artifactId, contentId, versionId, number: 1 };
+    const now = Date.now();
+    try {
+      await storage.DB.batch([
+        storage.DB.prepare(
+          `INSERT INTO artifacts (id, content_id, workspace_id, created_by, title, format, current_version_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(artifactId, contentId, DEFAULT_WORKSPACE_ID, DEFAULT_USER_ID, input.title.trim(), input.format, versionId, now),
+        storage.DB.prepare(
+          `INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, 1, ?, ?)`,
+        ).bind(versionId, artifactId, DEFAULT_USER_ID, now),
+      ]);
+    } catch (err) {
+      // Another create took the same name between our check and our insert. Our files
+      // under that name are unused (no row points at their version), so try another name.
+      if (attempt < MAX_CREATE_ATTEMPTS && isContentIdTaken(err)) continue;
+      throw err;
+    }
+    return { ok: true, artifactId, contentId, versionId, number: 1 };
+  }
+}
+
+// --- Content names ---
+
+/** Short names to try in one query before falling back to names with a number. */
+const NAME_CANDIDATES = 5;
+/** How many times create retries if a name is taken by a concurrent create. */
+const MAX_CREATE_ATTEMPTS = 3;
+
+/**
+ * Picks a content name no artifact has ever used, deleted ones included, so a
+ * new artifact never inherits an old one's browser storage. `generate` is for tests.
+ */
+export async function freeContentId(
+  db: D1Database,
+  generate: (options: { withNumber: boolean }) => string = randomName,
+): Promise<string> {
+  for (const withNumber of [false, true]) {
+    const candidates = Array.from({ length: NAME_CANDIDATES }, () => generate({ withNumber }));
+    const { results } = await db
+      .prepare(`SELECT content_id FROM artifacts WHERE content_id IN (${candidates.map(() => "?").join(", ")})`)
+      .bind(...candidates)
+      .all<{ content_id: string }>();
+    const taken = new Set(results.map((row) => row.content_id));
+    const free = candidates.find((name) => !taken.has(name));
+    if (free) return free;
+  }
+  throw new Error("no free content name found");
+}
+
+export function isContentIdTaken(err: unknown): boolean {
+  return err instanceof Error && /UNIQUE constraint failed: artifacts\.content_id/.test(err.message);
 }
 
 async function edit(storage: Storage, input: EditInput): Promise<PublishResult> {

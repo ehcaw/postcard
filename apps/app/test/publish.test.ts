@@ -1,5 +1,7 @@
 import {
+  ADJECTIVES,
   CONTENT_ID_PATTERN,
+  NOUNS,
   DEFAULT_USER_ID,
   DEFAULT_WORKSPACE_ID,
   ID_LENGTH,
@@ -9,11 +11,12 @@ import {
   blobKey,
   manifestKey,
   randomId,
+  randomName,
   type Manifest,
 } from "@shard/shared";
 import { env } from "cloudflare:workers";
 import { beforeEach, describe, expect, it } from "vitest";
-import { publish, type PublishFile, type PublishResult, type Storage } from "../src/publish";
+import { freeContentId, isContentIdTaken, publish, type PublishFile, type PublishResult, type Storage } from "../src/publish";
 
 const storage: Storage = { DB: env.DB, FILES: env.FILES };
 const MiB = 1024 * 1024;
@@ -80,12 +83,69 @@ describe("randomId", () => {
   });
 });
 
+describe("content names", () => {
+  it("are adjective-noun pairs that are valid subdomain labels", () => {
+    for (let i = 0; i < 1000; i++) {
+      const name = randomName();
+      expect(name).toMatch(/^[a-z]+-[a-z]+$/);
+      expect(name).toMatch(CONTENT_ID_PATTERN);
+      const numbered = randomName({ withNumber: true });
+      expect(numbered).toMatch(/^[a-z]+-[a-z]+-[1-9][0-9]{3}$/);
+      expect(numbered).toMatch(CONTENT_ID_PATTERN);
+    }
+  });
+
+  it("use word lists of lowercase letters with no repeats", () => {
+    for (const list of [ADJECTIVES, NOUNS]) {
+      expect(new Set(list).size).toBe(list.length);
+      for (const word of list) expect(word).toMatch(/^[a-z]{2,12}$/);
+    }
+    // About 37,000 short names before numbers are needed.
+    expect(ADJECTIVES.length * NOUNS.length).toBeGreaterThan(35_000);
+  });
+
+  it("still accepts older all-random content IDs, and refuses bad labels", () => {
+    expect(randomId()).toMatch(CONTENT_ID_PATTERN);
+    for (const bad of ["", "-dolphin", "humble-", "humble--dolphin", "Humble-dolphin", "a.b", "a_b", "a".repeat(64)]) {
+      expect(bad, bad).not.toMatch(CONTENT_ID_PATTERN);
+    }
+  });
+
+  async function insertArtifact(contentId: string, deleted = false) {
+    await env.DB.prepare(
+      `INSERT INTO artifacts (id, content_id, workspace_id, created_by, title, format, created_at, deleted_at)
+       VALUES (?, ?, ?, ?, 'T', 'html', 0, ?)`,
+    ).bind(randomId(), contentId, DEFAULT_WORKSPACE_ID, DEFAULT_USER_ID, deleted ? 1 : null).run();
+  }
+
+  it("never reuses a name, even one from a deleted artifact", async () => {
+    await insertArtifact("humble-dolphin", true);
+    await insertArtifact("brave-otter");
+    const names = ["humble-dolphin", "brave-otter", "sunny-koala"];
+    let i = 0;
+    expect(await freeContentId(env.DB, () => names[i++ % names.length]!)).toBe("sunny-koala");
+  });
+
+  it("falls back to a name with a number when every short candidate is taken", async () => {
+    await insertArtifact("humble-dolphin");
+    const name = await freeContentId(env.DB, ({ withNumber }) => (withNumber ? "humble-dolphin-4821" : "humble-dolphin"));
+    expect(name).toBe("humble-dolphin-4821");
+  });
+
+  it("recognises a content_id unique conflict from D1", async () => {
+    await insertArtifact("humble-dolphin");
+    const err = await insertArtifact("humble-dolphin").catch((e: unknown) => e);
+    expect(isContentIdTaken(err)).toBe(true);
+    expect(isContentIdTaken(new Error("UNIQUE constraint failed: versions.artifact_id"))).toBe(false);
+  });
+});
+
 describe("create", () => {
   it("writes blobs, the manifest, and rows for version 1", async () => {
     const result = await create([page("hello"), file("css/site.css", "body{}", "text/css")]);
     expect(result.number).toBe(1);
     expect(result.artifactId).toMatch(ID_PATTERN);
-    expect(result.contentId).toMatch(CONTENT_ID_PATTERN);
+    expect(result.contentId).toMatch(/^[a-z]+-[a-z]+$/);
     expect(result.contentId).not.toBe(result.artifactId);
 
     const artifact = await env.DB.prepare("SELECT * FROM artifacts WHERE id = ?").bind(result.artifactId).first();

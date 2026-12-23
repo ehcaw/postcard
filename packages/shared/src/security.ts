@@ -2,8 +2,12 @@
 
 export const APP_ORIGIN = "https://shard.wache.dev";
 
-/** content_id and other subdomain labels: lowercase letters and numbers only. */
-export const CONTENT_ID_PATTERN = /^[a-z0-9]{1,63}$/;
+/**
+ * content_id, the artifact's subdomain label: a DNS label of lowercase letters,
+ * digits, and single hyphens between them, at most 63 characters. Names such as
+ * "humble-dolphin" (see names.ts) match, and so do older all-random IDs.
+ */
+export const CONTENT_ID_PATTERN = /^(?=.{1,63}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /** CSP on every response from the content Worker, including errors. */
 export const CONTENT_CSP = [
