@@ -1,9 +1,11 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { ID_PATTERN, blobKey, manifestKey, type Manifest } from "@shard/shared";
+import { ID_PATTERN, blobKey, manifestKey, randomId, type Manifest } from "@shard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textContentType } from "../src/content-type";
+import { LIST_PAGE_SIZE, listArtifacts, type ArtifactPage } from "../src/library";
 import { handleMcp } from "../src/mcp";
+import { publish } from "../src/publish";
 
 const URL_ = "https://shard.wache.dev/mcp";
 const auth = { authorization: `Bearer ${env.MCP_SECRET}` };
@@ -79,7 +81,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
 ])("create, for %s", (_name, mode) => {
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
-    expect(tools.map((t) => t.name)).toEqual(["create"]);
+    expect(tools.map((t) => t.name)).toEqual(["create", "list", "read"]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
   });
@@ -138,6 +140,141 @@ describe("create errors", () => {
     const text = await res.text();
     expect(text).toContain("server problem");
     expect(text).not.toContain("internal detail");
+  });
+});
+
+/** Calls a tool, and returns its text blocks. */
+async function call(name: string, args: Record<string, unknown>, mode: "legacy" | { pin: string } = "legacy") {
+  const result = await (await connect(mode)).callTool({ name, arguments: args });
+  const blocks = (result.content as { text: string }[]).map((block) => block.text);
+  return { result, blocks };
+}
+const create = async (title: string, files = [page]) =>
+  (await call("create", { title, files })).result.structuredContent as Created;
+
+describe.each<[string, "legacy" | { pin: string }]>([
+  ["older clients", "legacy"],
+  [`${MODERN} clients`, { pin: MODERN }],
+])("finding and reading, for %s", (_name, mode) => {
+  it("finds an earlier artifact and reads its source", async () => {
+    const css = '\ufeffh1 { content: "é\\n"; }\r\n';
+    const made = await create("Find me", [page, { path: "css/site.css", content: css }]);
+
+    const { result } = await call("list", {}, mode);
+    const { artifacts } = result.structuredContent as { artifacts: (Created & { title: string; created_at: string })[] };
+    const found = artifacts.find((a) => a.title === "Find me" && a.id === made.id)!;
+    expect(found).toMatchObject({ url: made.url, version: made.version });
+    expect(Date.parse(found.created_at)).not.toBeNaN();
+
+    const files = JSON.parse((await call("read", { id: found.id }, mode)).blocks[0]!);
+    expect(files).toMatchObject({ title: "Find me", version: made.version, is_live: true });
+    expect(files.files).toEqual([
+      { path: "index.html", size: page.content.length, content_type: "text/html; charset=utf-8" },
+      { path: "css/site.css", size: new TextEncoder().encode(css).length, content_type: "text/css; charset=utf-8" },
+    ]);
+
+    // The share link works as the ID, and the text comes back exactly.
+    const file = await call("read", { id: made.url, path: "css/site.css" }, mode);
+    expect(JSON.parse(file.blocks[0]!).file.path).toBe("css/site.css");
+    expect(file.blocks[1]).toBe(css);
+  });
+});
+
+describe("list", () => {
+  it("pages through everything once, newest first, even with equal times", async () => {
+    await env.DB.prepare("DELETE FROM versions").run();
+    await env.DB.prepare("DELETE FROM artifacts").run();
+    const made = [];
+    for (const [i, time] of [1000, 2000, 2000, 2000, 3000].entries()) {
+      const { id } = await create(`a${i}`);
+      await env.DB.prepare("UPDATE artifacts SET created_at = ? WHERE id = ?").bind(time, id).run();
+      made.push({ id, time });
+    }
+    const deleted = await create("deleted");
+    await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(deleted.id).run();
+
+    const seen = [];
+    const sizes = [];
+    let cursor: string | undefined;
+    do {
+      const result: ArtifactPage = (await listArtifacts(env.DB, cursor, 2))!;
+      seen.push(...result.artifacts.map((a) => a.id));
+      sizes.push(result.artifacts.length);
+      cursor = result.nextCursor ?? undefined;
+    } while (cursor);
+    const expected = made.sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1)).map((a) => a.id);
+    expect(seen).toEqual(expected);
+    expect(sizes).toEqual([2, 2, 1]);
+    // An exactly full last page doesn't promise another.
+    expect((await listArtifacts(env.DB, undefined, 5))!.nextCursor).toBeNull();
+  });
+
+  it("returns next_cursor through the tool, and accepts it", async () => {
+    const template = await create("many");
+    const time = Date.now();
+    await env.DB.batch(
+      Array.from({ length: LIST_PAGE_SIZE }, (_, i) =>
+        env.DB.prepare(
+          `INSERT INTO artifacts (id, content_id, workspace_id, created_by, title, format, current_version_id, created_at)
+           SELECT ?, ?, workspace_id, created_by, title, format, current_version_id, ? FROM artifacts WHERE id = ?`,
+        ).bind(randomId(), `many-${i}`, time + 1 + i, template.id),
+      ),
+    );
+    type Page = { artifacts: { id: string }[]; next_cursor?: string };
+    const first = (await call("list", {})).result.structuredContent as Page;
+    expect(first.artifacts).toHaveLength(LIST_PAGE_SIZE);
+    const second = (await call("list", { cursor: first.next_cursor })).result.structuredContent as Page;
+    expect(second.artifacts[0]!.id).toBe(template.id);
+  });
+
+  it.each(["", "nope", "1_x", "1_aaaaaaaaaaaaaaaaaaaa' OR 1"])("refuses the cursor %j", async (cursor) => {
+    expect(errorText((await call("list", { cursor })).result)).toMatch(/cursor isn't valid/);
+  });
+});
+
+describe("read", () => {
+  it("reads an older version by ID, but not another artifact's", async () => {
+    const made = await create("versions");
+    const edited = await publish(env, {
+      artifactId: made.id,
+      baseVersionId: made.version,
+      files: [{ path: "index.html", content: "<h1>new</h1>", contentType: "text/html" }],
+    });
+    expect(edited.ok).toBe(true);
+
+    const live = await call("read", { id: made.id, path: "index.html" });
+    expect(JSON.parse(live.blocks[0]!).is_live).toBe(true);
+    expect(live.blocks[1]).toBe("<h1>new</h1>");
+    const old = await call("read", { id: made.id, path: "index.html", version: made.version });
+    expect(JSON.parse(old.blocks[0]!)).toMatchObject({ is_live: false, version: made.version });
+    expect(old.blocks[1]).toBe(page.content);
+
+    const other = await create("other");
+    expect(errorText((await call("read", { id: made.id, version: other.version })).result)).toMatch(/no version/);
+  });
+
+  it("explains what's wrong", async () => {
+    const made = await create("errors");
+    const error = async (args: Record<string, unknown>) => errorText((await call("read", args)).result);
+    expect(await error({ id: "nope" })).toMatch(/No artifact/);
+    expect(await error({ id: "a".repeat(20) })).toMatch(/No artifact/);
+    expect(await error({ id: `https://evil.example/a/${made.id}` })).toMatch(/No artifact/);
+    expect(await error({ id: made.id, path: "constructor" })).toMatch(/no file at that path/);
+    await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(made.id).run();
+    expect(await error({ id: made.id })).toMatch(/No artifact/);
+  });
+
+  it("refuses binary files", async () => {
+    const result = await publish(env, {
+      title: "binary",
+      format: "html",
+      files: [
+        { path: "index.html", content: "x", contentType: "text/html" },
+        { path: "a.png", content: new Uint8Array([0x89, 0x50, 0xff]), contentType: "image/png" },
+      ],
+    });
+    const id = result.ok ? result.artifactId : "";
+    expect(errorText((await call("read", { id, path: "a.png" })).result)).toMatch(/isn't text \(image\/png\)/);
   });
 });
 

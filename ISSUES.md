@@ -12,7 +12,7 @@
 - [x] **6.** Build the content Worker (after 4, 5)
 - [x] **7.** Build the wrapper page (after 4, 5, 6)
 - [x] **8.** Build the MCP server with `create` (after 4)
-- [ ] **9.** Add `read` and `list` (after 8)
+- [x] **9.** Add `read` and `list` (after 8)
 - [ ] **10.** Add the default theme and warnings (after 8)
 - [ ] **11.** Prove the milestone (after 6, 7, 8, 9, 10)
 
@@ -102,8 +102,8 @@ Depends on: 4
 
 Depends on: 8
 
-- [ ] `read` returns the file list, or one file by path
-- [ ] `list` returns artifacts newest first, in pages
+- [x] `read` returns the file list, or one file by path
+- [x] `list` returns artifacts newest first, in pages
 
 **Accept when** an agent can find an artifact it made in an earlier session and read its source.
 
