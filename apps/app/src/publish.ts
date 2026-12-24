@@ -34,7 +34,7 @@ import {
   type Manifest,
   type ManifestEntry,
 } from "@shard/shared";
-import { readText } from "./library";
+import { findArtifact, loadFiles, readText } from "./library";
 import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
 
 /** Milestone 1 only has HTML. Markdown and others come in milestone 4. */
@@ -185,16 +185,15 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   const issues = [...checkNote(note), ...checkChanges(edits, files, deletePaths)];
   if (issues.length > 0) return invalid(issues);
 
-  const artifact = await liveArtifact(storage.DB, input.artifactId);
+  const artifact = await findArtifact(storage.DB, input.artifactId);
   if (!artifact) return { ok: false, error: "not-found" };
   // Cheap early check. The D1 batch below checks again, which is what makes it safe.
   if (artifact.current_version_id !== input.baseVersionId) {
     return { ok: false, error: "conflict", liveVersionId: artifact.current_version_id };
   }
 
-  const base = await storage.FILES.get(manifestKey(artifact.content_id, input.baseVersionId));
-  if (!base) throw new Error(`manifest missing for live version ${input.baseVersionId}`);
-  const merged = new Map(Object.entries((await base.json<Manifest>()).files));
+  const merged = await loadFiles(storage.FILES, artifact.content_id, input.baseVersionId);
+  const storedHashes = new Set(Array.from(merged.values(), (entry) => entry.hash));
   const changed = [
     ...(await applyReplacements(storage.FILES, artifact.content_id, merged, edits, issues)),
     // The theme's files are kept from the base version, so only new pages need linking.
@@ -207,6 +206,8 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
     if (!merged.delete(path)) issues.push({ path, message: "can't delete: no such file in the base version" });
   }
   const { manifest, blobs } = await hashFiles(prepared, merged);
+  // The base version's blobs are in R2 already, so files that didn't change aren't sent again.
+  for (const hash of storedHashes) blobs.delete(hash);
   issues.push(...checkVersion(manifest));
   if (issues.length > 0) return invalid(issues);
 
@@ -232,7 +233,7 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   const number = inserted?.results[0]?.number;
   if (moved?.meta.changes !== 1 || number === undefined) {
     // Someone else published (or deleted) first. Our R2 files stay unused.
-    const live = await liveArtifact(storage.DB, input.artifactId);
+    const live = await findArtifact(storage.DB, input.artifactId);
     if (!live) return { ok: false, error: "not-found" };
     return { ok: false, error: "conflict", liveVersionId: live.current_version_id };
   }
@@ -467,6 +468,7 @@ async function hashFiles(files: PreparedFile[], manifest: Map<string, ManifestEn
   return { manifest, blobs };
 }
 
+/** Writes the blobs, then the manifest. Writing a blob that exists is harmless: its name is its hash. */
 async function writeFiles(
   bucket: R2Bucket,
   contentId: string,
@@ -475,25 +477,12 @@ async function writeFiles(
   manifest: Map<string, ManifestEntry>,
 ): Promise<void> {
   await Promise.all(
-    Array.from(blobs, async ([hash, bytes]) => {
-      const key = blobKey(contentId, hash);
-      if (await bucket.head(key)) return;
-      // R2 checks the hash, so a corrupted upload fails instead of being stored.
-      await bucket.put(key, bytes, { sha256: hash });
-    }),
+    // R2 checks the hash, so a corrupted upload fails instead of being stored.
+    Array.from(blobs, ([hash, bytes]) => bucket.put(blobKey(contentId, hash), bytes, { sha256: hash })),
   );
   // Object.fromEntries defines own properties, so a path like "__proto__" is safe.
   const body: Manifest = { files: Object.fromEntries(manifest) };
   await bucket.put(manifestKey(contentId, versionId), JSON.stringify(body), {
     httpMetadata: { contentType: "application/json" },
   });
-}
-
-type ArtifactRow = { content_id: string; current_version_id: string | null };
-
-function liveArtifact(db: D1Database, id: string): Promise<ArtifactRow | null> {
-  return db
-    .prepare("SELECT content_id, current_version_id FROM artifacts WHERE id = ? AND deleted_at IS NULL")
-    .bind(id)
-    .first<ArtifactRow>();
 }

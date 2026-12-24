@@ -4,6 +4,7 @@
  * Its files are copied into every version that uses it, so changing the theme
  * later never alters a published page.
  */
+import { ENTRY_PATH } from "@shard/shared";
 import type { Issue, PublishFile } from "./publish";
 import licenseText from "./theme/fonts-license.txt";
 import font from "./theme/paper-mono.woff2";
@@ -17,8 +18,8 @@ export const THEME_FOLDER = "_theme/";
 
 const encoder = new TextEncoder();
 
-// All as bytes, so the theme doesn't use up the page's own text limit.
-const themeFiles = (): PublishFile[] => [
+// All as bytes, so the theme doesn't use up the page's own text limit. Built once, not per publish.
+const THEME_FILES: readonly PublishFile[] = [
   { path: `${THEME_FOLDER}theme.css`, content: encoder.encode(css), contentType: "text/css; charset=utf-8" },
   { path: `${THEME_FOLDER}paper-mono.woff2`, content: new Uint8Array(font), contentType: "font/woff2" },
   { path: `${THEME_FOLDER}fonts-license.txt`, content: encoder.encode(licenseText), contentType: "text/plain; charset=utf-8" },
@@ -28,7 +29,7 @@ const themeFiles = (): PublishFile[] => [
 export const THEME_CSS_PATH = `${THEME_FOLDER}theme.css`;
 
 /** The theme's own files, which don't count toward file limits. */
-export const THEME_PATHS: ReadonlySet<string> = new Set(themeFiles().map((file) => file.path));
+export const THEME_PATHS: ReadonlySet<string> = new Set(THEME_FILES.map((file) => file.path));
 
 const isTheme = (path: string) => path.startsWith(THEME_FOLDER);
 const isHtml = (path: string) => /\.html?$/i.test(path);
@@ -41,7 +42,7 @@ export function checkThemePaths(files: { path: string }[]): Issue[] {
 
 /** Adds the theme's files, and links them from every page. */
 export function applyTheme(files: (PublishFile & { content: string })[]): PublishFile[] {
-  return [...linkPages(files), ...themeFiles()];
+  return [...linkPages(files), ...THEME_FILES];
 }
 
 /** Links the theme from every page, for a version that already has the theme's files. */
@@ -69,7 +70,7 @@ export function linkTheme(path: string, source: string): string {
   const html = source.replace(/^\ufeff/, "");
   const preamble = PREAMBLE.exec(html)![0];
   const withoutComments = preamble.replace(/<!--[\s\S]*?-->/g, "");
-  if (path !== "index.html" && withoutComments.trim() === "") return source;
+  if (path !== ENTRY_PATH && withoutComments.trim() === "") return source;
 
   const up = "../".repeat(path.split("/").length - 1);
   // Without a doctype, browsers use quirks mode. Without a viewport, phones show a tiny desktop page.

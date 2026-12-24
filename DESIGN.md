@@ -170,6 +170,7 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 - `theme` is `default` or `none`. The default theme adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS wins. The folder name is reserved, and doesn't count toward the text limit.
 - `warnings` name URLs that won't work: ones on other sites, ones starting with `/`, and links to other sites that don't open a new tab. The page is published anyway. URLs that a script builds while running aren't found, but are still blocked.
 - `read` takes an ID or a share link, and defaults to the live version. A file comes back as its details, then its exact text. `list` returns 50 artifacts at a time, newest first, with a `next_cursor` if there are more.
+- `list_versions` pages the same way, and marks the live version with `is_live`. `rollback` can also move forward again, and refuses a version that is already live.
 - The server is stateless: each call carries its credentials and leaves no session behind. It uses the official MCP SDK, and serves both the 2026-07-28 protocol and older clients.
 - `/mcp` refuses requests whose `Origin` is another site, and refuses everything if the secret is missing or shorter than 32 characters.
 

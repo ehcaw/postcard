@@ -22,6 +22,7 @@ import { textContentType } from "./content-type";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { FORMATS, publish, type Issue, type TextFile } from "./publish";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
+import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
 import { findWarnings } from "./warnings";
 
 /** A shorter secret is treated as a setup mistake. The docs generate 64 characters. */
@@ -179,6 +180,44 @@ const readInput = z.object({
   version: z.string().optional().describe("Version ID. Leave out for the live version"),
 });
 
+const LIST_VERSIONS_DESCRIPTION = `List an artifact's versions, newest first, ${VERSIONS_PAGE_SIZE} at a time. Use it to find a version to read or roll back to.
+
+The live version is the one its link shows. After a rollback, that isn't the newest one.
+If the result has a next_cursor, there are more: call again with it as cursor.`;
+
+const listVersionsInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+  cursor: z.string().optional().describe("next_cursor from the page before. Leave out for the first page"),
+});
+
+const listVersionsOutput = z.object({
+  versions: z.array(
+    z.object({
+      version: z.string().describe("Version ID"),
+      number: z.number().int(),
+      note: z.string().optional(),
+      created_at: z.string(),
+      is_live: z.boolean(),
+    }),
+  ),
+  next_cursor: z.string().optional(),
+});
+
+const ROLLBACK_DESCRIPTION = `Make another version of an artifact live, at the same link. Use list_versions to find it.
+
+No version is created or removed, so you can undo this by rolling back to the version that was live before. Pages that are already open change when they are reloaded.`;
+
+const rollbackInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+  version: z.string().describe("ID of the version to make live"),
+  base_version: z.string().describe("ID of the version that is live now. If it no longer is, nothing changes"),
+});
+
+const rollbackOutput = z.object({
+  version: z.string().describe("ID of the version that is now live"),
+  url: z.string(),
+});
+
 function buildServer(env: Env): McpServer {
   const server = new McpServer({ name: "shard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
@@ -229,6 +268,34 @@ function buildServer(env: Env): McpServer {
     // No output schema: a file is returned as plain text, not escaped inside JSON.
     { title: "Read artifact", description: READ_DESCRIPTION, inputSchema: readInput, annotations: readOnly },
     (input) => guard("read", "Reading failed because of a server problem. Try again.", () => read(env, input)),
+  );
+  server.registerTool(
+    "list_versions",
+    {
+      title: "List versions",
+      description: LIST_VERSIONS_DESCRIPTION,
+      inputSchema: listVersionsInput,
+      outputSchema: listVersionsOutput,
+      annotations: readOnly,
+    },
+    (input) =>
+      guard("list_versions", "Listing failed because of a server problem. Try again.", () => versionList(env, input)),
+  );
+  server.registerTool(
+    "rollback",
+    {
+      title: "Roll back artifact",
+      description: ROLLBACK_DESCRIPTION,
+      inputSchema: rollbackInput,
+      outputSchema: rollbackOutput,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (input) =>
+      guard(
+        "rollback",
+        "Rolling back failed because of a server problem. Use list_versions to see which version is live.",
+        () => rollBack(env, input),
+      ),
   );
   return server;
 }
@@ -294,7 +361,7 @@ async function create(env: Env, input: z.output<typeof createInput>) {
 
 async function edit(env: Env, input: z.output<typeof editInput>) {
   const id = parseArtifactId(input.id);
-  if (!id) return failure(NO_ARTIFACT);
+  if (!id) return noArtifact();
   const issues: Issue[] = [];
   const files = withContentTypes(input.files ?? [], issues);
   if (issues.length > 0) return invalidFailure(issues);
@@ -318,7 +385,7 @@ async function edit(env: Env, input: z.output<typeof editInput>) {
     case "invalid":
       return invalidFailure(result.issues);
     case "not-found":
-      return failure(NO_ARTIFACT);
+      return noArtifact();
     case "daily-limit":
       return dailyLimitFailure(result.resetsAt);
     case "conflict":
@@ -328,8 +395,6 @@ async function edit(env: Env, input: z.output<typeof editInput>) {
       );
   }
 }
-
-const NO_ARTIFACT = "No artifact has that ID. Use list to find it.";
 
 const dailyLimitFailure = (resetsAt: number) =>
   failure(
@@ -366,9 +431,7 @@ async function list(env: Env, input: z.output<typeof listInput>) {
 async function read(env: Env, input: z.output<typeof readInput>) {
   const id = parseArtifactId(input.id);
   const opened = id ? await openVersion(env, id, input.version) : null;
-  if (!opened || (!opened.ok && opened.error === "no-artifact")) {
-    return failure(NO_ARTIFACT);
-  }
+  if (!opened || (!opened.ok && opened.error === "no-artifact")) return noArtifact();
   if (!opened.ok) return failure("This artifact has no version with that ID. Leave version out to read the live one.");
 
   const { version } = opened;
@@ -390,4 +453,50 @@ async function read(env: Env, input: z.output<typeof readInput>) {
   if (content === null) return failure(`That file isn't text (${entry.contentType}), so it can't be read here.`);
   const file = { path: input.path, size: entry.size, content_type: entry.contentType };
   return { content: [text(JSON.stringify({ ...details, file })), text(content)] };
+}
+
+const noArtifact = () => failure("No artifact has that ID. Use list to find it.");
+
+async function versionList(env: Env, input: z.output<typeof listVersionsInput>) {
+  const id = parseArtifactId(input.id);
+  if (!id) return noArtifact();
+  const page = await listVersions(env.DB, id, input.cursor);
+  if (!page.ok) {
+    if (page.error === "no-artifact") return noArtifact();
+    return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
+  }
+  const output = {
+    versions: page.versions.map((version) => ({
+      version: version.id,
+      number: version.number,
+      ...(version.note === null ? {} : { note: version.note }),
+      created_at: new Date(version.createdAt).toISOString(),
+      is_live: version.isLive,
+    })),
+    ...(page.nextCursor ? { next_cursor: page.nextCursor } : {}),
+  };
+  return { content: [text(JSON.stringify(output))], structuredContent: output };
+}
+
+async function rollBack(env: Env, input: z.output<typeof rollbackInput>) {
+  const id = parseArtifactId(input.id);
+  if (!id) return noArtifact();
+  const result = await rollback(env.DB, id, input.version, input.base_version);
+  if (result.ok) {
+    const output = { version: input.version, url: shareUrl(id) };
+    return { content: [text(JSON.stringify(output))], structuredContent: output };
+  }
+  switch (result.error) {
+    case "no-artifact":
+      return noArtifact();
+    case "no-version":
+      return failure("Nothing changed. This artifact has no version with that ID. Use list_versions to find it.");
+    case "already-live":
+      return failure("Nothing changed. That version is already live.");
+    case "conflict":
+      return failure(
+        `Nothing changed. base_version is no longer the live version: ${result.liveVersionId} is. ` +
+          "Check what changed before you try again.",
+      );
+  }
 }

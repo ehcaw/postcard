@@ -81,7 +81,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
 ])("create, for %s", (_name, mode) => {
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
-    expect(tools.map((t) => t.name)).toEqual(["create", "edit", "list", "read"]);
+    expect(tools.map((t) => t.name)).toEqual(["create", "edit", "list", "read", "list_versions", "rollback"]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
   });

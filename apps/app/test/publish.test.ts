@@ -674,7 +674,6 @@ describe("conflicts", () => {
     let rival: Ok | undefined;
     // Run a competing publish while ours is writing its manifest.
     const racingFiles = {
-      head: (key: string) => env.FILES.head(key),
       get: (key: string) => env.FILES.get(key),
       put: async (key: string, value: string | Uint8Array, options?: R2PutOptions) => {
         if (key.endsWith("manifest.json") && !rival) {
@@ -696,11 +695,38 @@ describe("conflicts", () => {
   });
 });
 
+describe("R2 calls", () => {
+  /** The storage, with every R2 call recorded. */
+  function recorded() {
+    const calls: string[] = [];
+    const record = (name: "get" | "put" | "head") => (key: string, ...rest: unknown[]) => {
+      calls.push(`${name} ${key.includes("/blobs/") ? "blob" : "manifest"}`);
+      return (env.FILES[name] as (...args: unknown[]) => unknown)(key, ...rest);
+    };
+    const files = { get: record("get"), put: record("put"), head: record("head") } as unknown as R2Bucket;
+    return { calls, storage: { DB: env.DB, FILES: files } };
+  }
+
+  it("create writes each blob once, without looking for it first", async () => {
+    const { calls, storage } = recorded();
+    const files = [page("x"), file("a.txt", "same"), file("b.txt", "same")];
+    expectOk(await publish(storage, { title: "T", format: "html", files }));
+    expect(calls).toEqual(["put blob", "put blob", "put manifest"]);
+  });
+
+  it("edit writes only blobs that the base version doesn't have", async () => {
+    const v1 = await create([page("x"), file("a.txt", "a")]);
+    const { calls, storage } = recorded();
+    const files = [page("x"), file("copy-of-a.txt", "a"), file("new.txt", "new")];
+    expectOk(await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files }));
+    expect(calls).toEqual(["get manifest", "put blob", "put manifest"]);
+  });
+});
+
 describe("failed publishes leave the live version unchanged", () => {
   it("when R2 fails to write the manifest", async () => {
     const v1 = await create();
     const failingFiles = {
-      head: (key: string) => env.FILES.head(key),
       get: (key: string) => env.FILES.get(key),
       put: (key: string, value: string | Uint8Array, options?: R2PutOptions) =>
         key.endsWith("manifest.json") ? Promise.reject(new Error("injected R2 failure")) : env.FILES.put(key, value, options),
