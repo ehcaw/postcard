@@ -1,14 +1,14 @@
 /**
  * Publishing, as in DESIGN.md ("Publishing"):
  *
- * 1. Validate paths, sizes, and content types.
+ * 1. Validate paths, sizes, and content types, then check the daily limit.
  * 2. Write new blobs to R2, then the manifest.
  * 3. In one D1 batch, insert the version and move `current_version_id`, both
  *    only if it still names the base version.
  * 4. If no row changed, return a conflict that names the live version.
  *
- * Expected outcomes (invalid input, unknown artifact, conflict) are returned
- * as typed results. R2 or D1 failures throw; the pointer hasn't moved by then.
+ * Expected outcomes (invalid input, unknown artifact, conflict, daily limit) are
+ * returned as typed results. R2 or D1 failures throw; the pointer hasn't moved by then.
  */
 import {
   DEFAULT_USER_ID,
@@ -16,10 +16,13 @@ import {
   ENTRY_PATH,
   ID_PATTERN,
   MAX_FILE_BYTES,
+  MAX_FILES_PER_CREATE,
   MAX_FILES_PER_VERSION,
+  MAX_NOTE_LENGTH,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_TITLE_LENGTH,
   MAX_VERSION_BYTES,
+  MAX_VERSIONS_PER_DAY,
   blobKey,
   checkPath,
   manifestKey,
@@ -28,6 +31,7 @@ import {
   type Manifest,
   type ManifestEntry,
 } from "@shard/shared";
+import { THEME_PATHS } from "./theme";
 
 /** Milestone 1 only has HTML. Markdown and others come in milestone 4. */
 export const FORMATS = ["html"] as const;
@@ -45,6 +49,8 @@ export type CreateInput = {
   title: string;
   format: string;
   files: PublishFile[];
+  /** A short message about this version. Blank means none. */
+  note?: string;
 };
 
 export type EditInput = {
@@ -63,7 +69,9 @@ export type PublishResult =
   | { ok: true; artifactId: string; contentId: string; versionId: string; number: number }
   | { ok: false; error: "invalid"; issues: Issue[] }
   | { ok: false; error: "not-found" }
-  | { ok: false; error: "conflict"; liveVersionId: string | null };
+  | { ok: false; error: "conflict"; liveVersionId: string | null }
+  /** `resetsAt` is in milliseconds since the epoch. */
+  | { ok: false; error: "daily-limit"; resetsAt: number };
 
 export type Storage = { DB: D1Database; FILES: R2Bucket };
 
@@ -72,13 +80,17 @@ export function publish(storage: Storage, input: CreateInput | EditInput): Promi
 }
 
 async function create(storage: Storage, input: CreateInput): Promise<PublishResult> {
-  const issues = [...checkTitle(input.title), ...checkFormat(input.format)];
-  const prepared = prepareFiles(input.files, [], issues);
+  const note = input.note?.trim() || null;
+  const issues = [...checkTitle(input.title), ...checkFormat(input.format), ...checkNote(note)];
+  const prepared = prepareFiles(input.files, [], MAX_FILES_PER_CREATE, issues);
   if (issues.length > 0) return invalid(issues);
 
   const { manifest, blobs } = await hashFiles(prepared, new Map());
   issues.push(...checkVersion(manifest));
   if (issues.length > 0) return invalid(issues);
+
+  const limited = await checkDailyLimit(storage.DB);
+  if (limited) return limited;
 
   const artifactId = randomId();
   const versionId = randomId();
@@ -94,8 +106,8 @@ async function create(storage: Storage, input: CreateInput): Promise<PublishResu
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(artifactId, contentId, DEFAULT_WORKSPACE_ID, DEFAULT_USER_ID, input.title.trim(), input.format, versionId, now),
         storage.DB.prepare(
-          `INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, 1, ?, ?)`,
-        ).bind(versionId, artifactId, DEFAULT_USER_ID, now),
+          `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note) VALUES (?, ?, 1, ?, ?, ?)`,
+        ).bind(versionId, artifactId, DEFAULT_USER_ID, now, note),
       ]);
     } catch (err) {
       // Another create took the same name between our check and our insert. Our files
@@ -142,7 +154,7 @@ export function isContentIdTaken(err: unknown): boolean {
 async function edit(storage: Storage, input: EditInput): Promise<PublishResult> {
   const issues: Issue[] = [];
   const deletePaths = input.deletePaths ?? [];
-  const prepared = prepareFiles(input.files, deletePaths, issues);
+  const prepared = prepareFiles(input.files, deletePaths, MAX_FILES_PER_VERSION, issues);
   if (!ID_PATTERN.test(input.artifactId)) return { ok: false, error: "not-found" };
   if (issues.length > 0) return invalid(issues);
 
@@ -162,6 +174,9 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   const { manifest, blobs } = await hashFiles(prepared, merged);
   issues.push(...checkVersion(manifest));
   if (issues.length > 0) return invalid(issues);
+
+  const limited = await checkDailyLimit(storage.DB);
+  if (limited) return limited;
 
   const versionId = randomId();
   await writeFiles(storage.FILES, artifact.content_id, versionId, blobs, manifest);
@@ -189,6 +204,26 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   return { ok: true, artifactId: input.artifactId, contentId: artifact.content_id, versionId, number };
 }
 
+// --- Daily limit ---
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Counts today's versions, deleted artifacts included. Returns null if there is room for one more.
+ *
+ * Runs before anything is written to R2. Publishes at the same moment can each see the last free
+ * place and go slightly over, which is fine: the limit is far below what the free tier allows.
+ */
+async function checkDailyLimit(db: D1Database): Promise<PublishResult | null> {
+  // Epoch days start at midnight UTC.
+  const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+  const row = await db
+    .prepare("SELECT COUNT(*) AS n FROM versions WHERE created_at >= ?")
+    .bind(today)
+    .first<{ n: number }>();
+  return row!.n < MAX_VERSIONS_PER_DAY ? null : { ok: false, error: "daily-limit", resetsAt: today + DAY_MS };
+}
+
 // --- Validation ---
 
 type PreparedFile = { path: string; bytes: Uint8Array; contentType: string };
@@ -210,16 +245,31 @@ function checkTitle(title: string): Issue[] {
   return [];
 }
 
+function checkNote(note: string | null): Issue[] {
+  if (note === null) return [];
+  if (note.length > MAX_NOTE_LENGTH) return [{ message: `note is longer than ${MAX_NOTE_LENGTH} characters` }];
+  if (CONTROL_CHARS.test(note)) return [{ message: "note has a line break or another control character" }];
+  return [];
+}
+
 function checkFormat(format: string): Issue[] {
   return (FORMATS as readonly string[]).includes(format)
     ? []
     : [{ message: `format must be one of: ${FORMATS.join(", ")}` }];
 }
 
+/** How many of these paths count toward the file limits. */
+function countFiles(paths: Iterable<string>): number {
+  let count = 0;
+  for (const path of paths) if (!THEME_PATHS.has(path)) count++;
+  return count;
+}
+
 /** Checks each file and path to delete, adding to `issues`. Returns the files as bytes. */
-function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue[]): PreparedFile[] {
-  if (files.length > MAX_FILES_PER_VERSION) {
-    issues.push({ message: `more than ${MAX_FILES_PER_VERSION} files` });
+function prepareFiles(files: PublishFile[], deletePaths: string[], maxFiles: number, issues: Issue[]): PreparedFile[] {
+  const count = countFiles(files.map((file) => file.path));
+  if (count > maxFiles) {
+    issues.push({ message: `${count} files in one call. The limit is ${maxFiles}` });
     return [];
   }
   const seen = new Set<string>();
@@ -263,7 +313,10 @@ function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue
 function checkVersion(manifest: Map<string, ManifestEntry>): Issue[] {
   const issues: Issue[] = [];
   if (!manifest.has(ENTRY_PATH)) issues.push({ path: ENTRY_PATH, message: `every version needs ${ENTRY_PATH}` });
-  if (manifest.size > MAX_FILES_PER_VERSION) issues.push({ message: `more than ${MAX_FILES_PER_VERSION} files` });
+  const count = countFiles(manifest.keys());
+  if (count > MAX_FILES_PER_VERSION) {
+    issues.push({ message: `the version would have ${count} files. The limit is ${MAX_FILES_PER_VERSION}` });
+  }
   let total = 0;
   for (const entry of manifest.values()) total += entry.size;
   if (total > MAX_VERSION_BYTES) issues.push({ message: `version is larger than ${MAX_VERSION_BYTES} bytes` });

@@ -14,8 +14,17 @@ export const MAX_TEXT_BYTES_PER_CALL = 1 * MiB;
 /** Longest file path, in characters. */
 export const MAX_PATH_LENGTH = 256;
 
-/** Most files in one version. */
-export const MAX_FILES_PER_VERSION = 1000;
+/** Most files in one version. The theme's files don't count. */
+export const MAX_FILES_PER_VERSION = 100;
+
+/** Most files in one `create` call. The theme's files don't count. */
+export const MAX_FILES_PER_CREATE = 50;
+
+/** Most versions published per UTC day, across all artifacts. */
+export const MAX_VERSIONS_PER_DAY = 100;
 
 /** Longest artifact title, in characters. */
 export const MAX_TITLE_LENGTH = 200;
+
+/** Longest version note, in characters. */
+export const MAX_NOTE_LENGTH = 200;

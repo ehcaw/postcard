@@ -131,7 +131,7 @@ Depends on: 6, 7, 8, 9, 10
 
 **Done when** I can revise an artifact several times and roll back without its link changing. See [DESIGN.md](DESIGN.md).
 
-- [ ] **12.** Add free-tier limits and version notes (after 8)
+- [x] **12.** Add free-tier limits and version notes (after 8)
 - [ ] **13.** Add `edit` (after 9, 12)
 - [ ] **14.** Add `list_versions` and `rollback` (after 9, 12)
 - [ ] **15.** Add `delete` (after 6, 9)
@@ -143,11 +143,11 @@ Depends on: 6, 7, 8, 9, 10
 
 Depends on: 8
 
-- [ ] At most 50 files per `create`, and 100 per version (now 1,000), not counting the theme's files
-- [ ] At most 100 published versions per UTC day, counted in D1 before anything is written to R2
-- [ ] Errors name the limit, and say when the daily one resets
-- [ ] D1 migration: optional `note` on `versions`, and an index for the daily count
-- [ ] `create` accepts a `note` of up to 200 characters
+- [x] At most 50 files per `create`, and 100 per version (now 1,000), not counting the theme's files
+- [x] At most 100 published versions per UTC day, counted in D1 before anything is written to R2
+- [x] Errors name the limit, and say when the daily one resets
+- [x] D1 migration: optional `note` on `versions`, and an index for the daily count
+- [x] `create` accepts a `note` of up to 200 characters
 
 **Accept when** tests show that a call over any limit writes nothing to R2 or D1, and existing versions still open.
 

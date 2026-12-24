@@ -30,4 +30,4 @@ Tests run inside the Workers runtime with [`@cloudflare/vitest-plugin`](https://
 
 After changing a `wrangler.jsonc`, regenerate the binding types with `pnpm types` and commit the updated `worker-configuration.d.ts`.
 
-The Wrangler configs point at the real D1 database, R2 bucket, and routes, set up as in [docs/cloudflare-setup.md](docs/cloudflare-setup.md). `wrangler dev` still uses local storage only. Deploy with `pnpm deploy:app` and `pnpm deploy:content`. Both configs set `workers_dev` and `preview_urls` to `false`, so nothing can bypass Cloudflare Access.
+The Wrangler configs point at the real D1 database, R2 bucket, and routes, set up as in [docs/cloudflare-setup.md](docs/cloudflare-setup.md). `wrangler dev` still uses local storage only. If `apps/app/migrations` has new files, apply them to the real database before deploying: `pnpm --filter @shard/app exec wrangler d1 migrations apply shard --remote`. Deploy with `pnpm deploy:app` and `pnpm deploy:content`. Both configs set `workers_dev` and `preview_urls` to `false`, so nothing can bypass Cloudflare Access.

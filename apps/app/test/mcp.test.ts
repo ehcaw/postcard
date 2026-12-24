@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { ID_PATTERN, blobKey, manifestKey, randomId, type Manifest } from "@shard/shared";
+import { ID_PATTERN, MAX_VERSIONS_PER_DAY, blobKey, manifestKey, randomId, type Manifest } from "@shard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textContentType } from "../src/content-type";
@@ -115,12 +115,36 @@ describe("create errors", () => {
     ["a binary file", { title: "x", files: [page, { path: "a.PNG", content: "x" }] }, /a\.PNG: only text files/],
     ["an empty title", { title: " ", files: [page] }, /title is empty/],
     ["too much text", { title: "x", files: [{ ...page, content: "x".repeat(1024 * 1024 + 1) }] }, /bytes of text in one call/],
+    ["too many files", { title: "x", files: Array.from({ length: 51 }, (_, i) => ({ path: `${i}.txt`, content: "" })) }, /51 files in one call\. The limit is 50/],
+    ["a long note", { title: "x", files: [page], note: "x".repeat(201) }, /note is longer than 200 characters/],
     ["missing arguments", { title: "x" }, /files/],
   ])("explains %s, and publishes nothing", async (_name, args, message) => {
     const before = await artifactCount();
     const result = await (await connect("legacy")).callTool({ name: "create", arguments: args });
     expect(errorText(result)).toMatch(message);
     expect(await artifactCount()).toBe(before);
+  });
+
+  it("names the daily limit and says when it resets", async () => {
+    const made = await create("busy day");
+    // A day far from today, so the other tests aren't affected.
+    const day = Date.UTC(2030, 5, 1);
+    await env.DB.batch(
+      Array.from({ length: MAX_VERSIONS_PER_DAY }, (_, i) =>
+        env.DB.prepare("INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, ?, 'x', ?)")
+          .bind(randomId(), made.id, 100 + i, day),
+      ),
+    );
+    vi.spyOn(Date, "now").mockReturnValue(day + 1000);
+    const { result } = await call("create", { title: "x", files: [page] });
+    await env.DB.prepare("DELETE FROM versions WHERE created_at = ?").bind(day).run();
+    expect(errorText(result)).toMatch(/limit of 100 published versions per day.*resets at 2030-06-02T00:00:00\.000Z/);
+  });
+
+  it("stores the note", async () => {
+    const { result } = await call("create", { title: "x", files: [page], note: "First draft" });
+    const { version } = result.structuredContent as Created;
+    expect(await env.DB.prepare("SELECT note FROM versions WHERE id = ?").bind(version).first()).toEqual({ note: "First draft" });
   });
 
   it("doesn't leak internal errors", async () => {

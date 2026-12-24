@@ -7,7 +7,14 @@
  * secret its only guard until milestone 3.
  */
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
-import { APP_ORIGIN, json, MAX_TEXT_BYTES_PER_CALL } from "@shard/shared";
+import {
+  APP_ORIGIN,
+  json,
+  MAX_FILES_PER_CREATE,
+  MAX_NOTE_LENGTH,
+  MAX_TEXT_BYTES_PER_CALL,
+  MAX_VERSIONS_PER_DAY,
+} from "@shard/shared";
 import * as z from "zod/v4";
 import { textContentType } from "./content-type";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
@@ -59,7 +66,7 @@ Rules for the files:
 - Use relative paths between files, such as "css/site.css". Paths starting with "/" don't work.
 - Links to other sites work only if they open in a new tab: <a href="..." target="_blank">.
 - Files are text. For images, use SVG or data: URIs.
-- At most 1 MB of text in total.
+- At most ${MAX_FILES_PER_CREATE} files and 1 MB of text in total.
 - If the result has warnings, parts of the page won't work. Publish a fixed version.
 
 The default theme styles plain HTML, so simple pages need no CSS. It is linked for you, and your own CSS overrides it. If you write a complete design of your own, pass theme "none" instead.
@@ -87,6 +94,10 @@ const createInput = z.object({
       }),
     )
     .min(1),
+  note: z
+    .string()
+    .optional()
+    .describe(`One line about this version, like a commit message. At most ${MAX_NOTE_LENGTH} characters`),
 });
 
 const createOutput = z.object({
@@ -194,7 +205,12 @@ async function create(env: Env, input: z.output<typeof createInput>) {
   if (issues.length === 0) {
     const result = await publish(
       { DB: env.DB, FILES: env.FILES },
-      { title: input.title, format: input.format, files: input.theme === "none" ? files : applyTheme(files) },
+      {
+        title: input.title,
+        format: input.format,
+        files: input.theme === "none" ? files : applyTheme(files),
+        note: input.note,
+      },
     );
     if (result.ok) {
       const output = {
@@ -205,11 +221,18 @@ async function create(env: Env, input: z.output<typeof createInput>) {
       };
       return { content: [text(JSON.stringify(output))], structuredContent: output };
     }
+    if (result.error === "daily-limit") return dailyLimitFailure(result.resetsAt);
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
   }
   return failure(`Nothing was published. Fix these and try again:\n${issues.map(formatIssue).join("\n")}`);
 }
+
+const dailyLimitFailure = (resetsAt: number) =>
+  failure(
+    `Nothing was published. The limit of ${MAX_VERSIONS_PER_DAY} published versions per day, across all artifacts, ` +
+      `has been reached. It resets at ${new Date(resetsAt).toISOString()}. Trying again before then won't work.`,
+  );
 
 /** The page is already live by now, so a scan that fails must not look like a failed publish. */
 async function warningsFor(files: { path: string; content: string }[]): Promise<string[]> {

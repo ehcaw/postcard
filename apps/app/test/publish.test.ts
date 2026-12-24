@@ -7,7 +7,11 @@ import {
   ID_LENGTH,
   ID_PATTERN,
   MAX_FILE_BYTES,
+  MAX_FILES_PER_CREATE,
+  MAX_FILES_PER_VERSION,
+  MAX_NOTE_LENGTH,
   MAX_TEXT_BYTES_PER_CALL,
+  MAX_VERSIONS_PER_DAY,
   blobKey,
   manifestKey,
   randomId,
@@ -15,8 +19,10 @@ import {
   type Manifest,
 } from "@shard/shared";
 import { env } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openVersion } from "../src/library";
 import { freeContentId, isContentIdTaken, publish, type PublishFile, type PublishResult, type Storage } from "../src/publish";
+import { applyTheme } from "../src/theme";
 
 const storage: Storage = { DB: env.DB, FILES: env.FILES };
 const MiB = 1024 * 1024;
@@ -281,6 +287,144 @@ describe("limits", () => {
     });
     expect(result).toMatchObject({ ok: false, error: "invalid" });
     expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
+  });
+});
+
+/** Everything stored, to show that a refused call wrote nothing. */
+async function snapshot() {
+  const keys = (await env.FILES.list()).objects.map((object) => object.key);
+  const [artifacts, versions] = await env.DB.batch([
+    env.DB.prepare("SELECT * FROM artifacts ORDER BY id"),
+    env.DB.prepare("SELECT * FROM versions ORDER BY id"),
+  ]);
+  return { keys, artifacts: artifacts!.results, versions: versions!.results };
+}
+
+const manyFiles = (count: number, prefix = "f") => Array.from({ length: count }, (_, i) => file(`${prefix}${i}.txt`, "x"));
+
+describe("file count limits", () => {
+  const themed = (count: number) =>
+    applyTheme([{ path: "index.html", content: "x", contentType: "text/html" }, ...manyFiles(count - 1).map((f) => ({ ...f, content: "x" }))]);
+
+  it("accepts the most files per create, not counting the theme's", async () => {
+    const result = await create(themed(MAX_FILES_PER_CREATE));
+    expect(Object.keys((await manifestOf(result)).files)).toHaveLength(MAX_FILES_PER_CREATE + 3);
+  });
+
+  it("refuses one more, names the limit, and writes nothing", async () => {
+    const before = await snapshot();
+    const result = await publish(storage, { title: "T", format: "html", files: themed(MAX_FILES_PER_CREATE + 1) });
+    expect(result).toEqual({
+      ok: false,
+      error: "invalid",
+      issues: [{ message: "51 files in one call. The limit is 50" }],
+    });
+    expect(await snapshot()).toEqual(before);
+  });
+
+  it("limits a version's files, counting ones kept from the base", async () => {
+    const v1 = await create(themed(MAX_FILES_PER_CREATE));
+    const edit = (base: Ok, files: PublishFile[]) =>
+      publish(storage, { artifactId: v1.artifactId, baseVersionId: base.versionId, files });
+    const full = expectOk(await edit(v1, manyFiles(MAX_FILES_PER_VERSION - MAX_FILES_PER_CREATE, "g")));
+
+    const before = await snapshot();
+    expect(await edit(full, [file("one-more.txt", "x")])).toEqual({
+      ok: false,
+      error: "invalid",
+      issues: [{ message: "the version would have 101 files. The limit is 100" }],
+    });
+    expect(await snapshot()).toEqual(before);
+    // Replacing a file adds none.
+    expectOk(await edit(full, [file("g0.txt", "changed")]));
+  });
+
+  it("still opens an older version with more files, and lets an edit shrink it", async () => {
+    const v1 = await create();
+    const manifest = await manifestOf(v1);
+    const entry = manifest.files["index.html"]!;
+    for (let i = 0; i < 150; i++) manifest.files[`old${i}.txt`] = entry;
+    await env.FILES.put(manifestKey(v1.contentId, v1.versionId), JSON.stringify(manifest));
+
+    const opened = await openVersion(storage, v1.artifactId);
+    expect(opened.ok && opened.version.files.size).toBe(151);
+    expectOk(
+      await publish(storage, {
+        artifactId: v1.artifactId,
+        baseVersionId: v1.versionId,
+        files: [],
+        deletePaths: Array.from({ length: 60 }, (_, i) => `old${i}.txt`),
+      }),
+    );
+  });
+});
+
+describe("daily limit", () => {
+  const midnight = Date.UTC(2027, 0, 2);
+  const at = (time: number) => vi.spyOn(Date, "now").mockReturnValue(time);
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  /** Adds version rows published at `time`. */
+  async function addVersions(artifactId: string, count: number, time: number) {
+    await env.DB.batch(
+      Array.from({ length: count }, (_, i) =>
+        env.DB.prepare("INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(randomId(), artifactId, 100 + i, DEFAULT_USER_ID, time),
+      ),
+    );
+  }
+
+  it("refuses create and edit once it is reached, writes nothing, and resets at midnight UTC", async () => {
+    at(midnight - 1000);
+    const v1 = await create();
+    await addVersions(v1.artifactId, MAX_VERSIONS_PER_DAY - 2, midnight - 24 * 60 * 60 * 1000);
+    const edit = { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] };
+    // Deleted artifacts still count.
+    const last = await create([page("the last one")]);
+    await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(last.artifactId).run();
+
+    const before = await snapshot();
+    const refused = { ok: false, error: "daily-limit", resetsAt: midnight };
+    expect(await publish(storage, { title: "T", format: "html", files: [page("new")] })).toEqual(refused);
+    expect(await publish(storage, edit)).toEqual(refused);
+    expect(await snapshot()).toEqual(before);
+    expect((await openVersion(storage, v1.artifactId)).ok).toBe(true);
+
+    at(midnight);
+    expectOk(await publish(storage, edit));
+  });
+
+  it("doesn't count earlier days", async () => {
+    at(midnight);
+    const v1 = await create();
+    await addVersions(v1.artifactId, MAX_VERSIONS_PER_DAY, midnight - 1);
+    await create();
+  });
+});
+
+describe("notes", () => {
+  const noteOf = async (note?: string) => {
+    const { versionId } = expectOk(await publish(storage, { title: "T", format: "html", files: [page("x")], note }));
+    return (await env.DB.prepare("SELECT note FROM versions WHERE id = ?").bind(versionId).first<{ note: string | null }>())!.note;
+  };
+
+  it("are stored, trimmed, and optional", async () => {
+    expect(await noteOf(" First draft ")).toBe("First draft");
+    expect(await noteOf("x".repeat(MAX_NOTE_LENGTH))).toHaveLength(MAX_NOTE_LENGTH);
+    expect(await noteOf()).toBeNull();
+    expect(await noteOf("  ")).toBeNull();
+  });
+
+  it.each([
+    ["x".repeat(MAX_NOTE_LENGTH + 1), "note is longer than 200 characters"],
+    ["a\nb", "note has a line break or another control character"],
+  ])("refuses a bad note and writes nothing", async (note, message) => {
+    const before = await snapshot();
+    const result = await publish(storage, { title: "T", format: "html", files: [page("x")], note });
+    expect(result).toEqual({ ok: false, error: "invalid", issues: [{ message }] });
+    expect(await snapshot()).toEqual(before);
   });
 });
 
