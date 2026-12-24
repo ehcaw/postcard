@@ -52,8 +52,9 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 ### 2. Iterate
 
+- [ ] Limits on publishing, to stay inside the free tier
 - [ ] `edit` against a base version, rejecting stale edits
-- [ ] `list_versions`, `rollback`, and `delete`
+- [ ] `list_versions`, `rollback`, and `delete`, with a short note on each version
 
 **Done when** I can revise an artifact several times and roll back without its link changing.
 
@@ -91,6 +92,6 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - Should the browser confirmation stay, or should sharing rely on MCP client approval and a separate OAuth scope?
 - Can workspace members see each other's private artifacts, or is that a separate "workspace" visibility level?
 - What happens to private artifacts when their creator leaves a workspace?
-- Is delete permanent, or recoverable for a while?
+- When are deleted artifacts removed for good? Until this is decided, their files are kept but not served.
 - Do links always show the latest version, or can they be pinned?
 - Do spreadsheets need formulas, sorting, or multiple sheets?

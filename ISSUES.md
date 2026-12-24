@@ -126,3 +126,73 @@ Depends on: 6, 7, 8, 9, 10
 - [x] CPU time measured for viewing, and for publishing 10 KB, 100 KB, and 1 MB
 
 **Accept when** the results are in DESIGN.md, with a decision on whether the free tier is enough.
+
+## Milestone 2: Iterate
+
+**Done when** I can revise an artifact several times and roll back without its link changing. See [DESIGN.md](DESIGN.md).
+
+- [ ] **12.** Add free-tier limits and version notes (after 8)
+- [ ] **13.** Add `edit` (after 9, 12)
+- [ ] **14.** Add `list_versions` and `rollback` (after 9, 12)
+- [ ] **15.** Add `delete` (after 6, 9)
+- [ ] **16.** Prove the milestone (after 13, 14, 15)
+
+## Milestone 2 details
+
+### 12. Add free-tier limits and version notes
+
+Depends on: 8
+
+- [ ] At most 50 files per `create`, and 100 per version (now 1,000), not counting the theme's files
+- [ ] At most 100 published versions per UTC day, counted in D1 before anything is written to R2
+- [ ] Errors name the limit, and say when the daily one resets
+- [ ] D1 migration: optional `note` on `versions`, and an index for the daily count
+- [ ] `create` accepts a `note` of up to 200 characters
+
+**Accept when** tests show that a call over any limit writes nothing to R2 or D1, and existing versions still open.
+
+### 13. Add `edit`
+
+Depends on: 9, 12
+
+- [ ] Text replacements, where `old_text` must match exactly once
+- [ ] Whole files added or replaced with `files`, and removed with `delete_paths`
+- [ ] All changes apply, or none do. Errors name the edit that failed and why.
+- [ ] A stale `base_version` is refused, and the error names the live version
+- [ ] At most 50 text replacements and 20 changed files per call. The full new size of every changed file counts toward the 1 MB text limit.
+- [ ] New pages get the theme if the base version has it, and `_theme/` can't be changed
+- [ ] Optional `note`, and warnings for the changed files
+
+**Accept when** an agent can read an artifact and change one line without resending the file, and a stale or partly wrong edit changes nothing.
+
+### 14. Add `list_versions` and `rollback`
+
+Depends on: 9, 12
+
+- [ ] `list_versions` returns each version's ID, number, note, date, and whether it is live, newest first, in pages
+- [ ] `rollback` moves the live pointer to another version of the same artifact, and creates no new version
+- [ ] `rollback` requires `base_version`, and is refused if that is no longer the live version
+
+**Accept when** rolling back shows the old page at the same link, a stale rollback changes nothing, and the next edit gets a new highest number.
+
+### 15. Add `delete`
+
+Depends on: 6, 9
+
+- [ ] Set `deleted_at`, and keep the rows and files
+- [ ] Every query leaves out deleted artifacts, in MCP and on the wrapper page
+- [ ] Write a deleted marker to R2, which the content Worker checks, because it can't see D1
+- [ ] Deleting again succeeds, and writes the marker if it is missing
+- [ ] The tool is marked as destructive, so clients can ask first
+
+**Accept when** a deleted artifact is gone from every tool and its link, the content Worker refuses its unexpired tokens within a minute, and its content name is never reused.
+
+### 16. Prove the milestone
+
+Depends on: 13, 14, 15
+
+- [ ] An agent revises a live artifact several times, then rolls back, all on one link
+- [ ] A deleted artifact stops being served on the live site
+- [ ] CPU time measured for a small edit to a 1 MB file
+
+**Accept when** the results are in DESIGN.md, and any limit that proves too loose for the free tier is lowered.
