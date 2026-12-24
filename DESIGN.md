@@ -163,7 +163,8 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 | `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
 
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
-- Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do.
+- Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do. Edits apply in order, so each sees the result of the ones before. A file can't be in both `edits` and `files`.
+- `edit` keeps the base version's theme files, so `_theme/` can't be changed. If they are there, pages in `files` get the theme link, unless they already have it. Its `warnings` cover every changed file, including problems that were there before.
 - `note` is a short message about a version, like a commit message. The agent writes it, and nothing checks that it is accurate.
 - `create` takes text files only, and sets content types from file extensions. `format` defaults to `html`. `version` is the version ID.
 - `theme` is `default` or `none`. The default theme adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS wins. The folder name is reserved, and doesn't count toward the text limit.
@@ -204,7 +205,7 @@ Milestone 2 adds stricter ones, to stay inside the free tier:
 |---|---|---|
 | Files per version | 100 | manifest size |
 | Files per `create` | 50 | R2 calls |
-| Changed files per `edit` | 20 | R2 calls |
+| Added or changed files per `edit`, not counting deleted ones | 20 | R2 calls |
 | Text replacements per `edit` | 50 | CPU time |
 | Text per `edit` | 1 MB, counting the full new size of each changed file | CPU time and storage |
 | Published versions per UTC day | 100, across all artifacts | R2 writes and storage |

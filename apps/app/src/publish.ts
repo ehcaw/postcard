@@ -2,6 +2,7 @@
  * Publishing, as in DESIGN.md ("Publishing"):
  *
  * 1. Validate paths, sizes, and content types, then check the daily limit.
+ *    An edit first applies its text replacements to the base version's files.
  * 2. Write new blobs to R2, then the manifest.
  * 3. In one D1 batch, insert the version and move `current_version_id`, both
  *    only if it still names the base version.
@@ -15,10 +16,12 @@ import {
   DEFAULT_WORKSPACE_ID,
   ENTRY_PATH,
   ID_PATTERN,
+  MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILE_BYTES,
   MAX_FILES_PER_CREATE,
   MAX_FILES_PER_VERSION,
   MAX_NOTE_LENGTH,
+  MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_TITLE_LENGTH,
   MAX_VERSION_BYTES,
@@ -31,7 +34,8 @@ import {
   type Manifest,
   type ManifestEntry,
 } from "@shard/shared";
-import { THEME_PATHS } from "./theme";
+import { readText } from "./library";
+import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
 
 /** Milestone 1 only has HTML. Markdown and others come in milestone 4. */
 export const FORMATS = ["html"] as const;
@@ -53,20 +57,41 @@ export type CreateInput = {
   note?: string;
 };
 
+export type Replacement = {
+  path: string;
+  /** Must match exactly once in the file, as earlier replacements left it. */
+  oldText: string;
+  newText: string;
+};
+
 export type EditInput = {
   artifactId: string;
   /** The version this edit is based on. It must still be the live version. */
   baseVersionId: string;
-  /** New or changed files. Every other file is kept from the base version. */
-  files: PublishFile[];
+  /** Text replacements in files of the base version, applied in order. */
+  edits?: Replacement[];
+  /** Files to add or replace whole. Every file not named here is kept from the base version. */
+  files?: PublishFile[];
   /** Files of the base version to leave out of the new one. */
   deletePaths?: string[];
+  /** A short message about this version. Blank means none. */
+  note?: string;
 };
 
 export type Issue = { path?: string; message: string };
 
+export type TextFile = { path: string; content: string };
+
 export type PublishResult =
-  | { ok: true; artifactId: string; contentId: string; versionId: string; number: number }
+  | {
+      ok: true;
+      artifactId: string;
+      contentId: string;
+      versionId: string;
+      number: number;
+      /** The text files this call added or changed, as published. */
+      changed: TextFile[];
+    }
   | { ok: false; error: "invalid"; issues: Issue[] }
   | { ok: false; error: "not-found" }
   | { ok: false; error: "conflict"; liveVersionId: string | null }
@@ -82,7 +107,9 @@ export function publish(storage: Storage, input: CreateInput | EditInput): Promi
 async function create(storage: Storage, input: CreateInput): Promise<PublishResult> {
   const note = input.note?.trim() || null;
   const issues = [...checkTitle(input.title), ...checkFormat(input.format), ...checkNote(note)];
-  const prepared = prepareFiles(input.files, [], MAX_FILES_PER_CREATE, issues);
+  const tooMany = checkFileCount(input.files.map((file) => file.path), MAX_FILES_PER_CREATE);
+  if (tooMany.length > 0) return invalid([...issues, ...tooMany]);
+  const prepared = prepareFiles(input.files, [], issues);
   if (issues.length > 0) return invalid(issues);
 
   const { manifest, blobs } = await hashFiles(prepared, new Map());
@@ -115,7 +142,7 @@ async function create(storage: Storage, input: CreateInput): Promise<PublishResu
       if (attempt < MAX_CREATE_ATTEMPTS && isContentIdTaken(err)) continue;
       throw err;
     }
-    return { ok: true, artifactId, contentId, versionId, number: 1 };
+    return { ok: true, artifactId, contentId, versionId, number: 1, changed: textFiles(input.files) };
   }
 }
 
@@ -152,10 +179,10 @@ export function isContentIdTaken(err: unknown): boolean {
 }
 
 async function edit(storage: Storage, input: EditInput): Promise<PublishResult> {
-  const issues: Issue[] = [];
-  const deletePaths = input.deletePaths ?? [];
-  const prepared = prepareFiles(input.files, deletePaths, MAX_FILES_PER_VERSION, issues);
   if (!ID_PATTERN.test(input.artifactId)) return { ok: false, error: "not-found" };
+  const { edits = [], files = [], deletePaths = [] } = input;
+  const note = input.note?.trim() || null;
+  const issues = [...checkNote(note), ...checkChanges(edits, files, deletePaths)];
   if (issues.length > 0) return invalid(issues);
 
   const artifact = await liveArtifact(storage.DB, input.artifactId);
@@ -168,6 +195,14 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   const base = await storage.FILES.get(manifestKey(artifact.content_id, input.baseVersionId));
   if (!base) throw new Error(`manifest missing for live version ${input.baseVersionId}`);
   const merged = new Map(Object.entries((await base.json<Manifest>()).files));
+  const changed = [
+    ...(await applyReplacements(storage.FILES, artifact.content_id, merged, edits, issues)),
+    // The theme's files are kept from the base version, so only new pages need linking.
+    ...(merged.has(THEME_CSS_PATH) ? linkPages(files) : files),
+  ];
+  const prepared = prepareFiles(changed, deletePaths, issues);
+  if (issues.length > 0) return invalid(issues);
+
   for (const path of deletePaths) {
     if (!merged.delete(path)) issues.push({ path, message: "can't delete: no such file in the base version" });
   }
@@ -183,11 +218,11 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
 
   const [inserted, moved] = await storage.DB.batch<{ number: number }>([
     storage.DB.prepare(
-      `INSERT INTO versions (id, artifact_id, number, created_by, created_at)
-       SELECT ?1, id, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = ?2), ?3, ?4
+      `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note)
+       SELECT ?1, id, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = ?2), ?3, ?4, ?6
        FROM artifacts WHERE id = ?2 AND current_version_id = ?5 AND deleted_at IS NULL
        RETURNING number`,
-    ).bind(versionId, input.artifactId, DEFAULT_USER_ID, Date.now(), input.baseVersionId),
+    ).bind(versionId, input.artifactId, DEFAULT_USER_ID, Date.now(), input.baseVersionId, note),
     storage.DB.prepare(
       `UPDATE artifacts SET current_version_id = ?1
        WHERE id = ?2 AND current_version_id = ?3 AND deleted_at IS NULL`,
@@ -201,7 +236,92 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
     if (!live) return { ok: false, error: "not-found" };
     return { ok: false, error: "conflict", liveVersionId: live.current_version_id };
   }
-  return { ok: true, artifactId: input.artifactId, contentId: artifact.content_id, versionId, number };
+  return {
+    ok: true,
+    artifactId: input.artifactId,
+    contentId: artifact.content_id,
+    versionId,
+    number,
+    changed: textFiles(changed),
+  };
+}
+
+/** Checks an edit call as far as possible without reading the base version. */
+function checkChanges(edits: Replacement[], files: PublishFile[], deletePaths: string[]): Issue[] {
+  if (edits.length + files.length + deletePaths.length === 0) return [{ message: "there is nothing to change" }];
+  if (edits.length > MAX_REPLACEMENTS_PER_EDIT) {
+    return [{ message: `${edits.length} text replacements in one call. The limit is ${MAX_REPLACEMENTS_PER_EDIT}` }];
+  }
+  const edited = new Set(edits.map((edit) => edit.path));
+  const written = files.map((file) => file.path);
+  const issues = checkFileCount([...edited, ...written], MAX_CHANGED_FILES_PER_EDIT);
+  if (issues.length > 0) return issues;
+
+  const touched = new Set([...edited, ...written, ...deletePaths]);
+  issues.push(...checkThemePaths(Array.from(touched, (path) => ({ path }))));
+  for (const path of new Set(written)) {
+    if (edited.has(path)) issues.push({ path, message: "path is in both edits and files. Use one of them" });
+  }
+  for (const path of new Set(deletePaths)) {
+    if (edited.has(path)) issues.push({ path, message: "path is both edited and deleted" });
+  }
+  return issues;
+}
+
+/**
+ * Applies the replacements to the base version's files, and returns the new files. Adds an issue
+ * for each one that fails, so the caller must publish nothing if there are any.
+ */
+async function applyReplacements(
+  bucket: R2Bucket,
+  contentId: string,
+  base: ReadonlyMap<string, ManifestEntry>,
+  edits: Replacement[],
+  issues: Issue[],
+): Promise<PublishFile[]> {
+  const byPath = new Map<string, (Replacement & { label: string })[]>();
+  for (const [i, edit] of edits.entries()) {
+    const group = byPath.get(edit.path) ?? [];
+    group.push({ ...edit, label: `edit ${i + 1}` });
+    byPath.set(edit.path, group);
+  }
+
+  const files: PublishFile[] = [];
+  let length = 0;
+  for (const [path, group] of byPath) {
+    const { label } = group[0]!;
+    const entry = base.get(path);
+    if (!entry) {
+      issues.push({ path, message: `${label}: no such file in the base version. To add a file, use files` });
+      continue;
+    }
+    let content = await readText(bucket, contentId, entry);
+    if (content === null) {
+      issues.push({ path, message: `${label}: the file isn't text (${entry.contentType}), so it can't be edited` });
+      continue;
+    }
+    for (const { oldText, newText, label } of group) {
+      const at = content.indexOf(oldText);
+      const problem =
+        oldText === ""
+          ? "old_text is empty"
+          : oldText === newText
+            ? "old_text and new_text are the same"
+            : at === -1
+              ? "old_text wasn't found. It must match the file exactly, including spaces and line breaks"
+              : content.indexOf(oldText, at + 1) !== -1
+                ? "old_text matches more than once. Include more of the text around it"
+                : null;
+      if (problem) issues.push({ path, message: `${label}: ${problem}` });
+      // Not String.replace, which gives "$&" and the like in the new text a special meaning.
+      else content = content.slice(0, at) + newText + content.slice(at + oldText.length);
+    }
+    files.push({ path, content, contentType: entry.contentType });
+    // Already over the text limit, which prepareFiles reports. Don't spend CPU on the rest.
+    length += content.length;
+    if (length > MAX_TEXT_BYTES_PER_CALL) break;
+  }
+  return files;
 }
 
 // --- Daily limit ---
@@ -265,13 +385,17 @@ function countFiles(paths: Iterable<string>): number {
   return count;
 }
 
+function checkFileCount(paths: string[], max: number): Issue[] {
+  const count = countFiles(paths);
+  return count > max ? [{ message: `${count} files in one call. The limit is ${max}` }] : [];
+}
+
+function textFiles(files: PublishFile[]): TextFile[] {
+  return files.flatMap(({ path, content }) => (typeof content === "string" ? [{ path, content }] : []));
+}
+
 /** Checks each file and path to delete, adding to `issues`. Returns the files as bytes. */
-function prepareFiles(files: PublishFile[], deletePaths: string[], maxFiles: number, issues: Issue[]): PreparedFile[] {
-  const count = countFiles(files.map((file) => file.path));
-  if (count > maxFiles) {
-    issues.push({ message: `${count} files in one call. The limit is ${maxFiles}` });
-    return [];
-  }
+function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue[]): PreparedFile[] {
   const seen = new Set<string>();
   const prepared: PreparedFile[] = [];
   let textBytes = 0;
@@ -296,11 +420,13 @@ function prepareFiles(files: PublishFile[], deletePaths: string[], maxFiles: num
     prepared.push({ path, bytes, contentType });
   }
 
+  const deleted = new Set<string>();
   for (const path of deletePaths) {
     const pathProblem = checkPath(path);
     if (pathProblem) issues.push({ path, message: pathProblem });
     else if (seen.has(path)) issues.push({ path, message: "path is both written and deleted" });
-    else seen.add(path);
+    else if (deleted.has(path)) issues.push({ path, message: "path is listed twice" });
+    deleted.add(path);
   }
 
   if (textBytes > MAX_TEXT_BYTES_PER_CALL) {

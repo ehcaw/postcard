@@ -6,10 +6,12 @@ import {
   DEFAULT_WORKSPACE_ID,
   ID_LENGTH,
   ID_PATTERN,
+  MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILE_BYTES,
   MAX_FILES_PER_CREATE,
   MAX_FILES_PER_VERSION,
   MAX_NOTE_LENGTH,
+  MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_VERSIONS_PER_DAY,
   blobKey,
@@ -21,7 +23,7 @@ import {
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openVersion } from "../src/library";
-import { freeContentId, isContentIdTaken, publish, type PublishFile, type PublishResult, type Storage } from "../src/publish";
+import { freeContentId, isContentIdTaken, publish, type EditInput, type PublishFile, type PublishResult, type Storage } from "../src/publish";
 import { applyTheme } from "../src/theme";
 
 const storage: Storage = { DB: env.DB, FILES: env.FILES };
@@ -326,7 +328,11 @@ describe("file count limits", () => {
     const v1 = await create(themed(MAX_FILES_PER_CREATE));
     const edit = (base: Ok, files: PublishFile[]) =>
       publish(storage, { artifactId: v1.artifactId, baseVersionId: base.versionId, files });
-    const full = expectOk(await edit(v1, manyFiles(MAX_FILES_PER_VERSION - MAX_FILES_PER_CREATE, "g")));
+    const added = manyFiles(MAX_FILES_PER_VERSION - MAX_FILES_PER_CREATE, "g");
+    let full = v1;
+    for (let i = 0; i < added.length; i += MAX_CHANGED_FILES_PER_EDIT) {
+      full = expectOk(await edit(full, added.slice(i, i + MAX_CHANGED_FILES_PER_EDIT)));
+    }
 
     const before = await snapshot();
     expect(await edit(full, [file("one-more.txt", "x")])).toEqual({
@@ -490,6 +496,160 @@ describe("edit", () => {
       await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v4")] }),
     );
     expect(v4.number).toBe(4);
+  });
+});
+
+describe("text replacements", () => {
+  const change = (base: Ok, input: Omit<EditInput, "artifactId" | "baseVersionId">) =>
+    publish(storage, { artifactId: base.artifactId, baseVersionId: base.versionId, ...input });
+  const replace = (path: string, oldText: string, newText: string) => ({ path, oldText, newText });
+  const textOf = async (result: Ok, path: string) =>
+    (await env.FILES.get(blobKey(result.contentId, (await manifestOf(result)).files[path]!.hash)))!.text();
+
+  /** Runs an edit that must fail, and checks that it wrote nothing. */
+  async function refusal(base: Ok, input: Omit<EditInput, "artifactId" | "baseVersionId">) {
+    const before = await snapshot();
+    const result = await change(base, input);
+    expect(await snapshot()).toEqual(before);
+    if (result.ok || result.error !== "invalid") throw new Error(`expected invalid, got ${JSON.stringify(result)}`);
+    return result.issues;
+  }
+
+  it("apply in order, next to whole files and deletes, and store the note", async () => {
+    const v1 = await create([page("one two"), file("a.css", "a{}", "text/css"), file("old.txt", "x"), file("kept.txt", "k")]);
+    const v2 = expectOk(
+      await change(v1, {
+        edits: [replace("index.html", "one", "three"), replace("a.css", "{}", "{b:c}"), replace("index.html", "three two", "four")],
+        files: [file("new.txt", "n")],
+        deletePaths: ["old.txt"],
+        note: " Reworded ",
+      }),
+    );
+    expect(await textOf(v2, "index.html")).toBe("<h1>four</h1>");
+    expect(await textOf(v2, "a.css")).toBe("a{b:c}");
+    const { files } = await manifestOf(v2);
+    expect(Object.keys(files).sort()).toEqual(["a.css", "index.html", "kept.txt", "new.txt"]);
+    expect(files["a.css"]!.contentType).toBe("text/css");
+    expect(v2.changed.map((f) => f.path).sort()).toEqual(["a.css", "index.html", "new.txt"]);
+    const row = await env.DB.prepare("SELECT note FROM versions WHERE id = ?").bind(v2.versionId).first();
+    expect(row).toEqual({ note: "Reworded" });
+    // The old version is untouched.
+    expect(await textOf(v1, "index.html")).toBe("<h1>one two</h1>");
+  });
+
+  it("keep everything else exactly, and treat the text literally", async () => {
+    const v1 = await create([page("x"), file("a.txt", "\ufeffé\r\n.* here\r\n")]);
+    const v2 = expectOk(await change(v1, { edits: [replace("a.txt", ".* here", "$& $1 $$")] }));
+    const bytes = await (await env.FILES.get(blobKey(v2.contentId, (await manifestOf(v2)).files["a.txt"]!.hash)))!.arrayBuffer();
+    expect(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)).toBe("\ufeffé\r\n$& $1 $$\r\n");
+  });
+
+  it("name every edit that fails, and change nothing", async () => {
+    const v1 = await create([page("aaa b"), file("a.png", new Uint8Array([0x89, 0xff]), "image/png")]);
+    const issues = await refusal(v1, {
+      edits: [
+        replace("index.html", " b", " c"),
+        replace("index.html", "nope", "x"),
+        // Matches that overlap count too.
+        replace("index.html", "aa", "x"),
+        replace("index.html", "", "x"),
+        replace("index.html", "h1>a", "h1>a"),
+        replace("constructor", "a", "b"),
+        replace("a.png", "a", "b"),
+      ],
+      files: [file("fine.txt", "x")],
+    });
+    expect(issues).toEqual([
+      { path: "index.html", message: expect.stringMatching(/^edit 2: old_text wasn't found/) },
+      { path: "index.html", message: expect.stringMatching(/^edit 3: old_text matches more than once/) },
+      { path: "index.html", message: "edit 4: old_text is empty" },
+      { path: "index.html", message: "edit 5: old_text and new_text are the same" },
+      { path: "constructor", message: expect.stringMatching(/^edit 6: no such file/) },
+      { path: "a.png", message: expect.stringMatching(/^edit 7: the file isn't text/) },
+    ]);
+  });
+
+  it("refuse a call that is partly wrong elsewhere", async () => {
+    const v1 = await create([page("a"), file("b.txt", "b")]);
+    const edits = [replace("index.html", "a", "z")];
+    expect(await refusal(v1, { edits, deletePaths: ["nope.txt"] })).toMatchObject([{ path: "nope.txt" }]);
+    expect(await refusal(v1, { edits, deletePaths: ["index.html"] })).toEqual([
+      { path: "index.html", message: "path is both edited and deleted" },
+    ]);
+    expect(await refusal(v1, { edits, files: [page("whole")] })).toMatchObject([{ path: "index.html" }]);
+    expect(await refusal(v1, { deletePaths: ["b.txt", "b.txt"] })).toEqual([{ path: "b.txt", message: "path is listed twice" }]);
+    expect(await refusal(v1, { edits, note: "x".repeat(MAX_NOTE_LENGTH + 1) })).toHaveLength(1);
+    expect(await refusal(v1, {})).toEqual([{ message: "there is nothing to change" }]);
+  });
+
+  it("are limited in number, as are the changed files", async () => {
+    const v1 = await create([page("x"), file("n.txt", "0;")]);
+    const edits = Array.from({ length: MAX_REPLACEMENTS_PER_EDIT }, (_, i) => replace("n.txt", `${i};`, `${i + 1};`));
+    expect(await refusal(v1, { edits: [...edits, replace("n.txt", "50", "51")] })).toEqual([
+      { message: "51 text replacements in one call. The limit is 50" },
+    ]);
+    expect(await refusal(v1, { edits, files: manyFiles(MAX_CHANGED_FILES_PER_EDIT) })).toEqual([
+      { message: "21 files in one call. The limit is 20" },
+    ]);
+    const v2 = expectOk(await change(v1, { edits, files: manyFiles(MAX_CHANGED_FILES_PER_EDIT - 1) }));
+    expect(await textOf(v2, "n.txt")).toBe("50;");
+  });
+
+  it("count the full new size of each changed file toward the text limit", async () => {
+    const half = "a".repeat(MAX_TEXT_BYTES_PER_CALL / 2);
+    const v1 = await create([page("x"), file("a.txt", `${half.slice(1)}!`)]);
+    const v2 = expectOk(await change(v1, { files: [file("b.txt", `${half.slice(1)}!`)] }));
+    const over = /bytes of text in one call/;
+    const grow = [replace("a.txt", "!", "?"), replace("b.txt", "!", "??")];
+    expect((await refusal(v2, { edits: grow }))[0]!.message).toMatch(over);
+    expect((await refusal(v2, { edits: [grow[0]!], files: [file("c.txt", `${half}a`)] }))[0]!.message).toMatch(over);
+    // Only the new size counts, so exactly 1 MB fits.
+    expectOk(await change(v2, { edits: [grow[0]!, replace("b.txt", "!", "?")] }));
+  });
+});
+
+describe("editing a themed version", () => {
+  const LINK = `<link rel="stylesheet" href="_theme/theme.css">`;
+  const html = (path: string) => ({ path, content: "<!doctype html><p>x", contentType: "text/html" });
+  const contents = (result: Ok) => Object.fromEntries(result.changed.map((f) => [f.path, f.content]));
+
+  it("links the theme from pages in files, once, and keeps the theme's files", async () => {
+    const v1 = await create(applyTheme([html("index.html")]));
+    const input = { artifactId: v1.artifactId, baseVersionId: v1.versionId };
+    const v2 = expectOk(await publish(storage, { ...input, files: [html("index.html"), html("sub/more.html")] }));
+    expect(contents(v2)["index.html"]).toContain(LINK);
+    expect(contents(v2)["sub/more.html"]).toContain(`href="../_theme/theme.css"`);
+    const theme = ({ files }: Manifest) => Object.entries(files).filter(([path]) => path.startsWith("_theme/"));
+    expect(theme(await manifestOf(v2))).toEqual(theme(await manifestOf(v1)));
+
+    // A page that was read, changed, and sent back whole has the link already.
+    const sentBack = contents(v2)["index.html"]!.replace("<p>x", "<p>y");
+    const v3 = expectOk(
+      await publish(storage, { ...input, baseVersionId: v2.versionId, files: [file("index.html", sentBack, "text/html")] }),
+    );
+    expect(contents(v3)["index.html"]).toBe(sentBack);
+  });
+
+  it("leaves pages alone if the base version has no theme", async () => {
+    const v1 = await create();
+    const v2 = expectOk(
+      await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [html("more.html")] }),
+    );
+    expect(contents(v2)["more.html"]).toBe(html("more.html").content);
+  });
+
+  it("refuses any change to the theme's folder", async () => {
+    const v1 = await create(applyTheme([html("index.html")]));
+    const path = "_theme/theme.css";
+    for (const change of [
+      { edits: [{ path, oldText: "a", newText: "b" }] },
+      { files: [file(path, "x", "text/css")] },
+      { deletePaths: [path] },
+    ]) {
+      const result = await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, ...change });
+      expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path, message: expect.stringMatching(/reserved/) }] });
+    }
+    expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
   });
 });
 

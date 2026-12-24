@@ -24,6 +24,9 @@ const themeFiles = (): PublishFile[] => [
   { path: `${THEME_FOLDER}fonts-license.txt`, content: encoder.encode(licenseText), contentType: "text/plain; charset=utf-8" },
 ];
 
+/** A version with this file has the theme. */
+export const THEME_CSS_PATH = `${THEME_FOLDER}theme.css`;
+
 /** The theme's own files, which don't count toward file limits. */
 export const THEME_PATHS: ReadonlySet<string> = new Set(themeFiles().map((file) => file.path));
 
@@ -38,10 +41,16 @@ export function checkThemePaths(files: { path: string }[]): Issue[] {
 
 /** Adds the theme's files, and links them from every page. */
 export function applyTheme(files: (PublishFile & { content: string })[]): PublishFile[] {
-  return [
-    ...files.map((file) => (isHtml(file.path) ? { ...file, content: linkTheme(file.path, file.content) } : file)),
-    ...themeFiles(),
-  ];
+  return [...linkPages(files), ...themeFiles()];
+}
+
+/** Links the theme from every page, for a version that already has the theme's files. */
+export function linkPages(files: PublishFile[]): PublishFile[] {
+  return files.map((file) =>
+    isHtml(file.path) && typeof file.content === "string"
+      ? { ...file, content: linkTheme(file.path, file.content) }
+      : file,
+  );
 }
 
 const ATTRIBUTES = `(?:\\s(?:[^>"']|"[^"]*"|'[^']*')*)?`;
@@ -54,6 +63,7 @@ const PREAMBLE = new RegExp(
 /**
  * Links the theme first in <head>, so the page's own styles come later and win.
  * Leaves out HTML fragments other than index.html: a script probably loads those into a page.
+ * A page that has the link already, such as one that was read and sent back, doesn't get another.
  */
 export function linkTheme(path: string, source: string): string {
   const html = source.replace(/^\ufeff/, "");
@@ -67,6 +77,9 @@ export function linkTheme(path: string, source: string): string {
   const viewport = /<meta\s[^>]*viewport/i.test(html)
     ? ""
     : `<meta name="viewport" content="width=device-width, initial-scale=1">\n`;
-  const added = `${/\S$/.test(preamble) ? "\n" : ""}${viewport}<link rel="stylesheet" href="${up}${THEME_FOLDER}theme.css">\n`;
+  const href = `href="${up}${THEME_CSS_PATH}"`;
+  const link = html.includes(href) ? "" : `<link rel="stylesheet" ${href}>\n`;
+  const head = viewport + link;
+  const added = head && /\S$/.test(preamble) ? `\n${head}` : head;
   return doctype + preamble + added + html.slice(preamble.length);
 }
