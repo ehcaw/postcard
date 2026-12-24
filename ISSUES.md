@@ -133,7 +133,7 @@ Depends on: 6, 7, 8, 9, 10
 
 - [x] **12.** Add free-tier limits and version notes (after 8)
 - [ ] **13.** Add `edit` (after 9, 12)
-- [ ] **14.** Add `list_versions` and `rollback` (after 9, 12)
+- [x] **14.** Add `list_versions` and `rollback` (after 9, 12)
 - [ ] **15.** Add `delete` (after 6, 9)
 - [ ] **16.** Prove the milestone (after 13, 14, 15)
 
@@ -169,9 +169,9 @@ Depends on: 9, 12
 
 Depends on: 9, 12
 
-- [ ] `list_versions` returns each version's ID, number, note, date, and whether it is live, newest first, in pages
-- [ ] `rollback` moves the live pointer to another version of the same artifact, and creates no new version
-- [ ] `rollback` requires `base_version`, and is refused if that is no longer the live version
+- [x] `list_versions` returns each version's ID, number, note, date, and whether it is live, newest first, in pages
+- [x] `rollback` moves the live pointer to another version of the same artifact, and creates no new version
+- [x] `rollback` requires `base_version`, and is refused if that is no longer the live version
 
 **Accept when** rolling back shows the old page at the same link, a stale rollback changes nothing, and the next edit gets a new highest number.
 
