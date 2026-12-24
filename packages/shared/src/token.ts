@@ -7,6 +7,7 @@
  * Format: base64url(JSON payload) "." base64url(Ed25519 signature)
  */
 
+import { fromBase64Url, toBase64Url } from "./base64url";
 import { CONTENT_ID_PATTERN } from "./security";
 
 export type TokenPayload = {
@@ -28,7 +29,7 @@ export const TOKEN_TTL_SECONDS = 3600;
 /** Real tokens are about 200 characters. Anything far longer is refused before any work. */
 export const MAX_TOKEN_LENGTH = 512;
 
-/** version_id: URL-safe, short. Ticket 4 picks the real format. */
+/** version_id: URL-safe, short. Wider than randomId(), which makes the real ones. */
 const VERSION_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 const ALGORITHM = "Ed25519";
@@ -36,22 +37,6 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
 
 const nowSeconds = () => Math.floor(Date.now() / 1000);
-
-function toBase64Url(bytes: Uint8Array): string {
-  let binary = "";
-  for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-}
-
-function fromBase64Url(text: string): Uint8Array<ArrayBuffer> | null {
-  if (!/^[A-Za-z0-9_-]+$/.test(text) || text.length % 4 === 1) return null;
-  const padded = text.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (text.length % 4)) % 4);
-  try {
-    return Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
-  } catch {
-    return null;
-  }
-}
 
 function isPayload(value: unknown): value is TokenPayload {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
