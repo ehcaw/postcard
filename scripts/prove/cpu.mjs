@@ -74,13 +74,15 @@ try {
       if (res.status === 401) throw new Error("the secret was refused");
     }
   }
-  await sleep(6000);
+  // Some events arrive late, so wait for all of them, within reason.
+  const found = (s) => events.find((e) => e.event?.request?.url?.endsWith(s.probe));
+  for (let i = 0; i < 30 && !sent.every(found); i++) await sleep(1000);
   for (const label of Object.keys(SIZES)) {
     const mine = sent.filter((s) => s.label === label);
-    const seen = mine.map((s) => events.find((e) => e.event?.request?.url?.endsWith(s.probe))).filter(Boolean);
+    const seen = mine.map(found).filter(Boolean);
     const cpu = seen.map((e) => e.cpuTime);
     const outcomes = [...new Set(seen.map((e) => e.outcome))].join();
-    console.log(`${label.padEnd(7)} published ${mine.filter((s) => s.url).length}/${mine.length}  cpu ms: ${cpu.join(" ")}  outcome: ${outcomes}  example: ${mine[0].url}`);
+    console.log(`${label.padEnd(7)} published ${mine.filter((s) => s.url).length}/${mine.length}  measured ${cpu.length}  cpu ms: ${cpu.join(" ")}  outcome: ${outcomes}  example: ${mine[0].url}`);
   }
 } finally {
   process.kill(-tail.pid);

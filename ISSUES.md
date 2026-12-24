@@ -14,7 +14,7 @@
 - [x] **8.** Build the MCP server with `create` (after 4)
 - [x] **9.** Add `read` and `list` (after 8)
 - [x] **10.** Add the default theme and warnings (after 8)
-- [ ] **11.** Prove the milestone (after 6, 7, 8, 9, 10)
+- [x] **11.** Prove the milestone (after 6, 7, 8, 9, 10)
 
 ## Details
 
@@ -123,6 +123,6 @@ Depends on: 6, 7, 8, 9, 10
 
 - [x] Two artifacts that try to read each other's storage and files, and fail
 - [x] An artifact that tries to load, `fetch`, and navigate to another site, and fails
-- [ ] CPU time measured for viewing, and for publishing 10 KB, 100 KB, and 1 MB
+- [x] CPU time measured for viewing, and for publishing 10 KB, 100 KB, and 1 MB
 
 **Accept when** the results are in DESIGN.md, with a decision on whether the free tier is enough.
