@@ -136,7 +136,7 @@ IDs are random, with at least 100 bits, in lowercase letters and numbers. The ex
 
 ## Publishing
 
-1. Validate paths, sizes, and content types.
+1. Validate paths, sizes, and content types, then check the daily limit.
 2. Write new blobs to R2, then the manifest.
 3. In one D1 batch, insert the version and move `current_version_id`, both only if it still names the base version.
 4. If no row changed, return a conflict that names the live version.
@@ -209,7 +209,7 @@ Milestone 2 adds stricter ones, to stay inside the free tier:
 | Text per `edit` | 1 MB, counting the full new size of each changed file | CPU time and storage |
 | Published versions per UTC day | 100, across all artifacts | R2 writes and storage |
 
-The theme's three files don't count. At worst, 100 creates a day of 50 files each is about 162,000 R2 writes a month, out of 1 million free. The same pace at 1 MB each adds about 3 GB a month, out of 10 GB free in total, so storage would run out first. Files left by failed publishes aren't counted. Per-user quotas come in milestone 5.
+The theme's three files don't count. At worst, 100 creates a day of 50 files each is about 162,000 R2 writes a month, out of 1 million free. The same pace at 1 MB each adds about 3 GB a month, out of 10 GB free in total, so storage would run out first. Files left by failed publishes aren't counted. The daily count includes deleted artifacts. Publishes at the same moment can go slightly over it, because it is checked before the files are written. Per-user quotas come in milestone 5.
 
 The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Publishing is the risk, because it parses, hashes, and will later render. If rendering goes over, move it into the viewer's browser or upgrade to the Workers paid plan.
 

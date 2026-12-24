@@ -24,6 +24,9 @@ const themeFiles = (): PublishFile[] => [
   { path: `${THEME_FOLDER}fonts-license.txt`, content: encoder.encode(licenseText), contentType: "text/plain; charset=utf-8" },
 ];
 
+/** The theme's own files, which don't count toward file limits. */
+export const THEME_PATHS: ReadonlySet<string> = new Set(themeFiles().map((file) => file.path));
+
 const isTheme = (path: string) => path.startsWith(THEME_FOLDER);
 const isHtml = (path: string) => /\.html?$/i.test(path);
 
