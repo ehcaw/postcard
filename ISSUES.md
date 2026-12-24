@@ -134,7 +134,7 @@ Depends on: 6, 7, 8, 9, 10
 - [x] **12.** Add free-tier limits and version notes (after 8)
 - [ ] **13.** Add `edit` (after 9, 12)
 - [ ] **14.** Add `list_versions` and `rollback` (after 9, 12)
-- [ ] **15.** Add `delete` (after 6, 9)
+- [x] **15.** Add `delete` (after 6, 9)
 - [ ] **16.** Prove the milestone (after 13, 14, 15)
 
 ## Milestone 2 details
@@ -179,11 +179,11 @@ Depends on: 9, 12
 
 Depends on: 6, 9
 
-- [ ] Set `deleted_at`, and keep the rows and files
-- [ ] Every query leaves out deleted artifacts, in MCP and on the wrapper page
-- [ ] Write a deleted marker to R2, which the content Worker checks, because it can't see D1
-- [ ] Deleting again succeeds, and writes the marker if it is missing
-- [ ] The tool is marked as destructive, so clients can ask first
+- [x] Set `deleted_at`, and keep the rows and files
+- [x] Every query leaves out deleted artifacts, in MCP and on the wrapper page
+- [x] Write a deleted marker to R2, which the content Worker checks, because it can't see D1
+- [x] Deleting again succeeds, and writes the marker if it is missing
+- [x] The tool is marked as destructive, so clients can ask first
 
 **Accept when** a deleted artifact is gone from every tool and its link, the content Worker refuses its unexpired tokens within a minute, and its content name is never reused.
 

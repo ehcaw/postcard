@@ -17,6 +17,7 @@ import {
 } from "@shard/shared";
 import * as z from "zod/v4";
 import { textContentType } from "./content-type";
+import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { FORMATS, publish, type Issue } from "./publish";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
@@ -141,6 +142,22 @@ const readInput = z.object({
   version: z.string().optional().describe("Version ID. Leave out for the live version"),
 });
 
+const DELETE_DESCRIPTION = `Delete an artifact, with all its versions. Its link stops working, and it can't be read, edited or restored with these tools.
+
+Only delete an artifact the user asked to delete. If it isn't clear which one they mean, ask first.
+
+A page that is already open may keep showing for up to an hour. Deleting an artifact again is harmless.`;
+
+const deleteInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+});
+
+const deleteOutput = z.object({
+  id: z.string(),
+  title: z.string(),
+  deleted: z.literal(true),
+});
+
 function buildServer(env: Env): McpServer {
   const server = new McpServer({ name: "shard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
@@ -174,6 +191,21 @@ function buildServer(env: Env): McpServer {
     // No output schema: a file is returned as plain text, not escaped inside JSON.
     { title: "Read artifact", description: READ_DESCRIPTION, inputSchema: readInput, annotations: readOnly },
     (input) => guard("read", "Reading failed because of a server problem. Try again.", () => read(env, input)),
+  );
+  server.registerTool(
+    "delete",
+    {
+      title: "Delete artifact",
+      description: DELETE_DESCRIPTION,
+      inputSchema: deleteInput,
+      outputSchema: deleteOutput,
+      // Clients can use destructiveHint to ask the user first.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    (input) =>
+      guard("delete", "Deleting may not have finished because of a server problem. Call delete again to finish it.", () =>
+        remove(env, input),
+      ),
   );
   return server;
 }
@@ -287,4 +319,12 @@ async function read(env: Env, input: z.output<typeof readInput>) {
   if (content === null) return failure(`That file isn't text (${entry.contentType}), so it can't be read here.`);
   const file = { path: input.path, size: entry.size, content_type: entry.contentType };
   return { content: [text(JSON.stringify({ ...details, file })), text(content)] };
+}
+
+async function remove(env: Env, input: z.output<typeof deleteInput>) {
+  const id = parseArtifactId(input.id);
+  const deleted = id ? await deleteArtifact(env, id) : null;
+  if (!id || !deleted) return failure("No artifact has that ID. Use list to find it.");
+  const output = { id, title: deleted.title, deleted: true as const };
+  return { content: [text(JSON.stringify(output))], structuredContent: output };
 }

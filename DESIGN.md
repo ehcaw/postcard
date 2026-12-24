@@ -35,7 +35,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
 - **Token in the path, not a cookie.** Relative URLs such as `style.css` keep the token automatically, and nothing depends on third-party cookies. Root-relative URLs such as `/style.css` lose it, so publishing warns about them.
 - **Signed with a key pair.** The App Worker holds the private key. The Content Worker holds only the public key, so it can't issue tokens.
 - **Revocation isn't instant.** A page that is already open keeps working until its token expires. Files loaded after expiry fail.
-- **Deleting is faster (milestone 2).** The Content Worker can't see D1, so `delete` also writes a marker to R2. The Content Worker checks for it before serving a file, and remembers "not deleted" for at most a minute. Files a browser has already cached can still show there until the token would have expired.
+- **Deleting is faster (milestone 2).** The Content Worker can't see D1, so `delete` also writes a marker to R2. The Content Worker checks for it before serving a file, and remembers "not deleted" for at most a minute. A deleted artifact gets a 410. Files a browser has already cached can still show there until the token would have expired.
 - **Separate `content_id`.** For an unlisted artifact, the ID in the link is the secret. Hostnames are visible to DNS resolvers, so the hostname uses a different ID: a friendly name such as `humble-dolphin`, which isn't secret, because it gives nothing without a token. The share link keeps its random ID.
 - **Content names are never reused.** The subdomain is the browser origin, so a new artifact on an old name would inherit its `localStorage` and cookies. `content_id` is unique, and artifact rows are only soft-deleted, so a name stays taken forever. If delete ever becomes permanent, the names must be kept in a tombstone table. Short names (about 37,000 adjective-noun pairs) fall back to adding a four-digit number when the ones tried are taken.
 
@@ -145,7 +145,7 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 
 **Rollback** only moves `current_version_id`, and only if it still names the base version. It creates no version, so the history doesn't show it. All versions share one browser origin, so an old page may find data that a newer one saved.
 
-**Delete** sets `deleted_at` and then writes the R2 marker. Rows and files are kept, so a mistake can be undone by hand. There is no restore tool, and permanent cleanup is decided before the closed beta.
+**Delete** sets `deleted_at` and then writes the R2 marker. If the marker can't be written, the tool says to call it again, which writes it. Rows and files are kept, so a mistake can be undone by hand. There is no restore tool, and permanent cleanup is decided before the closed beta.
 
 ## MCP tools
 
@@ -157,7 +157,7 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 | `edit` | `id`, `base_version`, `edits?`, `files?`, `delete_paths?`, `note?` | `version`, `url`, `warnings` | 2 |
 | `list_versions` | `id`, `cursor?` | versions | 2 |
 | `rollback` | `id`, `version`, `base_version` | `version`, `url` | 2 |
-| `delete` | `id` | confirmation | 2 |
+| `delete` | `id` | `id`, `title`, `deleted` | 2 |
 | `share`, `revoke` | `id`, `email`, `role?` | current access | 3 |
 | `set_visibility` | `id`, `visibility` | confirmation link, if access widens | 3 |
 | `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |

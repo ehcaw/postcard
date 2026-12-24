@@ -1,11 +1,12 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { ID_PATTERN, MAX_VERSIONS_PER_DAY, blobKey, manifestKey, randomId, type Manifest } from "@shard/shared";
+import { ID_PATTERN, MAX_VERSIONS_PER_DAY, blobKey, deletedKey, manifestKey, randomId, type Manifest } from "@shard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textContentType } from "../src/content-type";
 import { LIST_PAGE_SIZE, listArtifacts, type ArtifactPage } from "../src/library";
 import { handleMcp } from "../src/mcp";
-import { publish } from "../src/publish";
+import { freeContentId, publish } from "../src/publish";
+import { accessHeaders, mockAccessKeys } from "./access-login";
 
 const URL_ = "https://shard.wache.dev/mcp";
 const auth = { authorization: `Bearer ${env.MCP_SECRET}` };
@@ -81,7 +82,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
 ])("create, for %s", (_name, mode) => {
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
-    expect(tools.map((t) => t.name)).toEqual(["create", "list", "read"]);
+    expect(tools.map((t) => t.name)).toEqual(["create", "list", "read", "delete"]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
   });
@@ -299,6 +300,83 @@ describe("read", () => {
     });
     const id = result.ok ? result.artifactId : "";
     expect(errorText((await call("read", { id, path: "a.png" })).result)).toMatch(/isn't text \(image\/png\)/);
+  });
+});
+
+describe("delete", () => {
+  type Row = { content_id: string; deleted_at: number | null };
+  const row = async (id: string) =>
+    (await env.DB.prepare("SELECT content_id, deleted_at FROM artifacts WHERE id = ?").bind(id).first<Row>())!;
+
+  it("is marked as destructive, so clients can ask first", async () => {
+    const { tools } = await (await connect("legacy")).listTools();
+    expect(tools.find((tool) => tool.name === "delete")!.annotations).toMatchObject({
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: true,
+    });
+  });
+
+  it("removes the artifact from every tool and its link, but keeps its rows, files, and name", async () => {
+    mockAccessKeys();
+    const open = async () => (await exports.default.fetch(made.url, { headers: await accessHeaders() })).status;
+    const made = await create("Delete me");
+    const other = await create("Keep me");
+    expect(await open()).toBe(200);
+
+    // The share link works as the ID.
+    const { result } = await call("delete", { id: made.url });
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual({ id: made.id, title: "Delete me", deleted: true });
+
+    const { artifacts } = (await call("list", {})).result.structuredContent as { artifacts: { id: string }[] };
+    expect(artifacts.map((a) => a.id)).toContain(other.id);
+    expect(artifacts.map((a) => a.id)).not.toContain(made.id);
+    for (const args of [{ id: made.id }, { id: made.id, version: made.version }]) {
+      expect(errorText((await call("read", args)).result)).toMatch(/No artifact/);
+    }
+    const files = [{ ...page, contentType: "text/html" }];
+    expect(await publish(env, { artifactId: made.id, baseVersionId: made.version, files })).toEqual({
+      ok: false,
+      error: "not-found",
+    });
+    expect(await open()).toBe(404);
+
+    const { content_id } = await row(made.id);
+    expect(await env.FILES.head(deletedKey(content_id))).not.toBeNull();
+    expect(await env.FILES.head(manifestKey(content_id, made.version))).not.toBeNull();
+    expect(await env.FILES.head(deletedKey((await row(other.id)).content_id))).toBeNull();
+    // Offered the old name first, a new artifact gets another.
+    const names = [content_id, "a-new-name"];
+    expect(await freeContentId(env.DB, () => names.shift() ?? "a-new-name")).toBe("a-new-name");
+  });
+
+  it("succeeds again, keeping the first time", async () => {
+    const made = await create("twice");
+    await call("delete", { id: made.id });
+    await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(made.id).run();
+    expect((await call("delete", { id: made.id })).result.isError).toBeFalsy();
+    expect((await row(made.id)).deleted_at).toBe(1);
+  });
+
+  it("asks for another call if the marker can't be written, which then writes it", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const made = await create("half deleted");
+    const put = vi.spyOn(env.FILES, "put").mockRejectedValue(new Error("internal detail"));
+    const message = errorText((await call("delete", { id: made.id })).result);
+    expect(message).toMatch(/Call delete again/);
+    expect(message).not.toContain("internal detail");
+    put.mockRestore();
+
+    const { content_id, deleted_at } = await row(made.id);
+    expect(deleted_at).not.toBeNull();
+    expect(await env.FILES.head(deletedKey(content_id))).toBeNull();
+    expect((await call("delete", { id: made.id })).result.isError).toBeFalsy();
+    expect(await env.FILES.head(deletedKey(content_id))).not.toBeNull();
+  });
+
+  it.each(["nope", "a".repeat(20)])("explains that %j doesn't exist", async (id) => {
+    expect(errorText((await call("delete", { id })).result)).toMatch(/No artifact/);
   });
 });
 
