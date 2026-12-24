@@ -5,7 +5,8 @@
  *
  * 1. Take content_id from the hostname.
  * 2. Verify the token, and that it was signed for that content_id.
- * 3. Load the version's manifest, look up the path, and stream the blob.
+ * 3. Refuse if the artifact was deleted.
+ * 4. Load the version's manifest, look up the path, and stream the blob.
  *
  * The caller adds the security headers to every response, including errors.
  */
@@ -14,6 +15,7 @@ import {
   ENTRY_PATH,
   blobKey,
   checkPath,
+  deletedKey,
   importTokenPublicKey,
   manifestKey,
   verifyToken,
@@ -76,6 +78,25 @@ async function loadManifest(bucket: R2Bucket, contentId: string, versionId: stri
   return manifest;
 }
 
+// Deleting must work within a minute, so only "not deleted" is remembered, and only that long.
+// Maps content_id to when it was last checked.
+const DELETED_CHECK_MS = 60_000;
+const DELETED_CACHE_SIZE = 1000;
+const notDeletedAt = new Map<string, number>();
+
+/** Whether the app Worker has marked this artifact as deleted. Throws if R2 fails, so nothing is served. */
+async function isDeleted(bucket: R2Bucket, contentId: string): Promise<boolean> {
+  // Read the clock before asking R2, so a slow answer doesn't stretch the minute.
+  const now = Date.now();
+  const checked = notDeletedAt.get(contentId);
+  if (checked !== undefined && now - checked < DELETED_CHECK_MS) return false;
+  notDeletedAt.delete(contentId);
+  if (await bucket.head(deletedKey(contentId))) return true;
+  notDeletedAt.set(contentId, now);
+  if (notDeletedAt.size > DELETED_CACHE_SIZE) notDeletedAt.delete(notDeletedAt.keys().next().value!);
+  return false;
+}
+
 function lookup(manifest: Manifest, path: string): ManifestEntry | null {
   // Own properties only, so "__proto__" or "constructor" never match.
   return Object.hasOwn(manifest.files, path) ? manifest.files[path]! : null;
@@ -105,7 +126,11 @@ export async function serveFile(request: Request, url: URL, env: Env): Promise<R
   const path = filePathFromUrl(rawPath);
   if (!path) return notFound();
 
-  const manifest = await loadManifest(env.FILES, contentId, versionId);
+  const [deleted, manifest] = await Promise.all([
+    isDeleted(env.FILES, contentId),
+    loadManifest(env.FILES, contentId, versionId),
+  ]);
+  if (deleted) return errorResponse(410, "deleted");
   if (!manifest) return notFound();
   const entry = lookup(manifest, path);
   if (!entry) return notFound();

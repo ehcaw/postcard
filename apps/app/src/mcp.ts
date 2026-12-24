@@ -19,6 +19,7 @@ import {
 } from "@shard/shared";
 import * as z from "zod/v4";
 import { textContentType } from "./content-type";
+import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { FORMATS, publish, type Issue, type TextFile } from "./publish";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
@@ -218,6 +219,22 @@ const rollbackOutput = z.object({
   url: z.string(),
 });
 
+const DELETE_DESCRIPTION = `Delete an artifact, with all its versions. Its link stops working, and it can't be read, edited or restored with these tools.
+
+Only delete an artifact the user asked to delete. If it isn't clear which one they mean, ask first.
+
+A page that is already open may keep showing for up to an hour. Deleting an artifact again is harmless.`;
+
+const deleteInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+});
+
+const deleteOutput = z.object({
+  id: z.string(),
+  title: z.string(),
+  deleted: z.literal(true),
+});
+
 function buildServer(env: Env): McpServer {
   const server = new McpServer({ name: "shard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
@@ -295,6 +312,21 @@ function buildServer(env: Env): McpServer {
         "rollback",
         "Rolling back failed because of a server problem. Use list_versions to see which version is live.",
         () => rollBack(env, input),
+      ),
+  );
+  server.registerTool(
+    "delete",
+    {
+      title: "Delete artifact",
+      description: DELETE_DESCRIPTION,
+      inputSchema: deleteInput,
+      outputSchema: deleteOutput,
+      // Clients can use destructiveHint to ask the user first.
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    },
+    (input) =>
+      guard("delete", "Deleting may not have finished because of a server problem. Call delete again to finish it.", () =>
+        remove(env, input),
       ),
   );
   return server;
@@ -499,4 +531,12 @@ async function rollBack(env: Env, input: z.output<typeof rollbackInput>) {
           "Check what changed before you try again.",
       );
   }
+}
+
+async function remove(env: Env, input: z.output<typeof deleteInput>) {
+  const id = parseArtifactId(input.id);
+  const deleted = id ? await deleteArtifact(env, id) : null;
+  if (!id || !deleted) return noArtifact();
+  const output = { id, title: deleted.title, deleted: true as const };
+  return { content: [text(JSON.stringify(output))], structuredContent: output };
 }

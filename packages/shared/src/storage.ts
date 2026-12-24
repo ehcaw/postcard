@@ -19,3 +19,8 @@ export function blobKey(contentId: string, hash: string): string {
 export function manifestKey(contentId: string, versionId: string): string {
   return `c/${contentId}/versions/${versionId}/manifest.json`;
 }
+
+/** An object here, whatever it contains, means the artifact is deleted and must not be served. */
+export function deletedKey(contentId: string): string {
+  return `c/${contentId}/deleted`;
+}

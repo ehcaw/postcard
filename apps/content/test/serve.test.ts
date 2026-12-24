@@ -1,13 +1,14 @@
 import {
   CONTENT_CSP,
   blobKey,
+  deletedKey,
   importTokenPrivateKey,
   manifestKey,
   signToken,
   type Manifest,
 } from "@shard/shared";
 import { env, exports } from "cloudflare:workers";
-import { beforeAll, describe, expect, inject, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 
 const A = "humble-dolphin";
 const B = "brave-otter";
@@ -192,6 +193,47 @@ describe("refusing requests", () => {
     const res = await fetchUrl(`https://${A}.pointer.ink/t/${await token(A, V1)}/index.html`, { method: "POST", body: "x" });
     expect(res.status).toBe(405);
     expectSecurityHeaders(res);
+  });
+});
+
+describe("deleted artifacts", () => {
+  const html: [string, string] = ["<h1>x</h1>", "text/html"];
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("refuses an unexpired token, for every version and file", async () => {
+    const name = "gone-heron";
+    await putVersion(name, V1, { "index.html": html });
+    await putVersion(name, V2, { "index.html": html });
+    await env.FILES.put(deletedKey(name), "");
+    for (const [version, path] of [[V1, "index.html"], [V2, ""], [V1, "missing.html"]] as const) {
+      const res = await fetchUrl(`https://${name}.pointer.ink/t/${await token(name, version)}/${path}`);
+      expect(res.status).toBe(410);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expectSecurityHeaders(res);
+    }
+    // Others are still served.
+    expect((await fetchUrl(`https://${A}.pointer.ink/t/${await token(A, V1)}/`)).status).toBe(200);
+  });
+
+  it("stops serving within a minute of the marker, even while requests keep coming", async () => {
+    const name = "late-heron";
+    await putVersion(name, V1, { "index.html": html });
+    const url = `https://${name}.pointer.ink/t/${await token(name, V1)}/index.html`;
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    const first = await fetchUrl(url);
+    expect(first.status).toBe(200);
+    const headers = { "if-none-match": first.headers.get("etag")! };
+
+    await env.FILES.put(deletedKey(name), "");
+    // Remembered. Being asked again must not extend the minute.
+    clock.mockReturnValue(start + 59_000);
+    expect((await fetchUrl(url)).status).toBe(200);
+    clock.mockReturnValue(start + 60_000);
+    expect((await fetchUrl(url)).status).toBe(410);
+    expect((await fetchUrl(url, { headers })).status).toBe(410);
   });
 });
 
