@@ -33,7 +33,7 @@ import {
   randomName,
   type Manifest,
   type ManifestEntry,
-} from "@shard/shared";
+} from "@postcard/shared";
 import { findArtifact, loadFiles, readText } from "./library";
 import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
 

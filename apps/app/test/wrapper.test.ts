@@ -1,4 +1,4 @@
-import { importTokenPublicKey, verifyToken } from "@shard/shared";
+import { importTokenPublicKey, verifyToken } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publish } from "../src/publish";

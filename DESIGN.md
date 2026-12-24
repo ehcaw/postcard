@@ -1,4 +1,4 @@
-# Shard System Design
+# Postcard System Design
 
 Status: agreed for milestone 1, not yet proven. See [ROADMAP.md](ROADMAP.md) for scope.
 
@@ -58,7 +58,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
 
 Artifacts can only load their own files. Scripts, styles, fonts, images, and `fetch` calls to other sites are blocked. Inline code works, and links to other sites work if they open in a new tab.
 
-- **Themes replace CDNs.** Shard provides preset themes. The chosen theme's CSS is copied into the version at publish time, so later theme changes don't alter old versions. The look and classes are in [docs/theme.md](docs/theme.md).
+- **Themes replace CDNs.** Postcard provides preset themes. The chosen theme's CSS is copied into the version at publish time, so later theme changes don't alter old versions. The look and classes are in [docs/theme.md](docs/theme.md).
 - **Agents are told.** Tool descriptions state the rule, and `create` and `edit` return warnings listing any external URLs found.
 - This can be loosened later if it proves too strict.
 

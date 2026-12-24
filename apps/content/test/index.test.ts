@@ -1,4 +1,4 @@
-import { CONTENT_CSP } from "@shard/shared";
+import { CONTENT_CSP } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 

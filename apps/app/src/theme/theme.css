@@ -1,5 +1,5 @@
 /*
- * Shard default theme. A copy is saved into each artifact when it is published.
+ * Postcard default theme. A copy is saved into each artifact when it is published.
  *
  * Element styles use :where(), so any rule in the page's own CSS overrides them.
  * Classes start with "s-", so they can't clash with the page's own.
@@ -8,7 +8,7 @@
  *
  * Font: Paper Mono for everything, SIL Open Font License 1.1 (fonts-license.txt).
  */
-@font-face { font-family: "Shard Mono"; src: url("paper-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+@font-face { font-family: "Postcard Mono"; src: url("paper-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
 /* --- Tokens: light-dark(light, dark) --- */
 :where(:root) {
@@ -28,7 +28,7 @@
   --s-hairline-strong: color-mix(in srgb, var(--s-ink) 32%, transparent);
   --s-shadow: 0 28px 70px rgb(0 0 0 / .14), 0 14px 32px rgb(0 0 0 / .1);
 
-  --s-font: "Shard Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --s-font: "Postcard Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --s-section: clamp(48px, 7vw, 80px);
   --s-radius: 4px;

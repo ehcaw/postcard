@@ -190,7 +190,7 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
-      '@shard/shared':
+      '@postcard/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       zod:
@@ -218,7 +218,7 @@ importers:
 
   apps/content:
     dependencies:
-      '@shard/shared':
+      '@postcard/shared':
         specifier: workspace:*
         version: link:../../packages/shared
     devDependencies:

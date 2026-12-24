@@ -5,7 +5,7 @@
 //
 // Then (see docs/cloudflare-setup.md, "Token keys"):
 // 1. Private key: a secret on the app Worker ONLY. Paste the PRIVATE line when asked:
-//      pnpm --filter @shard/app exec wrangler secret put TOKEN_PRIVATE_KEY
+//      pnpm --filter @postcard/app exec wrangler secret put TOKEN_PRIVATE_KEY
 //    Never commit it, and never give it to the content Worker.
 // 2. Public key: not secret. Put the PUBLIC line in apps/content/wrangler.jsonc as
 //      "vars": { "TOKEN_PUBLIC_KEY": "<public JWK JSON>" }

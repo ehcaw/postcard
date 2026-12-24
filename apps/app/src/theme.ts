@@ -4,7 +4,7 @@
  * Its files are copied into every version that uses it, so changing the theme
  * later never alters a published page.
  */
-import { ENTRY_PATH } from "@shard/shared";
+import { ENTRY_PATH } from "@postcard/shared";
 import type { Issue, PublishFile } from "./publish";
 import licenseText from "./theme/fonts-license.txt";
 import font from "./theme/paper-mono.woff2";

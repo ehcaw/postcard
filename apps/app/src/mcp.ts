@@ -16,7 +16,7 @@ import {
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_VERSIONS_PER_DAY,
-} from "@shard/shared";
+} from "@postcard/shared";
 import * as z from "zod/v4";
 import { textContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
@@ -62,7 +62,7 @@ async function hasSecret(request: Request, secret: string): Promise<boolean> {
   return crypto.subtle.timingSafeEqual(a, b);
 }
 
-const CREATE_DESCRIPTION = `Publish a web page, or a small multi-file site, and get a link to it.
+const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, or a small multi-file site. Returns a link to it.
 
 Rules for the files:
 - index.html is required. It is the page that opens.
@@ -147,7 +147,7 @@ const editInput = z.object({
 
 const editOutput = createOutput.omit({ id: true });
 
-const LIST_DESCRIPTION = `List published artifacts, newest first, ${LIST_PAGE_SIZE} at a time. Use it to find an artifact made in an earlier session.
+const LIST_DESCRIPTION = `List artifacts published to Postcard, newest first, ${LIST_PAGE_SIZE} at a time. Use it to find an artifact made in an earlier session.
 
 If the result has a next_cursor, there are more: call again with it as cursor.`;
 
@@ -236,7 +236,7 @@ const deleteOutput = z.object({
 });
 
 function buildServer(env: Env): McpServer {
-  const server = new McpServer({ name: "shard", version: "0.1.0" });
+  const server = new McpServer({ name: "postcard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool(
     "create",

@@ -1,4 +1,4 @@
-import { importTokenPrivateKey, signToken } from "@shard/shared";
+import { importTokenPrivateKey, signToken } from "@postcard/shared";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 

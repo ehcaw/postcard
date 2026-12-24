@@ -4,6 +4,8 @@ This runbook covers every checkbox of [ticket 2](../ISSUES.md#2-set-up-cloudflar
 
 API details were checked against developers.cloudflare.com in December 2026.
 
+Postcard used to be called Shard. The hostname, Workers, database, bucket, and Access names below are live, so they keep the old name until the app moves to its own domain.
+
 | Thing | Name used here |
 |---|---|
 | Content zone | `pointer.ink` (or any other domain you choose; set `CONTENT_DOMAIN`) |
@@ -231,7 +233,7 @@ View tokens are signed with an Ed25519 key pair (see [`packages/shared/src/token
 2. Store the private key as a secret on the **app Worker only**, pasting the `PRIVATE` line when asked:
 
    ```sh
-   pnpm --filter @shard/app exec wrangler secret put TOKEN_PRIVATE_KEY
+   pnpm --filter @postcard/app exec wrangler secret put TOKEN_PRIVATE_KEY
    ```
 
    Never commit it, and never put it on the content Worker.
@@ -247,18 +249,18 @@ Until step 3 is done, every token fails to verify. Tests don't need either step:
 2. Store it on the **app Worker only**, pasting it when asked:
 
    ```sh
-   pnpm --filter @shard/app exec wrangler secret put MCP_SECRET
+   pnpm --filter @postcard/app exec wrangler secret put MCP_SECRET
    ```
 
 3. Connect Claude Code, for your user only. Don't use `--scope project`, which would write the secret into the repo:
 
    ```sh
    read -rs MCP_SECRET   # paste the secret, then press Enter
-   claude mcp add --scope user --transport http shard https://shard.wache.dev/mcp \
+   claude mcp add --scope user --transport http postcard https://shard.wache.dev/mcp \
      --header "Authorization: Bearer $MCP_SECRET"
    ```
 
-Until step 2 is done, `/mcp` answers 503. To rotate, repeat all three steps (run `claude mcp remove shard` first).
+Until step 2 is done, `/mcp` answers 503. To rotate, repeat all three steps (run `claude mcp remove postcard` first).
 
 ## Current setup
 

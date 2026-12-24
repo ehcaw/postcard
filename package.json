@@ -1,5 +1,5 @@
 {
-  "name": "shard",
+  "name": "postcard",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@12.25.1",
@@ -11,9 +11,9 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "types": "pnpm -r run types",
-    "dev:app": "pnpm --filter @shard/app dev",
-    "dev:content": "pnpm --filter @shard/content dev",
-    "deploy:app": "pnpm --filter @shard/app exec wrangler deploy",
-    "deploy:content": "pnpm --filter @shard/content exec wrangler deploy"
+    "dev:app": "pnpm --filter @postcard/app dev",
+    "dev:content": "pnpm --filter @postcard/content dev",
+    "deploy:app": "pnpm --filter @postcard/app exec wrangler deploy",
+    "deploy:content": "pnpm --filter @postcard/content exec wrangler deploy"
   }
 }

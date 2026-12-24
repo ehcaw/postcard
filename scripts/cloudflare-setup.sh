@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cloudflare setup for Shard (ticket 2). See docs/cloudflare-setup.md.
+# Cloudflare setup for Postcard (ticket 2). See docs/cloudflare-setup.md.
 #
 # Idempotent: every step looks for what it would create and reuses it, so the
 # script can be run again safely. --dry-run makes read-only API calls and

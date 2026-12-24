@@ -4,7 +4,7 @@ import {
   MAX_TOKEN_LENGTH,
   signToken,
   verifyToken,
-} from "@shard/shared";
+} from "@postcard/shared";
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 

@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { ID_PATTERN, MAX_VERSIONS_PER_DAY, blobKey, deletedKey, manifestKey, randomId, type Manifest } from "@shard/shared";
+import { ID_PATTERN, MAX_VERSIONS_PER_DAY, blobKey, deletedKey, manifestKey, randomId, type Manifest } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { textContentType } from "../src/content-type";

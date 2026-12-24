@@ -1,5 +1,5 @@
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
-import { blobKey, manifestKey, type Manifest } from "@shard/shared";
+import { blobKey, manifestKey, type Manifest } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { linkTheme } from "../src/theme";

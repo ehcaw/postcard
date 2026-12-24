@@ -1,4 +1,4 @@
-import { json, type HealthBody } from "@shard/shared";
+import { json, type HealthBody } from "@postcard/shared";
 import { handleMcp } from "./mcp";
 import { handleArtifactRoute } from "./wrapper";
 
