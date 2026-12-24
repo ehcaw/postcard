@@ -12,6 +12,7 @@ export function json(body: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(body), { ...init, headers });
 }
 
+export * from "./base64url";
 export * from "./security";
 export * from "./ids";
 export * from "./names";

@@ -1,4 +1,4 @@
-/** Finding and reading published artifacts, for the `list` and `read` MCP tools. Reads only. */
+/** Finding and reading published artifacts. Reads only. */
 import {
   APP_ORIGIN,
   DEFAULT_WORKSPACE_ID,
@@ -20,6 +20,37 @@ export function parseArtifactId(idOrUrl: string): string | null {
   const prefix = shareUrl("");
   const id = text.startsWith(prefix) ? text.slice(prefix.length).replace(/[/?#].*$/, "") : text;
   return ID_PATTERN.test(id) ? id : null;
+}
+
+/** The columns that callers need to find an artifact's files. */
+export type ArtifactRow = {
+  content_id: string;
+  workspace_id: string;
+  title: string;
+  current_version_id: string | null;
+};
+
+/** Loads an artifact by ID, or null if there is none or it was deleted. Doesn't check access. */
+export function findArtifact(db: D1Database, id: string): Promise<ArtifactRow | null> {
+  return db
+    .prepare("SELECT content_id, workspace_id, title, current_version_id FROM artifacts WHERE id = ? AND deleted_at IS NULL")
+    .bind(id)
+    .first<ArtifactRow>();
+}
+
+/**
+ * Loads the file list of a version that D1 says exists. Throws if R2 doesn't have it.
+ * Returns a Map, so a path such as "constructor" only matches a real file.
+ */
+export async function loadFiles(
+  bucket: R2Bucket,
+  contentId: string,
+  versionId: string,
+): Promise<Map<string, ManifestEntry>> {
+  const key = manifestKey(contentId, versionId);
+  const object = await bucket.get(key);
+  if (!object) throw new Error(`manifest missing: ${key}`);
+  return new Map(Object.entries((await object.json<Manifest>()).files));
 }
 
 // --- list ---
@@ -70,13 +101,10 @@ export type OpenResult = { ok: true; version: OpenVersion } | { ok: false; error
 
 /** Loads an artifact's file list: the live version, or an older one by ID. */
 export async function openVersion(storage: Storage, artifactId: string, versionId?: string): Promise<OpenResult> {
-  const artifact = await storage.DB.prepare(
-    `SELECT content_id, title, current_version_id FROM artifacts
-     WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL AND current_version_id IS NOT NULL`,
-  )
-    .bind(artifactId, DEFAULT_WORKSPACE_ID)
-    .first<{ content_id: string; title: string; current_version_id: string }>();
-  if (!artifact) return { ok: false, error: "no-artifact" };
+  const artifact = await findArtifact(storage.DB, artifactId);
+  if (!artifact?.current_version_id || artifact.workspace_id !== DEFAULT_WORKSPACE_ID) {
+    return { ok: false, error: "no-artifact" };
+  }
 
   const wanted = versionId ?? artifact.current_version_id;
   if (wanted !== artifact.current_version_id) {
@@ -86,10 +114,6 @@ export async function openVersion(storage: Storage, artifactId: string, versionI
     if (!known) return { ok: false, error: "no-version" };
   }
 
-  const key = manifestKey(artifact.content_id, wanted);
-  const object = await storage.FILES.get(key);
-  if (!object) throw new Error(`manifest missing: ${key}`);
-  const manifest = await object.json<Manifest>();
   return {
     ok: true,
     version: {
@@ -98,8 +122,7 @@ export async function openVersion(storage: Storage, artifactId: string, versionI
       title: artifact.title,
       versionId: wanted,
       liveVersionId: artifact.current_version_id,
-      // A Map, so a path such as "constructor" only matches a real file.
-      files: new Map(Object.entries(manifest.files)),
+      files: await loadFiles(storage.FILES, artifact.content_id, wanted),
     },
   };
 }

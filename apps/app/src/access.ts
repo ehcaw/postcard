@@ -7,6 +7,8 @@
  * Access sends an RS256 JWT, signed with keys published by the team domain.
  */
 
+import { fromBase64Url } from "@shard/shared";
+
 const HEADER = "cf-access-jwt-assertion";
 /** Real Access tokens are about 1 KB. */
 const MAX_JWT_LENGTH = 8192;
@@ -50,13 +52,16 @@ async function findKey(teamDomain: string, kid: string): Promise<CryptoKey | und
   return cached?.keys.get(kid);
 }
 
-function decode(part: string): Uint8Array<ArrayBuffer> {
-  return Uint8Array.from(atob(part.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0));
-}
-
+/** One JSON part of a JWT, or null if it isn't a JSON object. */
 function decodeJson(part: string): Record<string, unknown> | null {
-  const value: unknown = JSON.parse(new TextDecoder().decode(decode(part)));
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  const bytes = fromBase64Url(part);
+  if (!bytes) return null;
+  try {
+    const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
+    return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -72,15 +77,10 @@ export async function hasAccessLogin(request: Request, config: AccessConfig): Pr
   const [head, body, sig, ...rest] = jwt.split(".");
   if (!head || !body || !sig || rest.length > 0) return false;
 
-  let header, claims, signature;
-  try {
-    header = decodeJson(head);
-    claims = decodeJson(body);
-    signature = decode(sig);
-  } catch {
-    return false;
-  }
-  if (!header || !claims || header.alg !== "RS256" || typeof header.kid !== "string") return false;
+  const header = decodeJson(head);
+  const claims = decodeJson(body);
+  const signature = fromBase64Url(sig);
+  if (!header || !claims || !signature || header.alg !== "RS256" || typeof header.kid !== "string") return false;
 
   const key = await findKey(teamDomain, header.kid);
   if (!key) return false;

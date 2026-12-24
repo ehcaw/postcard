@@ -82,7 +82,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
 ])("create, for %s", (_name, mode) => {
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
-    expect(tools.map((t) => t.name)).toEqual(["create", "list", "read", "delete"]);
+    expect(tools.map((t) => t.name)).toEqual(["create", "list", "read", "list_versions", "rollback", "delete"]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
   });
@@ -335,6 +335,9 @@ describe("delete", () => {
     for (const args of [{ id: made.id }, { id: made.id, version: made.version }]) {
       expect(errorText((await call("read", args)).result)).toMatch(/No artifact/);
     }
+    expect(errorText((await call("list_versions", { id: made.id })).result)).toMatch(/No artifact/);
+    const rollback = { id: made.id, version: made.version, base_version: made.version };
+    expect(errorText((await call("rollback", rollback)).result)).toMatch(/No artifact/);
     const files = [{ ...page, contentType: "text/html" }];
     expect(await publish(env, { artifactId: made.id, baseVersionId: made.version, files })).toEqual({
       ok: false,

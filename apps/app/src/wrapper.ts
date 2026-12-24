@@ -4,8 +4,9 @@
  * It signs a fresh token on every load and shows the artifact in a sandboxed
  * iframe on the artifact's own subdomain. It has no scripts.
  */
-import { ID_PATTERN, IFRAME_SANDBOX, importTokenPrivateKey, signToken, wrapperCsp } from "@shard/shared";
+import { ENTRY_PATH, ID_PATTERN, IFRAME_SANDBOX, importTokenPrivateKey, signToken, wrapperCsp } from "@shard/shared";
 import { hasAccessLogin } from "./access";
+import { findArtifact } from "./library";
 
 const STYLE = `
   :root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --line: #ddd; }
@@ -55,20 +56,14 @@ const message = (env: Env, status: number, title: string, text: string) =>
   page(env, status, title, `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main>`);
 
 async function artifactPage(env: Env, id: string): Promise<Response> {
-  const artifact = ID_PATTERN.test(id)
-    ? await env.DB.prepare(
-        "SELECT content_id, title, current_version_id FROM artifacts WHERE id = ? AND deleted_at IS NULL",
-      )
-        .bind(id)
-        .first<{ content_id: string; title: string; current_version_id: string | null }>()
-    : null;
+  const artifact = ID_PATTERN.test(id) ? await findArtifact(env.DB, id) : null;
   if (!artifact?.current_version_id) {
     return message(env, 404, "Artifact not found", "It may have been deleted, or the link may be incomplete.");
   }
 
   const key = await importTokenPrivateKey(env.TOKEN_PRIVATE_KEY);
   const token = await signToken(key, artifact.content_id, artifact.current_version_id);
-  const src = `https://${artifact.content_id}.${env.CONTENT_DOMAIN}/t/${token}/index.html`;
+  const src = `https://${artifact.content_id}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
   const title = escapeHtml(artifact.title);
   return page(
     env,
