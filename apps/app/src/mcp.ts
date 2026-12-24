@@ -10,8 +10,10 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import {
   APP_ORIGIN,
   json,
+  MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILES_PER_CREATE,
   MAX_NOTE_LENGTH,
+  MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_VERSIONS_PER_DAY,
 } from "@shard/shared";
@@ -19,7 +21,7 @@ import * as z from "zod/v4";
 import { textContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
-import { FORMATS, publish, type Issue } from "./publish";
+import { FORMATS, publish, type Issue, type TextFile } from "./publish";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
 import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
 import { findWarnings } from "./warnings";
@@ -69,7 +71,8 @@ Rules for the files:
 - Links to other sites work only if they open in a new tab: <a href="..." target="_blank">.
 - Files are text. For images, use SVG or data: URIs.
 - At most ${MAX_FILES_PER_CREATE} files and 1 MB of text in total.
-- If the result has warnings, parts of the page won't work. Publish a fixed version.
+- If the result has warnings, parts of the page won't work. Fix them with edit.
+- To change an artifact later, use edit. It keeps the same link.
 
 The default theme styles plain HTML, so simple pages need no CSS. It is linked for you, and your own CSS overrides it. If you write a complete design of your own, pass theme "none" instead.
 - Light and dark: every page has both, and follows the device. For your own colors use the variables below, or light-dark(light, dark), so both modes stay readable. Only fix one mode if asked: <html data-theme="dark"> or "light".
@@ -84,22 +87,22 @@ The default theme styles plain HTML, so simple pages need no CSS. It is linked f
 
 Artifacts are private: only the owner can open the link, after signing in.`;
 
+const fileInput = z.object({
+  path: z.string().describe('Relative path, such as "index.html" or "css/site.css"'),
+  content: z.string().describe("The whole file, as text"),
+});
+
+const noteInput = z
+  .string()
+  .optional()
+  .describe(`One line about this version, like a commit message. At most ${MAX_NOTE_LENGTH} characters`);
+
 const createInput = z.object({
   title: z.string().describe("Shown above the page and in the browser tab"),
   format: z.enum(FORMATS).default("html"),
   theme: z.enum(THEMES).default("default").describe('"none" for a page with its own complete design'),
-  files: z
-    .array(
-      z.object({
-        path: z.string().describe('Relative path, such as "index.html" or "css/site.css"'),
-        content: z.string().describe("The whole file, as text"),
-      }),
-    )
-    .min(1),
-  note: z
-    .string()
-    .optional()
-    .describe(`One line about this version, like a commit message. At most ${MAX_NOTE_LENGTH} characters`),
+  files: z.array(fileInput).min(1),
+  note: noteInput,
 });
 
 const createOutput = z.object({
@@ -108,6 +111,41 @@ const createOutput = z.object({
   version: z.string().describe("ID of the published version"),
   warnings: z.array(z.string()),
 });
+
+const EDIT_DESCRIPTION = `Change a published artifact. This publishes a new version at the same link.
+
+Read the artifact first, to get its live version ID and the exact text of the files you want to change. Then use any of these together:
+- edits: replace pieces of text, without resending the file. Best for small changes.
+- files: add files, or replace whole ones.
+- delete_paths: remove files.
+
+Files you don't name stay as they are. All changes apply, or none do: if one fails, nothing is published, and the error says which one and why.
+
+- base_version must be the live version. If someone else published since you read it, the edit is refused: read the new version and try again.
+- old_text must match the file exactly, and only once. Include enough of the text around it to make it unique. Edits apply in order, so a later one sees the result of earlier ones.
+- At most ${MAX_REPLACEMENTS_PER_EDIT} text replacements and ${MAX_CHANGED_FILES_PER_EDIT} added or changed files per call. The changed files, at their full new size, can hold 1 MB of text in total.
+- If the artifact has the default theme, pages in files get it too. The _theme/ folder can't be changed.
+- The rules for files are the same as in create: no internet access, relative paths, text only.
+- If the result has warnings, parts of the page won't work. Fix them with another edit.`;
+
+const editInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+  base_version: z.string().describe("ID of the live version, from read, list, create, or the last edit"),
+  edits: z
+    .array(
+      z.object({
+        path: z.string().describe("File to change"),
+        old_text: z.string().describe("Text to replace. Must match exactly once"),
+        new_text: z.string().describe("Text to put there. Empty to remove old_text"),
+      }),
+    )
+    .optional(),
+  files: z.array(fileInput).optional().describe("Files to add, or to replace whole"),
+  delete_paths: z.array(z.string()).optional().describe("Files to remove"),
+  note: noteInput,
+});
+
+const editOutput = createOutput.omit({ id: true });
 
 const LIST_DESCRIPTION = `List published artifacts, newest first, ${LIST_PAGE_SIZE} at a time. Use it to find an artifact made in an earlier session.
 
@@ -215,6 +253,23 @@ function buildServer(env: Env): McpServer {
       ),
   );
   server.registerTool(
+    "edit",
+    {
+      title: "Edit artifact",
+      description: EDIT_DESCRIPTION,
+      inputSchema: editInput,
+      outputSchema: editOutput,
+      // Not destructive: the old version is kept.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (input) =>
+      guard(
+        "edit",
+        "The edit failed because of a server problem. Read the artifact to check its live version before you try again.",
+        () => edit(env, input),
+      ),
+  );
+  server.registerTool(
     "list",
     {
       title: "List artifacts",
@@ -293,14 +348,23 @@ const failure = (message: string) => ({ content: [text(message)], isError: true 
 
 const formatIssue = ({ path, message }: Issue) => (path === undefined ? `- ${message}` : `- ${path}: ${message}`);
 
-async function create(env: Env, input: z.output<typeof createInput>) {
-  const issues: Issue[] = input.theme === "none" ? [] : checkThemePaths(input.files);
-  const files: { path: string; content: string; contentType: string }[] = [];
-  for (const { path, content } of input.files) {
+const invalidFailure = (issues: Issue[]) =>
+  failure(`Nothing was published. Fix these and try again:\n${issues.map(formatIssue).join("\n")}`);
+
+/** Adds content types. Files that can't be sent as text are left out, and added to `issues`. */
+function withContentTypes(input: TextFile[], issues: Issue[]) {
+  const files: (TextFile & { contentType: string })[] = [];
+  for (const { path, content } of input) {
     const contentType = textContentType(path);
     if (contentType) files.push({ path, content, contentType });
     else issues.push({ path, message: "only text files can be published. For images, use SVG or a data: URI" });
   }
+  return files;
+}
+
+async function create(env: Env, input: z.output<typeof createInput>) {
+  const issues: Issue[] = input.theme === "none" ? [] : checkThemePaths(input.files);
+  const files = withContentTypes(input.files, issues);
   if (issues.length === 0) {
     const result = await publish(
       { DB: env.DB, FILES: env.FILES },
@@ -316,7 +380,7 @@ async function create(env: Env, input: z.output<typeof createInput>) {
         id: result.artifactId,
         url: shareUrl(result.artifactId),
         version: result.versionId,
-        warnings: await warningsFor(files),
+        warnings: await warningsFor(result.changed),
       };
       return { content: [text(JSON.stringify(output))], structuredContent: output };
     }
@@ -324,7 +388,44 @@ async function create(env: Env, input: z.output<typeof createInput>) {
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
   }
-  return failure(`Nothing was published. Fix these and try again:\n${issues.map(formatIssue).join("\n")}`);
+  return invalidFailure(issues);
+}
+
+async function edit(env: Env, input: z.output<typeof editInput>) {
+  const id = parseArtifactId(input.id);
+  if (!id) return noArtifact();
+  const issues: Issue[] = [];
+  const files = withContentTypes(input.files ?? [], issues);
+  if (issues.length > 0) return invalidFailure(issues);
+
+  const result = await publish(
+    { DB: env.DB, FILES: env.FILES },
+    {
+      artifactId: id,
+      baseVersionId: input.base_version,
+      edits: input.edits?.map(({ path, old_text, new_text }) => ({ path, oldText: old_text, newText: new_text })),
+      files,
+      deletePaths: input.delete_paths,
+      note: input.note,
+    },
+  );
+  if (result.ok) {
+    const output = { url: shareUrl(id), version: result.versionId, warnings: await warningsFor(result.changed) };
+    return { content: [text(JSON.stringify(output))], structuredContent: output };
+  }
+  switch (result.error) {
+    case "invalid":
+      return invalidFailure(result.issues);
+    case "not-found":
+      return noArtifact();
+    case "daily-limit":
+      return dailyLimitFailure(result.resetsAt);
+    case "conflict":
+      return failure(
+        `Nothing was published, because base_version isn't the live version. The live version is ${result.liveVersionId}. ` +
+          "Read it, then base your edit on it.",
+      );
+  }
 }
 
 const dailyLimitFailure = (resetsAt: number) =>
@@ -334,7 +435,7 @@ const dailyLimitFailure = (resetsAt: number) =>
   );
 
 /** The page is already live by now, so a scan that fails must not look like a failed publish. */
-async function warningsFor(files: { path: string; content: string }[]): Promise<string[]> {
+async function warningsFor(files: TextFile[]): Promise<string[]> {
   try {
     return await findWarnings(files);
   } catch (err) {

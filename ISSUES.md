@@ -132,7 +132,7 @@ Depends on: 6, 7, 8, 9, 10
 **Done when** I can revise an artifact several times and roll back without its link changing. See [DESIGN.md](DESIGN.md).
 
 - [x] **12.** Add free-tier limits and version notes (after 8)
-- [ ] **13.** Add `edit` (after 9, 12)
+- [x] **13.** Add `edit` (after 9, 12)
 - [x] **14.** Add `list_versions` and `rollback` (after 9, 12)
 - [x] **15.** Add `delete` (after 6, 9)
 - [ ] **16.** Prove the milestone (after 13, 14, 15)
@@ -155,13 +155,13 @@ Depends on: 8
 
 Depends on: 9, 12
 
-- [ ] Text replacements, where `old_text` must match exactly once
-- [ ] Whole files added or replaced with `files`, and removed with `delete_paths`
-- [ ] All changes apply, or none do. Errors name the edit that failed and why.
-- [ ] A stale `base_version` is refused, and the error names the live version
-- [ ] At most 50 text replacements and 20 changed files per call. The full new size of every changed file counts toward the 1 MB text limit.
-- [ ] New pages get the theme if the base version has it, and `_theme/` can't be changed
-- [ ] Optional `note`, and warnings for the changed files
+- [x] Text replacements, where `old_text` must match exactly once
+- [x] Whole files added or replaced with `files`, and removed with `delete_paths`
+- [x] All changes apply, or none do. Errors name the edit that failed and why.
+- [x] A stale `base_version` is refused, and the error names the live version
+- [x] At most 50 text replacements and 20 changed files per call. The full new size of every changed file counts toward the 1 MB text limit.
+- [x] New pages get the theme if the base version has it, and `_theme/` can't be changed
+- [x] Optional `note`, and warnings for the changed files
 
 **Accept when** an agent can read an artifact and change one line without resending the file, and a stale or partly wrong edit changes nothing.
 
