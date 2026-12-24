@@ -6,7 +6,6 @@
  */
 import { ID_PATTERN, IFRAME_SANDBOX, importTokenPrivateKey, signToken, wrapperCsp } from "@shard/shared";
 import { hasAccessLogin } from "./access";
-import { protoWrapper } from "./proto";
 
 const STYLE = `
   :root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --line: #ddd; }
@@ -91,8 +90,6 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
       res.headers.set("allow", "GET, HEAD");
       return res;
     }
-    // Ticket 3 prototype, kept until its Safari and Firefox checks are done.
-    if (url.pathname === "/a/proto") return await protoWrapper(url, env);
     return await artifactPage(env, url.pathname.slice("/a/".length).replace(/\/$/, ""));
   } catch (err) {
     console.error("wrapper page failed", err);

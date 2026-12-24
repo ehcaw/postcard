@@ -50,7 +50,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     frame-ancestors https://shard.wache.dev
   ```
 
-- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink`, so an artifact can't navigate its iframe to another site
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
 ### No internet access
@@ -71,7 +71,7 @@ Artifacts can only load their own files. Scripts, styles, fonts, images, and `fe
 | Load another artifact's files, even with its full signed URL | fails |
 | Use one artifact's token on another's hostname | 403 |
 | Load from another site (29 ways, including `fetch`, scripts, fonts, frames, and workers) | fails |
-| Move the frame or the tab to another site (6 ways) | fails |
+| Move the frame or the tab to another site (8 ways) | fails |
 | Serve its own page from a service worker, without our headers | **worked**, now fixed |
 | Contact another site over WebRTC | **works**, known gap |
 | Plant a cookie that other artifacts can see | **works**, known gap |
@@ -85,17 +85,24 @@ Three of the 29 loads (beacon, speculation rules, link ping) also failed without
 
 ### Prototype results
 
-Ticket 3 tested this flow with a hard-coded multi-file page (`prototype/signed-iframe`), served through `/t/<token>/` with the headers and sandbox above. Since ticket 6 the prototype is served from `/p/<token>/`, so `/t/` only accepts real tokens. It will be removed after the remaining browser checks.
+Ticket 3 tested this flow with a hard-coded multi-file page (`prototype/signed-iframe`), served through `/t/<token>/` with the headers and sandbox above. The prototype has since been removed; it is in the git history.
 
-| Check | Chrome 159 (macOS) | Safari | Firefox |
+| Check | Chrome 159 (macOS) | WebKit, Safari 27.2's engine (macOS) | Firefox 162 (macOS) |
 | --- | --- | --- | --- |
-| Inline script, relative module, stylesheet, font, subfolder image, own `fetch` | works | not yet tested | not yet tested |
-| Root-relative URL loses the token | 404, as expected | not yet tested | not yet tested |
-| `fetch`, image, and script from another site | blocked | not yet tested | not yet tested |
-| `localStorage`, `sessionStorage`, IndexedDB, partitioned cookie | work on first load | not yet tested | not yet tested |
-| Wrong host, expired token | 403 (checked with curl) | n/a | n/a |
+| Inline script, relative module, stylesheet, font, subfolder image, own `fetch` | works | works | works |
+| Root-relative URL loses the token | 404, as expected | fails, as expected | fails, as expected |
+| `fetch`, image, and script from another site | blocked | blocked | blocked |
+| Move the tab, or submit a form to another site | not tested here | blocked | blocked |
+| `localStorage`, `sessionStorage`, IndexedDB, partitioned cookie | work on first load | work, kept on reload | work, kept on reload |
+| `localStorage` and IndexedDB after a browser restart | not yet tested | **wiped** | kept |
+| Partitioned cookie after a browser restart | not yet tested | kept | kept |
+| Download a generated file (`blob:` or `data:` link) | not tested | **was blocked**, now fixed | **was blocked**, now fixed |
+| Wrong host, expired token | 403 (checked with curl) | expired: 403 | expired: 403 |
 
-No design change is needed so far. Safari and Firefox results, plus persistence across a browser restart, are still to be added.
+The WebKit and Firefox runs used both Workers locally under their real hostnames, with the real wrapper policy. WebKit ran in a small test app that uses the system's WebKit. In Safari itself, the live page passed the automatic checks, and `localStorage` was wiped when Safari quit, as in the test app.
+
+- **Safari forgets artifact storage when it quits.** WebKit keeps `localStorage` and IndexedDB inside another site's iframe only until the browser closes. The same page opened directly kept its data. Reloads are fine, and a partitioned cookie survives, but it only holds about 4 KB. An artifact that must remember data in Safari needs storage on our side.
+- **Generated downloads needed a wrapper change.** WebKit and Firefox check such a download against the wrapper's `frame-src`, which now allows `blob:` and `data:`. An artifact can move its frame to such a page, but the page keeps the artifact's policy: none of its requests to another site got out in Chrome, WebKit, or Firefox.
 
 ## Storage
 
@@ -204,7 +211,7 @@ Before the scan for links that won't work was made faster, publishing took 10, 3
 
 ## To prove in milestone 1
 
-- The signed-path iframe works with a multi-file page in Safari, Chrome, and Firefox.
-- Browser storage inside the iframe behaves acceptably, especially in Safari.
+- ~~The signed-path iframe works with a multi-file page in Safari, Chrome, and Firefox.~~ Proven (see "Prototype results").
+- Browser storage inside the iframe behaves acceptably, especially in Safari. It works, but Safari wipes it when it quits (see "Prototype results").
 - ~~One artifact can't read another's storage or files.~~ Proven in Chrome (see "Isolation results").
 - Publishing 1 MB of text stays under 10 ms of CPU. It takes about 18 ms, which is accepted (see "CPU time").

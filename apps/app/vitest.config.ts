@@ -15,7 +15,6 @@ export default defineConfig(async () => {
         // Test-only keys. The real ones are set as in docs/cloudflare-setup.md.
         miniflare: {
           bindings: {
-            PROTO_TOKEN_KEY: "test-key",
             TOKEN_PRIVATE_KEY: testKey,
             MCP_SECRET: "test-secret-".repeat(4),
             TEST_MIGRATIONS: migrations,

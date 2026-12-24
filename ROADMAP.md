@@ -46,7 +46,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - [ ] Wrapper page at `/a/<id>`, with HTML rendered in an iframe on the artifact's subdomain
 - [ ] Cloudflare Access on the wrapper page, limited to me until milestone 3
 - [ ] One default theme
-- [ ] Prototype first: wrapper to iframe token handoff, with a multi-file page, in Safari, Chrome, and Firefox
+- [x] Prototype first: wrapper to iframe token handoff, with a multi-file page, in Safari, Chrome, and Firefox
 
 **Done when** I can ask an agent for a page and open its link, and one artifact can't read another's storage.
 
