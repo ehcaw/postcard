@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB (DESIGN.md, "CPU time").
+//
+//   node scripts/prove/cpu.mjs <file holding MCP_SECRET> [runs per size]
+//
+// Publishes real artifacts titled "CPU test <size>" to the live site, and reads each
+// call's CPU time from `wrangler tail`, which uses wrangler's login.
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+const [secretFile, runs = "6"] = process.argv.slice(2);
+const secret = readFileSync(secretFile, "utf8").trim();
+const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const KB = 1024;
+// The limit is 1 MiB of text per call, so the largest page leaves room for the theme link.
+const SIZES = { "10 KB": 10 * KB, "100 KB": 100 * KB, "1 MB": 1023 * KB };
+
+/** A plausible page: markup, prose, inline styles, and links, all different so nothing is reused. */
+function pageOf(bytes) {
+  const parts = [`<!doctype html><html><head><title>CPU test</title><style>.x{color:red}</style></head><body>`];
+  let size = parts[0].length;
+  for (let i = 0; ; i++) {
+    const row = `<section class="s-card" id="r${i}"><h2>Row ${i}</h2><p>Some text ${Math.random()} with a <a href="page.html#r${i}">link</a> &amp; <b style="color:#333">bold</b> words.</p><img src="data:," alt="none"></section>\n`;
+    if (size + row.length + 14 > bytes) break;
+    parts.push(row);
+    size += row.length;
+  }
+  return parts.join("") + "</body></html>";
+}
+
+const tail = spawn("pnpm", ["exec", "wrangler", "tail", "shard-app", "--format", "json"], {
+  cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
+  stdio: ["ignore", "pipe", "inherit"],
+  detached: true,
+});
+let buffer = "";
+const events = [];
+tail.stdout.on("data", (chunk) => {
+  buffer += chunk;
+  // Events are pretty-printed JSON objects, each closed by a "}" on its own line.
+  for (let end; (end = buffer.search(/^\}$/m)) >= 0; buffer = buffer.slice(end + 1)) {
+    try { events.push(JSON.parse(buffer.slice(buffer.indexOf("{"), end + 1))); } catch { console.error("unreadable tail event"); }
+  }
+});
+
+try {
+  // Wait until the tail sees traffic, so no publish is missed.
+  for (let i = 0; events.length === 0; i++) {
+    if (i > 20) throw new Error("wrangler tail shows no events");
+    await fetch("https://shard.wache.dev/health");
+    await sleep(1000);
+  }
+  const sent = [];
+  for (let run = 0; run < Number(runs); run++) {
+    for (const [label, bytes] of Object.entries(SIZES)) {
+      const probe = `/mcp?cpu=${label.replace(" ", "")}-${run}`;
+      const res = await fetch(`https://shard.wache.dev${probe}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${secret}`,
+          "content-type": "application/json",
+          accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0", id: 1, method: "tools/call",
+          params: { name: "create", arguments: { title: `CPU test ${label}`, files: [{ path: "index.html", content: pageOf(bytes) }] } },
+        }),
+      });
+      const text = await res.text();
+      const url = /https:\/\/shard\.wache\.dev\/a\/[a-z0-9]+/.exec(text)?.[0];
+      sent.push({ label, probe, status: res.status, url });
+      if (!url) console.log(`${label}: HTTP ${res.status} ${text.slice(0, 200)}`);
+      if (res.status === 401) throw new Error("the secret was refused");
+    }
+  }
+  await sleep(6000);
+  for (const label of Object.keys(SIZES)) {
+    const mine = sent.filter((s) => s.label === label);
+    const seen = mine.map((s) => events.find((e) => e.event?.request?.url?.endsWith(s.probe))).filter(Boolean);
+    const cpu = seen.map((e) => e.cpuTime);
+    const outcomes = [...new Set(seen.map((e) => e.outcome))].join();
+    console.log(`${label.padEnd(7)} published ${mine.filter((s) => s.url).length}/${mine.length}  cpu ms: ${cpu.join(" ")}  outcome: ${outcomes}  example: ${mine[0].url}`);
+  }
+} finally {
+  process.kill(-tail.pid);
+}

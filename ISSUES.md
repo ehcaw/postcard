@@ -121,8 +121,8 @@ Depends on: 8
 
 Depends on: 6, 7, 8, 9, 10
 
-- [ ] Two artifacts that try to read each other's storage and files, and fail
-- [ ] An artifact that tries to load, `fetch`, and navigate to another site, and fails
+- [x] Two artifacts that try to read each other's storage and files, and fail
+- [x] An artifact that tries to load, `fetch`, and navigate to another site, and fails
 - [ ] CPU time measured for viewing, and for publishing 10 KB, 100 KB, and 1 MB
 
 **Accept when** the results are in DESIGN.md, with a decision on whether the free tier is enough.

@@ -47,6 +47,10 @@ async function route(request: Request, env: Env): Promise<Response> {
     return errorResponse(405, "method not allowed");
   }
 
+  // A service worker could answer its page's own requests, and so serve pages without our
+  // security headers. Browsers always mark the request for a service worker's script.
+  if (request.headers.has("service-worker")) return errorResponse(403, "service workers are not allowed");
+
   if (url.pathname === "/health") {
     // Touch R2 so a broken binding shows up here. Reads only.
     await env.FILES.head("health");
