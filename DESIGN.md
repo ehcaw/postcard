@@ -35,6 +35,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
 - **Token in the path, not a cookie.** Relative URLs such as `style.css` keep the token automatically, and nothing depends on third-party cookies. Root-relative URLs such as `/style.css` lose it, so publishing warns about them.
 - **Signed with a key pair.** The App Worker holds the private key. The Content Worker holds only the public key, so it can't issue tokens.
 - **Revocation isn't instant.** A page that is already open keeps working until its token expires. Files loaded after expiry fail.
+- **Deleting is faster (milestone 2).** The Content Worker can't see D1, so `delete` also writes a marker to R2. The Content Worker checks for it before serving a file, and remembers "not deleted" for at most a minute. Files a browser has already cached can still show there until the token would have expired.
 - **Separate `content_id`.** For an unlisted artifact, the ID in the link is the secret. Hostnames are visible to DNS resolvers, so the hostname uses a different ID: a friendly name such as `humble-dolphin`, which isn't secret, because it gives nothing without a token. The share link keeps its random ID.
 - **Content names are never reused.** The subdomain is the browser origin, so a new artifact on an old name would inherit its `localStorage` and cookies. `content_id` is unique, and artifact rows are only soft-deleted, so a name stays taken forever. If delete ever becomes permanent, the names must be kept in a tombstone table. Short names (about 37,000 adjective-noun pairs) fall back to adding a four-digit number when the ones tried are taken.
 
@@ -104,6 +105,7 @@ No design change is needed so far. Safari and Firefox results, plus persistence 
 ```
 c/<content_id>/blobs/<sha256>
 c/<content_id>/versions/<version_id>/manifest.json
+c/<content_id>/deleted
 uploads/<upload_id>
 ```
 
@@ -114,7 +116,7 @@ The manifest maps each path to a blob hash, size, and content type. An edit writ
 | Table | Main columns | Milestone |
 |---|---|---|
 | `artifacts` | `id`, `content_id`, `workspace_id`, `created_by`, `title`, `format`, `visibility`, `current_version_id`, `deleted_at` | 1 |
-| `versions` | `id`, `artifact_id`, `number`, `created_by`, `created_at` | 1 |
+| `versions` | `id`, `artifact_id`, `number`, `created_by`, `created_at`, `note` (milestone 2) | 1 |
 | `users` | `id`, `workos_user_id`, `email` | 3 |
 | `workspaces` | `id`, `name`, `personal` | 3 |
 | `memberships` | `workspace_id`, `user_id`, `role` | 3 |
@@ -134,23 +136,28 @@ IDs are random, with at least 100 bits, in lowercase letters and numbers. The ex
 
 Viewers never see a half-published version, because the pointer moves last. A failed publish can leave unused files in R2, to be cleaned up later. `version_id` is random, so concurrent publishes can't overwrite each other's manifest. `number` is for display, and is always one more than the highest so far, even after a rollback.
 
+**Rollback** only moves `current_version_id`, and only if it still names the base version. It creates no version, so the history doesn't show it. All versions share one browser origin, so an old page may find data that a newer one saved.
+
+**Delete** sets `deleted_at` and then writes the R2 marker. Rows and files are kept, so a mistake can be undone by hand. There is no restore tool, and permanent cleanup is decided before the closed beta.
+
 ## MCP tools
 
 | Tool | Input | Returns | Milestone |
 |---|---|---|---|
-| `create` | `title`, `format`, `files`, `theme?` | `id`, `url`, `version`, `warnings` | 1 |
+| `create` | `title`, `format`, `files`, `theme?`, `note?` (2) | `id`, `url`, `version`, `warnings` | 1 |
 | `read` | `id`, `path?`, `version?` | file list, or one file | 1 |
 | `list` | `cursor?` | artifacts | 1 |
-| `edit` | `id`, `base_version`, `edits` | `version`, `url`, `warnings` | 2 |
-| `list_versions` | `id` | versions | 2 |
-| `rollback` | `id`, `version` | `version`, `url` | 2 |
+| `edit` | `id`, `base_version`, `edits?`, `files?`, `delete_paths?`, `note?` | `version`, `url`, `warnings` | 2 |
+| `list_versions` | `id`, `cursor?` | versions | 2 |
+| `rollback` | `id`, `version`, `base_version` | `version`, `url` | 2 |
 | `delete` | `id` | confirmation | 2 |
 | `share`, `revoke` | `id`, `email`, `role?` | current access | 3 |
 | `set_visibility` | `id`, `visibility` | confirmation link, if access widens | 3 |
 | `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
 
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
-- Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. All edits apply, or none do.
+- Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do.
+- `note` is a short message about a version, like a commit message. The agent writes it, and nothing checks that it is accurate.
 - `create` takes text files only, and sets content types from file extensions. `format` defaults to `html`. `version` is the version ID.
 - `theme` is `default` or `none`. The default theme adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS wins. The folder name is reserved, and doesn't count toward the text limit.
 - `warnings` name URLs that won't work: ones on other sites, ones starting with `/`, and links to other sites that don't open a new tab. The page is published anyway. URLs that a script builds while running aren't found, but are still blocked.
@@ -183,6 +190,19 @@ The source file is the truth. Rendering to HTML happens at publish time, and the
 
 - 5 MB per file and 25 MB per version
 - 1 MB of text per `create` or `edit` call. Larger files use presigned uploads, which go straight to R2.
+
+Milestone 2 adds stricter ones, to stay inside the free tier:
+
+| Limit | Value | Protects |
+|---|---|---|
+| Files per version | 100 | manifest size |
+| Files per `create` | 50 | R2 calls |
+| Changed files per `edit` | 20 | R2 calls |
+| Text replacements per `edit` | 50 | CPU time |
+| Text per `edit` | 1 MB, counting the full new size of each changed file | CPU time and storage |
+| Published versions per UTC day | 100, across all artifacts | R2 writes and storage |
+
+The theme's three files don't count. At worst, 100 creates a day of 50 files each is about 162,000 R2 writes a month, out of 1 million free. The same pace at 1 MB each adds about 3 GB a month, out of 10 GB free in total, so storage would run out first. Files left by failed publishes aren't counted. Per-user quotas come in milestone 5.
 
 The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Publishing is the risk, because it parses, hashes, and will later render. If rendering goes over, move it into the viewer's browser or upgrade to the Workers paid plan.
 
