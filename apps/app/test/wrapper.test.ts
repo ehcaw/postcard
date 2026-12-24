@@ -27,7 +27,7 @@ describe("wrapper page /a/<id>", () => {
     const res = await open(`/a/${artifact.artifactId}`, await accessHeaders());
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("content-security-policy")).toContain("frame-src https://*.pointer.ink");
+    expect(res.headers.get("content-security-policy")).toContain("frame-src https://*.pointer.ink blob: data:;");
     const html = await res.text();
     expect(html).toContain("<title>My page</title>");
     expect(html).toContain('name="viewport"');
@@ -75,7 +75,6 @@ describe("Access login check", () => {
     const res = await open(`/a/${artifactId}`, {});
     expect(res.status).toBe(403);
     expect(await res.text()).not.toContain("My page");
-    expect((await open("/a/proto", {})).status).toBe(403);
     expect(keysFetch).not.toHaveBeenCalled();
   });
 

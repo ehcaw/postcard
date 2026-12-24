@@ -3,7 +3,6 @@ import {
   blobKey,
   importTokenPrivateKey,
   manifestKey,
-  signProtoToken,
   signToken,
   type Manifest,
 } from "@shard/shared";
@@ -149,11 +148,6 @@ describe("refusing requests", () => {
       expect(await res.text()).toContain(reason);
       expectSecurityHeaders(res);
     }
-  });
-
-  it("refuses prototype tokens on /t/", async () => {
-    const proto = await signProtoToken("test-key", { c: A, v: V1, exp: Math.floor(Date.now() / 1000) + 60 });
-    expect((await fetchUrl(`https://${A}.pointer.ink/t/${proto}/index.html`)).status).toBe(403);
   });
 
   it("returns 404 with security headers for unknown and invalid paths", async () => {

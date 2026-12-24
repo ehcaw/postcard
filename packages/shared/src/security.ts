@@ -25,12 +25,17 @@ export function setContentSecurityHeaders(headers: Headers): Headers {
   return headers;
 }
 
-/** CSP for the wrapper page. It has no scripts of its own. */
+/**
+ * CSP for the wrapper page. It has no scripts of its own.
+ *
+ * Firefox and Safari treat a download of a generated file (a blob: or data: link) as a move of
+ * the iframe, so frame-src must allow both. Pages opened that way inherit the artifact's policy.
+ */
 export function wrapperCsp(contentDomain: string): string {
   return [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
-    `frame-src https://*.${contentDomain}`,
+    `frame-src https://*.${contentDomain} blob: data:`,
     "base-uri 'none'",
     "form-action 'none'",
     "frame-ancestors 'none'",

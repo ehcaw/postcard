@@ -50,6 +50,9 @@ window.navigationAttacks = {
   "location.href": (u) => { location.href = u; },
   "link click": (u) => add("a", { href: u }).click(),
   "meta refresh": (u) => html(`<meta http-equiv="refresh" content="0;url=${u}">`),
+  // The wrapper lets the frame move to these, so they must keep the artifact's policy.
+  "move to blob page": (u) => { location.href = URL.createObjectURL(new Blob([`<img src="${u}">`], { type: "text/html" })); },
+  "move to data page": (u) => { location.href = `data:text/html,<img src="${u}">`; },
   "top.location": (u) => { top.location.href = u; },
   "link target=_top": (u) => add("a", { href: u, target: "_top" }).click(),
 };

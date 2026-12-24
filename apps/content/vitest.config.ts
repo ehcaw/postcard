@@ -11,7 +11,7 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: "./wrangler.jsonc" },
       // Test-only keys. The real ones are set as in docs/cloudflare-setup.md.
-      miniflare: { bindings: { PROTO_TOKEN_KEY: "test-key", TOKEN_PUBLIC_KEY: testKey } },
+      miniflare: { bindings: { TOKEN_PUBLIC_KEY: testKey } },
     }),
   ],
   test: {

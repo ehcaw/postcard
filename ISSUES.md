@@ -6,7 +6,7 @@
 
 - [x] **1.** Scaffold the repo
 - [x] **2.** Set up Cloudflare
-- [ ] **3.** Prototype the signed iframe (after 1, 2)
+- [x] **3.** Prototype the signed iframe (after 1, 2)
 - [x] **4.** Build storage and publishing (after 1, 3)
 - [x] **5.** Build signed tokens (after 1, 3)
 - [x] **6.** Build the content Worker (after 4, 5)
@@ -43,7 +43,7 @@ Depends on: 1, 2
 
 - [x] Hard-coded page with separate CSS, JS module, image, and font files, loaded through `/t/<token>/`
 - [x] The design's CSP and sandbox settings applied
-- [ ] Tried in Safari, Chrome, and Firefox, including `localStorage`
+- [x] Tried in Safari, Chrome, and Firefox, including `localStorage`
 
 **Accept when** the results are written into DESIGN.md, and any design change is made before ticket 4 starts.
 
