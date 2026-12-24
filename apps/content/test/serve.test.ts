@@ -200,3 +200,13 @@ describe("refusing requests", () => {
     expectSecurityHeaders(res);
   });
 });
+
+describe("service workers", () => {
+  it("refuses a service worker script, but serves the same file to a page", async () => {
+    const url = `https://${A}.pointer.ink/t/${await token(A, V1)}/data.txt`;
+    const refused = await fetchUrl(url, { headers: { "service-worker": "script" } });
+    expect(refused.status).toBe(403);
+    expectSecurityHeaders(refused);
+    expect((await fetchUrl(url)).status).toBe(200);
+  });
+});

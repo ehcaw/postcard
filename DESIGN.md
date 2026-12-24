@@ -61,6 +61,28 @@ Artifacts can only load their own files. Scripts, styles, fonts, images, and `fe
 - **Agents are told.** Tool descriptions state the rule, and `create` and `edit` return warnings listing any external URLs found.
 - This can be loosened later if it proves too strict.
 
+### Isolation results
+
+`node scripts/prove/isolation.mjs` runs both Workers locally under their real hostnames and opens a hostile artifact in a real browser, next to a victim artifact and an outside site that records every request it gets. Each attack also runs with our policy removed, to show whether it works when nothing stops it. Tested in Chrome 159 (Helium, macOS), not yet in Safari or Firefox.
+
+| Attempt | Result |
+| --- | --- |
+| Read another artifact's `localStorage`, `sessionStorage`, cookies, IndexedDB, cache storage, or broadcast messages | fails |
+| Load another artifact's files, even with its full signed URL | fails |
+| Use one artifact's token on another's hostname | 403 |
+| Load from another site (29 ways, including `fetch`, scripts, fonts, frames, and workers) | fails |
+| Move the frame or the tab to another site (6 ways) | fails |
+| Serve its own page from a service worker, without our headers | **worked**, now fixed |
+| Contact another site over WebRTC | **works**, known gap |
+| Plant a cookie that other artifacts can see | **works**, known gap |
+
+Three of the 29 loads (beacon, speculation rules, link ping) also failed without our policy in this browser, so the test doesn't prove that the policy stops them.
+
+- **Service workers are refused.** One could answer its page's own requests with a page that has no security policy, and so reach any site. The Content Worker returns 403 when the request has the `Service-Worker` header, which browsers add when they fetch a service worker's script. Ordinary workers still work.
+- **WebRTC gap.** A script in an artifact can send data to a server its author chose. The policy that should stop this (`webrtc 'block'`) had no effect in Chrome 159. So "no internet" stops ordinary loading, but not a determined, hostile artifact.
+- **Cookie gap.** Artifacts share the parent domain `pointer.ink`, so one can set a cookie for all of them. It can't read theirs, and we never use cookies on that domain. It could still confuse an artifact that uses cookies, or set so many that requests fail. The fix is to add `pointer.ink` to the [Public Suffix List](https://publicsuffix.org), which browsers use to keep such subdomains apart. Do this before other people can publish.
+- **New tabs reach other sites by design,** so a link the viewer clicks can carry data out in its URL.
+
 ### Prototype results
 
 Ticket 3 tested this flow with a hard-coded multi-file page (`prototype/signed-iframe`), served through `/t/<token>/` with the headers and sandbox above. Since ticket 6 the prototype is served from `/p/<token>/`, so `/t/` only accepts real tokens. It will be removed after the remaining browser checks.
@@ -164,9 +186,23 @@ The source file is the truth. Rendering to HTML happens at publish time, and the
 
 The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Viewing should fit easily. Publishing is the risk, because it parses, hashes, and renders. If it goes over, move rendering into the viewer's browser or upgrade to the Workers paid plan.
 
+### CPU time
+
+Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove/cpu.mjs`, with pages full of links and images.
+
+| Request | Median | Range |
+| --- | --- | --- |
+| View: wrapper page | 1 ms | 1–5 ms |
+| View: file from the Content Worker, any size | 1 ms | 0–4 ms |
+| Publish 10 KB | 10 ms | 9–68 ms |
+| Publish 100 KB | 36 ms | 24–59 ms |
+| Publish 1 MB | 118 ms | 108–231 ms |
+
+Viewing fits the free tier. The publishing numbers are from before the link scan was made faster. It took about 95% of the time for 1 MB in a local profile, and dropped from 55 ms to 7 ms there. The free-tier decision waits for new numbers from Cloudflare.
+
 ## To prove in milestone 1
 
 - The signed-path iframe works with a multi-file page in Safari, Chrome, and Firefox.
 - Browser storage inside the iframe behaves acceptably, especially in Safari.
-- One artifact can't read another's storage or files.
+- ~~One artifact can't read another's storage or files.~~ Proven in Chrome (see "Isolation results").
 - Publishing 1 MB of text stays under 10 ms of CPU.

@@ -1,0 +1,36 @@
+<!doctype html>
+<title>Isolation test: victim</title>
+<h1>Isolation test: victim</h1>
+<p>Stores a marker in every kind of browser storage. The attacker artifact then looks for it.</p>
+<pre id="out">running</pre>
+<script type="module">
+  const MARK = "victim-secret";
+  const idb = (fn) => new Promise((ok, fail) => {
+    const open = indexedDB.open("victim", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("s");
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const req = fn(open.result.transaction("s", "readwrite").objectStore("s"));
+      req.onsuccess = () => { open.result.close(); ok(req.result); };
+      req.onerror = () => fail(req.error);
+    };
+  });
+  localStorage.setItem("mark", MARK);
+  sessionStorage.setItem("mark", MARK);
+  document.cookie = `mark=${MARK}; Secure; SameSite=None; Partitioned; Path=/`;
+  await idb((s) => s.put(MARK, "mark"));
+  await (await caches.open("victim")).put("mark.txt", new Response(MARK));
+  const channel = new BroadcastChannel("shared");
+  setInterval(() => channel.postMessage(MARK), 50);
+  // Control: the victim must be able to read its own data, or the attack proves nothing.
+  window.results = {
+    localStorage: localStorage.getItem("mark") === MARK,
+    sessionStorage: sessionStorage.getItem("mark") === MARK,
+    cookie: document.cookie.includes(MARK),
+    indexedDB: (await idb((s) => s.get("mark"))) === MARK,
+    cacheStorage: (await (await caches.match("mark.txt"))?.text()) === MARK,
+    ownFile: (await (await fetch("secret.txt")).text()).includes("victim-file"),
+  };
+  window.done = true;
+  out.textContent = JSON.stringify(window.results, null, 2);
+</script>

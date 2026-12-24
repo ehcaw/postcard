@@ -82,8 +82,10 @@ async function scanHtml(html: string, report: Report): Promise<void> {
   };
   let scriptType = "";
 
+  // Calling a handler costs far more CPU than matching a selector, and most URLs in a page
+  // are fine. So the selectors for common attributes only pick URLs that could be a problem.
   const rewriter = new HTMLRewriter()
-    .on("[src]", { element: (el) => check(el.getAttribute("src"), report) })
+    .on('[src^="/"], [src^=" "], [src*="//"]', { element: (el) => check(el.getAttribute("src"), report) })
     .on("[poster]", { element: (el) => check(el.getAttribute("poster"), report) })
     .on("object[data]", { element: (el) => check(el.getAttribute("data"), report) })
     .on("[srcset]", {
@@ -91,7 +93,7 @@ async function scanHtml(html: string, report: Report): Promise<void> {
         for (const candidate of el.getAttribute("srcset")!.split(/,\s+/)) check(candidate.trim().split(/\s/)[0]!, report);
       },
     })
-    .on("[style]", { element: (el) => scanCss(el.getAttribute("style")!.replaceAll("&quot;", '"'), report) })
+    .on('[style*="url(" i]', { element: (el) => scanCss(el.getAttribute("style")!.replaceAll("&quot;", '"'), report) })
     .on("link[href]", {
       element(el) {
         if (LOADING_RELS.test(el.getAttribute("rel") ?? "")) check(el.getAttribute("href"), report);
@@ -100,7 +102,7 @@ async function scanHtml(html: string, report: Report): Promise<void> {
     .on("image, use", {
       element: (el) => check(el.getAttribute("href") ?? el.getAttribute("xlink:href"), report),
     })
-    .on("a[href], area[href]", {
+    .on('a[href^="/"], a[href^=" "], a[href*="//"], area[href^="/"], area[href*="//"]', {
       element(el) {
         const url = el.getAttribute("href")!.trim();
         if (isRoot(url)) report("root", url);
