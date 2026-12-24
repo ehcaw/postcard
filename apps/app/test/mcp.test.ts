@@ -81,7 +81,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
 ])("create, for %s", (_name, mode) => {
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
-    expect(tools.map((t) => t.name)).toEqual(["create", "list", "read", "list_versions", "rollback"]);
+    expect(tools.map((t) => t.name)).toEqual(["create", "edit", "list", "read", "list_versions", "rollback"]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
   });
@@ -201,6 +201,55 @@ describe.each<[string, "legacy" | { pin: string }]>([
     const file = await call("read", { id: made.url, path: "css/site.css" }, mode);
     expect(JSON.parse(file.blocks[0]!).file.path).toBe("css/site.css");
     expect(file.blocks[1]).toBe(css);
+  });
+});
+
+describe.each<[string, "legacy" | { pin: string }]>([
+  ["older clients", "legacy"],
+  [`${MODERN} clients`, { pin: MODERN }],
+])("edit, for %s", (_name, mode) => {
+  it("changes one line of an artifact that was read, at the same link", async () => {
+    const made = (await call("create", { title: "Edit me", files: [{ path: "index.html", content: "<h1>One</h1>\n<p>Two</p>\n" }] }))
+      .result.structuredContent as Created;
+    const before = await call("read", { id: made.url, path: "index.html" }, mode);
+    const { result } = await call(
+      "edit",
+      {
+        id: made.url,
+        base_version: JSON.parse(before.blocks[0]!).version,
+        edits: [{ path: "index.html", old_text: "<p>Two</p>", new_text: '<p>2</p><img src="https://cdn.example/a.png">' }],
+        note: "Shorter",
+      },
+      mode,
+    );
+    expect(result.isError).toBeFalsy();
+    const edited = result.structuredContent as Created;
+    expect(edited).toEqual({ url: made.url, version: expect.stringMatching(ID_PATTERN), warnings: [expect.stringMatching(/cdn\.example/)] });
+    expect(edited.version).not.toBe(made.version);
+
+    const after = await call("read", { id: made.id, path: "index.html" }, mode);
+    expect(JSON.parse(after.blocks[0]!)).toMatchObject({ version: edited.version, is_live: true });
+    expect(after.blocks[1]).toBe(before.blocks[1]!.replace("<p>Two</p>", '<p>2</p><img src="https://cdn.example/a.png">'));
+  });
+});
+
+describe("edit errors", () => {
+  it("explain what's wrong, and change nothing", async () => {
+    const made = await create("edit errors");
+    const good = { path: "index.html", old_text: "hi", new_text: "bye" };
+    const error = async (args: Record<string, unknown>) =>
+      errorText((await call("edit", { id: made.id, base_version: made.version, ...args })).result);
+
+    expect(await error({ edits: [good, { ...good, old_text: "nope" }] })).toMatch(/Nothing was published.*index\.html: edit 2: old_text wasn't found/);
+    expect(await error({ edits: [good], files: [{ path: "a.png", content: "x" }] })).toMatch(/a\.png: only text files/);
+    expect(await error({})).toMatch(/nothing to change/);
+    expect(await error({ id: "nope", edits: [good] })).toMatch(/No artifact/);
+    expect(await error({ id: "a".repeat(20), edits: [good] })).toMatch(/No artifact/);
+    expect((await call("read", { id: made.id, path: "index.html" })).blocks[1]).toBe(page.content);
+
+    const next = (await call("edit", { id: made.id, base_version: made.version, edits: [good] })).result.structuredContent as Created;
+    expect(await error({ files: [page] })).toContain(`The live version is ${next.version}`);
+    expect((await call("read", { id: made.id, path: "index.html" })).blocks[1]).toBe("<h1>bye</h1>");
   });
 });
 

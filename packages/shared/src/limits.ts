@@ -20,6 +20,12 @@ export const MAX_FILES_PER_VERSION = 100;
 /** Most files in one `create` call. The theme's files don't count. */
 export const MAX_FILES_PER_CREATE = 50;
 
+/** Most files one `edit` call may add, replace, or change. Deleted files don't count. */
+export const MAX_CHANGED_FILES_PER_EDIT = 20;
+
+/** Most text replacements in one `edit` call. */
+export const MAX_REPLACEMENTS_PER_EDIT = 50;
+
 /** Most versions published per UTC day, across all artifacts. */
 export const MAX_VERSIONS_PER_DAY = 100;
 

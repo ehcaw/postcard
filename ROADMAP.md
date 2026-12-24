@@ -53,7 +53,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 ### 2. Iterate
 
 - [ ] Limits on publishing, to stay inside the free tier
-- [ ] `edit` against a base version, rejecting stale edits
+- [x] `edit` against a base version, rejecting stale edits
 - [ ] `list_versions`, `rollback`, and `delete`, with a short note on each version
 
 **Done when** I can revise an artifact several times and roll back without its link changing.
