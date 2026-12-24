@@ -184,7 +184,7 @@ The source file is the truth. Rendering to HTML happens at publish time, and the
 - 5 MB per file and 25 MB per version
 - 1 MB of text per `create` or `edit` call. Larger files use presigned uploads, which go straight to R2.
 
-The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Viewing should fit easily. Publishing is the risk, because it parses, hashes, and renders. If it goes over, move rendering into the viewer's browser or upgrade to the Workers paid plan.
+The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Publishing is the risk, because it parses, hashes, and will later render. If rendering goes over, move it into the viewer's browser or upgrade to the Workers paid plan.
 
 ### CPU time
 
@@ -194,15 +194,17 @@ Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove
 | --- | --- | --- |
 | View: wrapper page | 1 ms | 1–5 ms |
 | View: file from the Content Worker, any size | 1 ms | 0–4 ms |
-| Publish 10 KB | 10 ms | 9–68 ms |
-| Publish 100 KB | 36 ms | 24–59 ms |
-| Publish 1 MB | 118 ms | 108–231 ms |
+| Publish 10 KB | 5 ms | 4–20 ms |
+| Publish 100 KB | 6 ms | 5–10 ms |
+| Publish 1 MB | 18 ms | 14–20 ms |
 
-Viewing fits the free tier. The publishing numbers are from before the link scan was made faster. It took about 95% of the time for 1 MB in a local profile, and dropped from 55 ms to 7 ms there. The free-tier decision waits for new numbers from Cloudflare.
+Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
+
+**Decision: the free tier is enough for now.** Viewing and normal pages fit in 10 ms. A 1 MB page, and sometimes the first call to a new Worker instance, goes over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
 ## To prove in milestone 1
 
 - The signed-path iframe works with a multi-file page in Safari, Chrome, and Firefox.
 - Browser storage inside the iframe behaves acceptably, especially in Safari.
 - ~~One artifact can't read another's storage or files.~~ Proven in Chrome (see "Isolation results").
-- Publishing 1 MB of text stays under 10 ms of CPU.
+- Publishing 1 MB of text stays under 10 ms of CPU. It takes about 18 ms, which is accepted (see "CPU time").
