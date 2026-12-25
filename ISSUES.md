@@ -135,7 +135,7 @@ Depends on: 6, 7, 8, 9, 10
 - [x] **13.** Add `edit` (after 9, 12)
 - [x] **14.** Add `list_versions` and `rollback` (after 9, 12)
 - [x] **15.** Add `delete` (after 6, 9)
-- [ ] **16.** Prove the milestone (after 13, 14, 15)
+- [x] **16.** Prove the milestone (after 13, 14, 15)
 
 ## Milestone 2 details
 
@@ -191,8 +191,8 @@ Depends on: 6, 9
 
 Depends on: 13, 14, 15
 
-- [ ] An agent revises a live artifact several times, then rolls back, all on one link
-- [ ] A deleted artifact stops being served on the live site
-- [ ] CPU time measured for a small edit to a 1 MB file
+- [x] An agent revises a live artifact several times, then rolls back, all on one link
+- [x] A deleted artifact stops being served on the live site
+- [x] CPU time measured for a small edit to a 1 MB file
 
 **Accept when** the results are in DESIGN.md, and any limit that proves too loose for the free tier is lowered.

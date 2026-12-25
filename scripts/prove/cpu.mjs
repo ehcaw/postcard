@@ -1,15 +1,22 @@
 #!/usr/bin/env node
-// Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB (DESIGN.md, "CPU time").
+// Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
+// small edits to a 1 MB page (DESIGN.md, "CPU time").
 //
-//   node scripts/prove/cpu.mjs <file holding MCP_SECRET> [runs per size]
+//   node scripts/prove/cpu.mjs <file holding MCP_SECRET> [runs per size] [create|edit]
 //
 // Publishes real artifacts titled "CPU test <size>" to the live site, and reads each
-// call's CPU time from `wrangler tail`, which uses wrangler's login.
+// call's CPU time from `wrangler tail`, which uses wrangler's login. "edit" publishes one
+// 1 MB page, then changes one line of it once per run. Every publish and edit counts
+// toward the daily limit.
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const [secretFile, runs = "6"] = process.argv.slice(2);
+const [secretFile, runs = "6", mode = "create"] = process.argv.slice(2);
+if (!secretFile || !["create", "edit"].includes(mode)) {
+  console.error("usage: node scripts/prove/cpu.mjs <file holding MCP_SECRET> [runs per size] [create|edit]");
+  process.exit(1);
+}
 const secret = readFileSync(secretFile, "utf8").trim();
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const KB = 1024;
@@ -28,6 +35,29 @@ function pageOf(bytes) {
   }
   return parts.join("") + "</body></html>";
 }
+
+/** Calls one MCP tool. `probe` is a query string that finds the call again in the tail. */
+async function callTool(probe, name, args) {
+  const res = await fetch(`https://usepostcard.app${probe}`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${secret}`,
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const text = await res.text();
+  if (res.status === 401) throw new Error("the secret was refused");
+  const url = /https:\/\/usepostcard\.app\/a\/[a-z0-9]+/.exec(text)?.[0];
+  // The result is JSON inside JSON, so its quotes may be escaped.
+  const version = /\\?"version\\?":\s*\\?"([a-z0-9]+)/.exec(text)?.[1];
+  if (!url) console.log(`${name}: HTTP ${res.status} ${text.slice(0, 300)}`);
+  return { probe, status: res.status, url, version };
+}
+
+const create = (probe, label, bytes) =>
+  callTool(probe, "create", { title: `CPU test ${label}`, files: [{ path: "index.html", content: pageOf(bytes) }] });
 
 const tail = spawn("pnpm", ["exec", "wrangler", "tail", "shard-app", "--format", "json"], {
   cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
@@ -52,37 +82,39 @@ try {
     await sleep(1000);
   }
   const sent = [];
-  for (let run = 0; run < Number(runs); run++) {
-    for (const [label, bytes] of Object.entries(SIZES)) {
-      const probe = `/mcp?cpu=${label.replace(" ", "")}-${run}`;
-      const res = await fetch(`https://usepostcard.app${probe}`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${secret}`,
-          "content-type": "application/json",
-          accept: "application/json, text/event-stream",
-        },
-        body: JSON.stringify({
-          jsonrpc: "2.0", id: 1, method: "tools/call",
-          params: { name: "create", arguments: { title: `CPU test ${label}`, files: [{ path: "index.html", content: pageOf(bytes) }] } },
-        }),
+  if (mode === "create") {
+    for (let run = 0; run < Number(runs); run++) {
+      for (const [label, bytes] of Object.entries(SIZES)) {
+        sent.push({ label, ...(await create(`/mcp?cpu=${label.replace(" ", "")}-${run}`, label, bytes)) });
+      }
+    }
+  } else {
+    // Leaves room under the 1 MiB limit for the theme link and the edited heading.
+    const page = await create("/mcp?cpu=edit-base", "edit 1 MB", 1022 * KB);
+    if (!page.url || !page.version) throw new Error("the page to edit wasn't published");
+    let { version } = page;
+    for (let run = 0; run < Number(runs); run++) {
+      // Row 0's heading, so each edit finds the text that the one before left.
+      const heading = (n) => `<h2>Row 0${n ? ` edit ${n}` : ""}</h2>`;
+      const edit = await callTool(`/mcp?cpu=edit-${run}`, "edit", {
+        id: page.url,
+        base_version: version,
+        edits: [{ path: "index.html", old_text: heading(run), new_text: heading(run + 1) }],
       });
-      const text = await res.text();
-      const url = /https:\/\/usepostcard\.app\/a\/[a-z0-9]+/.exec(text)?.[0];
-      sent.push({ label, probe, status: res.status, url });
-      if (!url) console.log(`${label}: HTTP ${res.status} ${text.slice(0, 200)}`);
-      if (res.status === 401) throw new Error("the secret was refused");
+      sent.push({ label: "edit 1 MB", ...edit });
+      if (!edit.url || !edit.version) break;
+      version = edit.version;
     }
   }
   // Some events arrive late, so wait for all of them, within reason.
   const found = (s) => events.find((e) => e.event?.request?.url?.endsWith(s.probe));
   for (let i = 0; i < 30 && !sent.every(found); i++) await sleep(1000);
-  for (const label of Object.keys(SIZES)) {
+  for (const label of new Set(sent.map((s) => s.label))) {
     const mine = sent.filter((s) => s.label === label);
     const seen = mine.map(found).filter(Boolean);
     const cpu = seen.map((e) => e.cpuTime);
     const outcomes = [...new Set(seen.map((e) => e.outcome))].join();
-    console.log(`${label.padEnd(7)} published ${mine.filter((s) => s.url).length}/${mine.length}  measured ${cpu.length}  cpu ms: ${cpu.join(" ")}  outcome: ${outcomes}  example: ${mine[0].url}`);
+    console.log(`${label.padEnd(9)} published ${mine.filter((s) => s.url).length}/${mine.length}  measured ${cpu.length}  cpu ms: ${cpu.join(" ")}  outcome: ${outcomes}  example: ${mine[0].url}`);
   }
 } finally {
   process.kill(-tail.pid);
