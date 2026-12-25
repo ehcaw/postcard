@@ -147,6 +147,20 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 
 **Delete** sets `deleted_at` and then writes the R2 marker. If the marker can't be written, the tool says to call it again, which writes it. Rows and files are kept, so a mistake can be undone by hand. There is no restore tool, and permanent cleanup is decided before the closed beta.
 
+### Iteration results
+
+Tested on the live site on 2026-12-24, by an agent using the MCP tools on a throwaway artifact.
+
+| Check | Result |
+| --- | --- |
+| Three versions, a rollback to the first, then another edit | all on one link; the last edit became version 4 |
+| Edit or rollback with an outdated `base_version` | refused, and the error names the live version |
+| Edit with one good and one bad replacement | refused, nothing published |
+| Tools after `delete` | `list` leaves it out, `read`, `list_versions` and `rollback` don't find it, and deleting again succeeds |
+| Unexpired file URL after `delete` | last served about 55 seconds later, then always 410 |
+
+In that first minute the URL switched between 200 and 410, because each Worker instance remembers "not deleted" for up to a minute on its own.
+
 ## MCP tools
 
 | Tool | Input | Returns | Milestone |
@@ -217,7 +231,7 @@ The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Pub
 
 ### CPU time
 
-Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove/cpu.mjs`, with pages full of links and images.
+Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove/cpu.mjs`, with pages full of links and images. Add `6 edit` to measure edits instead (six runs, on 2026-12-24).
 
 | Request | Median | Range |
 | --- | --- | --- |
@@ -226,10 +240,13 @@ Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove
 | Publish 10 KB | 5 ms | 4–20 ms |
 | Publish 100 KB | 6 ms | 5–10 ms |
 | Publish 1 MB | 18 ms | 14–20 ms |
+| Edit one line of a 1 MB file | 20.5 ms | 14–54 ms |
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
 **Decision: the free tier is enough for now.** Viewing and normal pages fit in 10 ms. A 1 MB page, and sometimes the first call to a new Worker instance, goes over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
+
+**Decision: `edit` keeps its 1 MB limit.** A small edit to a 1 MB file costs about as much as publishing one, and all six test edits succeeded. A lower limit on `edit` alone would allow pages that can be published but not edited. If `exceededCpu` errors show up and we stay on the free tier, lower both limits.
 
 ## To prove in milestone 1
 
