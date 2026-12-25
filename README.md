@@ -6,7 +6,7 @@ Publish artifacts over MCP and share them by link. See [ROADMAP.md](ROADMAP.md),
 
 | Path | What |
 |---|---|
-| `apps/app` | App Worker (`shard.wache.dev`). Trusted. Binds D1 (`DB`) and R2 (`FILES`). |
+| `apps/app` | App Worker (`usepostcard.app`). Trusted. Binds D1 (`DB`) and R2 (`FILES`). |
 | `apps/content` | Content Worker (`*.pointer.ink`). Serves untrusted files. Binds R2 (`FILES`) only, never D1. |
 | `packages/shared` | Code used by both Workers. |
 

@@ -4,12 +4,12 @@ This runbook covers every checkbox of [ticket 2](../ISSUES.md#2-set-up-cloudflar
 
 API details were checked against developers.cloudflare.com in December 2026.
 
-Postcard used to be called Shard. The hostname, Workers, database, bucket, and Access names below are live, so they keep the old name until the app moves to its own domain.
+Postcard used to be called Shard. The Worker, database, bucket, and Access names below are live and only seen by us, so they keep the old name.
 
 | Thing | Name used here |
 |---|---|
 | Content zone | `pointer.ink` (or any other domain you choose; set `CONTENT_DOMAIN`) |
-| App hostname | `shard.wache.dev` (in the existing `wache.dev` zone) |
+| App hostname | `usepostcard.app` (the apex of its own zone) |
 | App Worker | `shard-app` (must match `name` in `apps/app`'s wrangler config) |
 | Content Worker | `shard-content` (must match `name` in `apps/content`'s wrangler config) |
 | D1 database | `shard` |
@@ -24,7 +24,7 @@ Postcard used to be called Shard. The hostname, Workers, database, bucket, and A
 4. Wildcard DNS record (**script**, or dashboard)
 5. Cloudflare Access (**script**, or dashboard). Do this **before** the first deploy, so `/a/*` is never public.
 6. Fill in the wrangler configs from ticket 1
-7. Deploy both Workers. This creates the route `*.pointer.ink/*` and the custom domain `shard.wache.dev`.
+7. Deploy both Workers. This creates the route `*.pointer.ink/*` and the custom domain `usepostcard.app`.
 8. Check workers.dev and preview URLs are off (**script** `workers` step, or dashboard)
 9. [Verify](#verification)
 
@@ -32,9 +32,9 @@ Postcard used to be called Shard. The hostname, Workers, database, bucket, and A
 
 Checkbox: *Buy `pointer.ink` or choose another content domain, and add it as its own zone.*
 
-1. Buy the domain (Cloudflare Registrar: **Domain Registration > Register Domains**, or another registrar). This costs money, so it is your call. Any domain works. It must not be a subdomain of `wache.dev`, because the content must be on a different site from the wrapper.
+1. Buy the domain (Cloudflare Registrar: **Domain Registration > Register Domains**, or another registrar). This costs money, so it is your call. Any domain works. It must not be a subdomain of `usepostcard.app`, because the content must be on a different site from the wrapper.
 2. If it was bought elsewhere: **Add a domain**, enter `pointer.ink`, pick the **Free** plan, and change the registrar's nameservers to the two Cloudflare gives you. Wait until the zone shows **Active**. Registrar purchases are added as active zones automatically.
-3. Copy the zone's **Zone ID** from the zone's Overview page (right-hand column). That is `CONTENT_ZONE_ID`. Copy `wache.dev`'s Zone ID too, as `APP_ZONE_ID`, and your **Account ID**, as `CLOUDFLARE_ACCOUNT_ID`.
+3. Copy the zone's **Zone ID** from the zone's Overview page (right-hand column). That is `CONTENT_ZONE_ID`. Copy `usepostcard.app`'s Zone ID too, as `APP_ZONE_ID`, and your **Account ID**, as `CLOUDFLARE_ACCOUNT_ID`.
 4. Leave **SSL/TLS > Edge Certificates > Universal SSL** on (the default). Set **Always Use HTTPS** to on for the zone.
 
 **Certificates.** Universal SSL covers the apex and *first-level* subdomains only: `pointer.ink` and `*.pointer.ink`. It does not cover deeper names such as `a.b.pointer.ink`, which would get no valid certificate. Artifact hostnames are always `<content_id>.pointer.ink`, one level, so the free certificate covers all of them. Never put a dot in a `content_id`. That is already guaranteed, because IDs are lowercase letters and numbers.
@@ -50,7 +50,7 @@ Only needed for the script. **My Profile > API Tokens > Create Token > Create Cu
 | Account | Access: Apps and Policies | Edit | Access app and policy |
 | Account | Workers Scripts | Edit | only for the `workers` step |
 | Zone (`pointer.ink`) | DNS | Edit | wildcard record |
-| Zone (`wache.dev`) | DNS | Read | optional check that `shard` is free |
+| Zone (`usepostcard.app`) | DNS | Read | optional check that the apex is free |
 
 The dashboard calls the access level "Edit". The API reference calls the same permissions "Write". Restrict **Account Resources** to your account and **Zone Resources** to those two zones, and set a short TTL. Keep the token in your shell, never in a file in the repo:
 
@@ -58,7 +58,7 @@ The dashboard calls the access level "Edit". The API reference calls the same pe
 read -rs CLOUDFLARE_API_TOKEN && export CLOUDFLARE_API_TOKEN
 export CLOUDFLARE_ACCOUNT_ID=<account id>
 export CONTENT_ZONE_ID=<pointer.ink zone id>
-export APP_ZONE_ID=<wache.dev zone id>
+export APP_ZONE_ID=<usepostcard.app zone id>
 export OWNER_EMAIL=<OWNER_EMAIL>
 
 scripts/cloudflare-setup.sh --dry-run   # reads only, prints what it would create
@@ -98,7 +98,7 @@ The route itself (second half of the checkbox) goes in `apps/content`'s wrangler
 
 ## 5. Cloudflare Access on `/a/*`
 
-Checkbox: *Cloudflare Access on `shard.wache.dev/a/*`, allowing only my email. `/mcp` stays outside it.*
+Checkbox: *Cloudflare Access on `usepostcard.app/a/*`, allowing only my email. `/mcp` stays outside it.*
 
 **First time only (by hand):** open **Zero Trust** in the dashboard. Choose a team name (it becomes `<team>.cloudflareaccess.com`) and the **Free** plan. Cloudflare may ask for a payment method even for the free plan, so that is your call. Under **Settings > Authentication > Login methods**, check that **One-time PIN** is enabled (it is by default). It emails a code to the address you type, so no identity provider is needed.
 
@@ -107,12 +107,12 @@ Then run script step `access`, or go to **Zero Trust > Access > Applications > A
 - Name: `Shard wrapper`
 - Session duration: `24h`
 - Public hostnames: two entries, because `/a/*` doesn't match `/a` itself:
-  - domain `shard.wache.dev`, path `a`
-  - domain `shard.wache.dev`, path `a/*`
+  - domain `usepostcard.app`, path `a`
+  - domain `usepostcard.app`, path `a/*`
 - Policy: **Allow**, named `Shard owner only`, Include **Emails** `<OWNER_EMAIL>`. Nothing else in Include. Any other rule widens access.
 - Don't show it in the App Launcher.
 
-Because the application only lists `/a` and `/a/*`, every other path, including `/mcp` and `/`, is outside Access. `/mcp` has its own bearer secret (ticket 8). **Don't** add `shard.wache.dev` without a path, and don't add `/*`. Either would put `/mcp` behind a login page that MCP clients can't pass.
+Because the application only lists `/a` and `/a/*`, every other path, including `/mcp` and `/`, is outside Access. `/mcp` has its own bearer secret (ticket 8). **Don't** add `usepostcard.app` without a path, and don't add `/*`. Either would put `/mcp` behind a login page that MCP clients can't pass.
 
 After saving, open the application and copy its **Application Audience (AUD) Tag**. The script prints it too. Ticket 7 needs the tag and the team domain to verify the `Cf-Access-Jwt-Assertion` header in the Worker. Neither is secret, but keep them as Worker vars rather than hard-coding them.
 
@@ -128,7 +128,7 @@ Ticket 1 owns these files, so this branch doesn't touch them. Once both exist, s
   "workers_dev": false,
   "preview_urls": false,
   "routes": [
-    { "pattern": "shard.wache.dev", "custom_domain": true }
+    { "pattern": "usepostcard.app", "custom_domain": true }
   ],
   "d1_databases": [
     { "binding": "DB", "database_name": "shard", "database_id": "<uuid from step 3>" }
@@ -157,23 +157,23 @@ Ticket 1 owns these files, so this branch doesn't touch them. Once both exist, s
 
 Binding names (`DB`, `FILES`) are suggestions. Use whatever ticket 1 picked. Local dev (`wrangler dev`) uses local D1 and R2 and ignores `database_id`, so ticket 1 can start with a placeholder.
 
-### Route `shard.wache.dev` to the app Worker: custom domain, not a route
+### Route `usepostcard.app` to the app Worker: custom domain, not a route
 
-Checkbox: *Route `shard.wache.dev` to the app Worker.* Use a **Custom Domain** (`"custom_domain": true` above), for these reasons:
+Checkbox: *Route `usepostcard.app` to the app Worker.* Use a **Custom Domain** (`"custom_domain": true` above), for these reasons:
 
-- **It can only affect one hostname.** `wache.dev` hosts other sites. A custom domain is bound to exactly `shard.wache.dev`. A route is a zone-wide pattern, and one typo (`*wache.dev/*`) would capture the other sites.
+- **It can only affect one hostname.** A custom domain is bound to exactly `usepostcard.app`. A route is a zone-wide pattern, and a loose one (`*usepostcard.app/*`) would capture every subdomain too.
 - **Cloudflare manages the DNS record and certificate.** `wrangler deploy` creates both. With a route you would add a placeholder DNS record by hand and keep it in sync.
 - **The Worker is the origin.** There is no "origin behind the route" to bypass or misconfigure.
 - **Access still applies.** Access runs on the hostname before the Worker, whether it is a route or a custom domain.
 
-Before the first deploy, check that `wache.dev` has no DNS record named `shard` (script step `dns` checks this when `APP_ZONE_ID` is set). An existing CNAME blocks the custom domain. Custom domains get their own certificate, which appears in public Certificate Transparency logs. That is fine, because `shard.wache.dev` is meant to be public.
+Before the first deploy, check that `usepostcard.app` has no DNS record at its apex (script step `dns` checks this when `APP_ZONE_ID` is set). An existing CNAME blocks the custom domain. Custom domains get their own certificate, which appears in public Certificate Transparency logs. That is fine, because `usepostcard.app` is meant to be public.
 
 ## 7. Deploy both Workers
 
 Once ticket 1's Workers exist (a placeholder `fetch` handler is enough for this ticket), run `wrangler deploy` in `apps/app` and in `apps/content`. Use whatever script ticket 1 adds. The deploy creates:
 
 - the route `*.pointer.ink/*` → `shard-content` (zone `pointer.ink`)
-- the custom domain `shard.wache.dev` → `shard-app`, with its DNS record and certificate
+- the custom domain `usepostcard.app` → `shard-app`, with its DNS record and certificate
 
 Check them under **Workers & Pages > (worker) > Settings > Domains & Routes**.
 
@@ -197,18 +197,18 @@ Acceptance: *both hostnames reach their Worker over HTTPS, and `/a/test` asks me
 
 ```sh
 # 1. App Worker over HTTPS (any status from the Worker is fine; a TLS or 52x error is not)
-curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://shard.wache.dev/
+curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://usepostcard.app/
 
 # 2. Content Worker over HTTPS, on any first-level name (wildcard record + route + Universal SSL)
 curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://test123.pointer.ink/
 curl -sSv https://anything-else.pointer.ink/ 2>&1 | grep -E 'subject:|issuer:|^< HTTP'
 
 # 3. /a/test is behind Access: expect 302 to <team>.cloudflareaccess.com
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://shard.wache.dev/a/test
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://shard.wache.dev/a
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://usepostcard.app/a/test
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://usepostcard.app/a
 
 # 4. /mcp is NOT behind Access: expect the Worker's own response, no redirect
-curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' -X POST https://shard.wache.dev/mcp
+curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' -X POST https://usepostcard.app/mcp
 
 # 5. Nothing bypasses Access: workers.dev should not resolve to the Worker
 #    (replace <subdomain> with the account's workers.dev subdomain)
@@ -219,7 +219,7 @@ Expected:
 
 1. A status from the Worker (for example `200` or `404`) and `ssl_verify_result` `0`.
 2. The same for any first-level name. The certificate subject or SAN covers `*.pointer.ink`.
-3. `302` to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/shard.wache.dev?...` for both. Opening `https://shard.wache.dev/a/test` in a browser shows the Access login page. Signing in with `<OWNER_EMAIL>` reaches the Worker. Any other email is refused.
+3. `302` to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/usepostcard.app?...` for both. Opening `https://usepostcard.app/a/test` in a browser shows the Access login page. Signing in with `<OWNER_EMAIL>` reaches the Worker. Any other email is refused.
 4. No redirect to `cloudflareaccess.com`.
 5. An error or a Cloudflare 404 page, not the Worker.
 
@@ -256,7 +256,7 @@ Until step 3 is done, every token fails to verify. Tests don't need either step:
 
    ```sh
    read -rs MCP_SECRET   # paste the secret, then press Enter
-   claude mcp add --scope user --transport http postcard https://shard.wache.dev/mcp \
+   claude mcp add --scope user --transport http postcard https://usepostcard.app/mcp \
      --header "Authorization: Bearer $MCP_SECRET"
    ```
 
@@ -269,7 +269,7 @@ Done on 2026-12-21. Everything below passed the [verification](#verification) ch
 | Thing | Value |
 |---|---|
 | Content domain | `pointer.ink` (registered at Namecheap, DNS on Cloudflare) |
-| App domain | `wache.dev` (registered at Namecheap, DNS moved to Cloudflare; other records left DNS only) |
+| App domain | `usepostcard.app` (DNS on Cloudflare). Until 2026-12-25 the app was at `shard.wache.dev`. |
 | D1 `database_id` | `3c21af1b-b8eb-48c2-822d-72875119330a` |
 | Access team domain | `wispy-fire-c761.cloudflareaccess.com` |
 | Access AUD tag (ticket 7) | `957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66` |

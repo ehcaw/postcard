@@ -1,6 +1,6 @@
 /** Security settings from DESIGN.md ("Headers"). Ticket 3 tests them in real browsers. */
 
-export const APP_ORIGIN = "https://shard.wache.dev";
+export const APP_ORIGIN = "https://usepostcard.app";
 
 /**
  * content_id, the artifact's subdomain label: a DNS label of lowercase letters,

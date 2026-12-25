@@ -1,4 +1,4 @@
-// App Worker: trusted. Serves shard.wache.dev as a custom domain (see docs/cloudflare-setup.md).
+// App Worker: trusted. Serves usepostcard.app as a custom domain (see docs/cloudflare-setup.md).
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
   "name": "shard-app",
@@ -19,8 +19,8 @@
     "ACCESS_AUD": "957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66"
   },
   "dev": { "port": 8787, "inspector_port": 9229 },
-  // A custom domain binds exactly this hostname, so it can't catch other wache.dev sites.
-  "routes": [{ "pattern": "shard.wache.dev", "custom_domain": true }],
+  // A custom domain binds exactly this hostname, so it can't catch subdomains added later.
+  "routes": [{ "pattern": "usepostcard.app", "custom_domain": true }],
   "d1_databases": [
     {
       "binding": "DB",

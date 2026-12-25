@@ -9,7 +9,7 @@ import { accessHeaders, mockAccessKeys } from "./access-login";
 async function call(name: string, args: Record<string, unknown>) {
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL("https://shard.wache.dev/mcp"), {
+    new StreamableHTTPClientTransport(new URL("https://usepostcard.app/mcp"), {
       requestInit: { headers: { authorization: `Bearer ${env.MCP_SECRET}` } },
       fetch: (input, init) => exports.default.fetch(new Request(input, init)),
     }),
@@ -42,7 +42,7 @@ async function edit(artifactId: string, baseVersionId: string, content: string) 
 
 /** The version that the share link shows. */
 async function shownVersion(id: string, contentId: string) {
-  const res = await exports.default.fetch(`https://shard.wache.dev/a/${id}`, { headers: await accessHeaders() });
+  const res = await exports.default.fetch(`https://usepostcard.app/a/${id}`, { headers: await accessHeaders() });
   const token = /\/t\/([^/]+)\//.exec(await res.text())![1]!;
   const { kty, crv, x } = JSON.parse(env.TOKEN_PRIVATE_KEY);
   const verified = await verifyToken(await importTokenPublicKey(JSON.stringify({ kty, crv, x })), token, contentId);
@@ -63,7 +63,7 @@ describe("list_versions", () => {
   it("returns only this artifact's versions, newest first, and marks the live one", async () => {
     const { id, versions } = await artifactWith(2);
     await artifactWith(1);
-    const result = await call("list_versions", { id: `https://shard.wache.dev/a/${id}` });
+    const result = await call("list_versions", { id: `https://usepostcard.app/a/${id}` });
     expect(result.isError).toBeFalsy();
     const created_at = expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/);
     expect(result.structuredContent).toEqual({
@@ -114,7 +114,7 @@ describe("rollback", () => {
 
     const result = await call("rollback", { id, version: versions[0], base_version: versions[2] });
     expect(result.isError).toBeFalsy();
-    expect(result.structuredContent).toEqual({ version: versions[0], url: `https://shard.wache.dev/a/${id}` });
+    expect(result.structuredContent).toEqual({ version: versions[0], url: `https://usepostcard.app/a/${id}` });
     expect(await shownVersion(id, contentId)).toBe(versions[0]);
     expect(await versionRows(id)).toBe(3);
     const read = (await call("read", { id, path: "index.html" })).content as { text: string }[];

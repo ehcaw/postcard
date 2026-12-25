@@ -9,7 +9,7 @@ flowchart LR
   Agent[MCP client] -->|/mcp| App
   Viewer[Browser] -->|/a/id| App
   Viewer -->|iframe, signed URL| Content
-  App[App Worker<br/>shard.wache.dev] --> D1[(D1<br/>metadata)]
+  App[App Worker<br/>usepostcard.app] --> D1[(D1<br/>metadata)]
   App -->|read and write| R2[(R2<br/>files)]
   Content[Content Worker<br/>*.pointer.ink] -->|read only| R2
   App -.->|milestone 3| WorkOS
@@ -22,7 +22,7 @@ There are two Workers:
 
 ## Viewing an artifact
 
-1. The browser opens `shard.wache.dev/a/<id>`.
+1. The browser opens `usepostcard.app/a/<id>`.
 2. The App Worker loads the artifact from D1 and checks access.
 3. It signs a one-hour token containing `content_id`, `version_id`, and `exp`. This happens on every page load, so the share link itself never changes or expires.
 4. The wrapper page loads an iframe from `<content_id>.pointer.ink/t/<token>/index.html`.
@@ -48,7 +48,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     default-src 'self' 'unsafe-inline' data: blob:;
     form-action 'none';
     base-uri 'none';
-    frame-ancestors https://shard.wache.dev
+    frame-ancestors https://usepostcard.app
   ```
 
 - Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy.

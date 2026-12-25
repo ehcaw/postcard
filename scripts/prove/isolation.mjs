@@ -24,7 +24,7 @@ const BROWSER = process.argv[2] ?? [
   "/Applications/Helium.app/Contents/MacOS/Helium",
 ].find(existsSync);
 if (!BROWSER) throw new Error("no Chromium browser found; pass its path");
-const APP = "shard.wache.dev";
+const APP = "usepostcard.app";
 const OUTSIDE = "outside.example";
 const tmp = mkdtempSync(join(tmpdir(), "postcard-prove-"));
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));

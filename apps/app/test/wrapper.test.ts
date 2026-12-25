@@ -5,7 +5,7 @@ import { publish } from "../src/publish";
 import { accessHeaders, accessJwt, mockAccessKeys, otherPair } from "./access-login";
 
 const open = (path: string, headers: Record<string, string>, method = "GET") =>
-  exports.default.fetch(`https://shard.wache.dev${path}`, { headers, method });
+  exports.default.fetch(`https://usepostcard.app${path}`, { headers, method });
 
 async function create(title = "My page") {
   const result = await publish(

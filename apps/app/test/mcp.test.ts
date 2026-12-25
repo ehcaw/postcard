@@ -8,7 +8,7 @@ import { handleMcp } from "../src/mcp";
 import { freeContentId, publish } from "../src/publish";
 import { accessHeaders, mockAccessKeys } from "./access-login";
 
-const URL_ = "https://shard.wache.dev/mcp";
+const URL_ = "https://usepostcard.app/mcp";
 const auth = { authorization: `Bearer ${env.MCP_SECRET}` };
 const MODERN = "2026-07-28";
 
@@ -95,7 +95,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
     expect(result.isError).toBeFalsy();
     const created = result.structuredContent as Created;
     expect(created.id).toMatch(ID_PATTERN);
-    expect(created.url).toBe(`https://shard.wache.dev/a/${created.id}`);
+    expect(created.url).toBe(`https://usepostcard.app/a/${created.id}`);
     expect(created.warnings).toEqual([]);
 
     const row = await env.DB.prepare("SELECT * FROM artifacts WHERE id = ?")

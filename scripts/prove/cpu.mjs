@@ -48,14 +48,14 @@ try {
   // Wait until the tail sees traffic, so no publish is missed.
   for (let i = 0; events.length === 0; i++) {
     if (i > 20) throw new Error("wrangler tail shows no events");
-    await fetch("https://shard.wache.dev/health");
+    await fetch("https://usepostcard.app/health");
     await sleep(1000);
   }
   const sent = [];
   for (let run = 0; run < Number(runs); run++) {
     for (const [label, bytes] of Object.entries(SIZES)) {
       const probe = `/mcp?cpu=${label.replace(" ", "")}-${run}`;
-      const res = await fetch(`https://shard.wache.dev${probe}`, {
+      const res = await fetch(`https://usepostcard.app${probe}`, {
         method: "POST",
         headers: {
           authorization: `Bearer ${secret}`,
@@ -68,7 +68,7 @@ try {
         }),
       });
       const text = await res.text();
-      const url = /https:\/\/shard\.wache\.dev\/a\/[a-z0-9]+/.exec(text)?.[0];
+      const url = /https:\/\/usepostcard\.app\/a\/[a-z0-9]+/.exec(text)?.[0];
       sent.push({ label, probe, status: res.status, url });
       if (!url) console.log(`${label}: HTTP ${res.status} ${text.slice(0, 200)}`);
       if (res.status === 401) throw new Error("the secret was refused");

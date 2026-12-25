@@ -15,8 +15,8 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **RBAC on artifacts.** Access comes from a workspace role or a grant on a single artifact.
 - **Owned by a person or workspace.**
 - **Browser confirmation for wider access (for now).** Artifacts start private. `set_visibility` is an MCP tool, but going unlisted or public only takes effect after a click in the browser.
-- **One subdomain per artifact.** People share `shard.wache.dev/a/<id>`, a wrapper page that holds the login and access check. It shows the content in an iframe from `<content_id>.pointer.ink`, on a separate domain, so artifacts can't read each other's storage or reach the login session. One wildcard DNS record covers every artifact.
-- **Host-only login cookie.** `wache.dev` also hosts other sites, so the session cookie uses the `__Host-` prefix and is never set for the parent domain.
+- **One subdomain per artifact.** People share `usepostcard.app/a/<id>`, a wrapper page that holds the login and access check. It shows the content in an iframe from `<content_id>.pointer.ink`, on a separate domain, so artifacts can't read each other's storage or reach the login session. One wildcard DNS record covers every artifact.
+- **Host-only login cookie.** The session cookie uses the `__Host-` prefix and is never set for the parent domain.
 - **D1 for metadata, R2 for files,** aiming to stay on Cloudflare's free tier.
 - **No internet access from artifacts.** They use preset themes and their own files instead of CDNs. We can loosen this later.
 - **WorkOS for OAuth.**

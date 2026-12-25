@@ -18,7 +18,7 @@ type Result = {
 async function create(args: Record<string, unknown>): Promise<Result> {
   const client = new Client({ name: "test", version: "1" });
   await client.connect(
-    new StreamableHTTPClientTransport(new URL("https://shard.wache.dev/mcp"), {
+    new StreamableHTTPClientTransport(new URL("https://usepostcard.app/mcp"), {
       requestInit: { headers: { authorization: `Bearer ${env.MCP_SECRET}` } },
       fetch: (input, init) => exports.default.fetch(new Request(input, init)),
     }),
