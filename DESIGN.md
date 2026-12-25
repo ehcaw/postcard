@@ -124,13 +124,12 @@ The manifest maps each path to a blob hash, size, and content type. An edit writ
 |---|---|---|
 | `artifacts` | `id`, `content_id`, `workspace_id`, `created_by`, `title`, `format`, `visibility`, `current_version_id`, `deleted_at` | 1 |
 | `versions` | `id`, `artifact_id`, `number`, `created_by`, `created_at`, `note` (milestone 2) | 1 |
-| `users` | `id`, `workos_user_id`, `email` | 3 |
-| `workspaces` | `id`, `name`, `personal` | 3 |
-| `memberships` | `workspace_id`, `user_id`, `role` | 3 |
-| `grants` | `artifact_id`, `email`, `user_id`, `role` | 3 |
+| `users` | `id`, `workos_user_id`, `email`, `workspace_id`, `can_create` | 3 |
+| `sessions` | `id_hash`, `user_id`, `workos_session_id`, `expires_at` | 3 |
+| `grants` | `artifact_id`, `email`, `user_id`, `created_at` | 3 |
 | `visibility_requests` | `id`, `artifact_id`, `requested_by`, `visibility`, `expires_at` | 3 |
 
-Milestone 1 uses one fixed workspace and user ID, so ownership doesn't need a rewrite later.
+Milestones 1 and 2 use one fixed workspace and user ID. In milestone 3 that user becomes the owner's account. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
 
 IDs are random, with at least 100 bits, in lowercase letters and numbers. The exception is `content_id`, a friendly name (see "Viewing an artifact").
 
@@ -172,8 +171,8 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `list_versions` | `id`, `cursor?` | versions | 2 |
 | `rollback` | `id`, `version`, `base_version` | `version`, `url` | 2 |
 | `delete` | `id` | `id`, `title`, `deleted` | 2 |
-| `share`, `revoke` | `id`, `email`, `role?` | current access | 3 |
-| `set_visibility` | `id`, `visibility` | confirmation link, if access widens | 3 |
+| `share`, `revoke` | `id`, `email` | `url`, visibility, and who has access | 3 |
+| `set_visibility` | `id`, `visibility` | current visibility, and a confirmation link if access widens | 3 |
 | `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
 
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
@@ -192,18 +191,56 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 
 **Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) on everything under `/a`, so a mistake in the Access rules doesn't expose artifacts. Who may log in is decided only by the Access policy.
 
-**Milestone 3:** WorkOS issues the tokens, and the App Worker verifies them on each MCP call. The web login sets the `__Host-` session cookie.
+**Milestone 3:** WorkOS handles sign-in for both the web and MCP. Cloudflare Access and the bearer secret stay until both logins work, and are then removed together.
+
+### Accounts
+
+- An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so the App Worker asks the WorkOS API for it once.
+- An email address counts only if WorkOS says it is verified.
+- WorkOS sign-up stays open, so that people without an account can view what was sent to them. `create` works only for accounts with `can_create`, which is set by hand in D1 until there are invites.
+
+### Web login
+
+- Authorization code flow with PKCE. `state` and the code verifier are kept in a short-lived `__Host-` cookie.
+- The session is a random ID in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). D1 stores only its hash, so sessions can be ended. They last 7 days.
+- After sign-in the browser returns to the page it came from. Only our own `/a/` and `/confirm/` paths are accepted.
+- Every request that changes something must be a `POST` with our own `Origin`.
+
+### MCP login
+
+- WorkOS is the OAuth server. The App Worker publishes protected resource metadata, and its 401 responses point to it.
+- Each call's token is checked for signature, issuer, audience (our `/mcp` URL), and expiry.
+- An MCP token never works as a web session, so an agent can't use it to confirm a visibility change.
+
+### Access checks
 
 All access checks go through one function, used by both MCP and the web:
 
 ```
 can(user, action, artifact) =
-  (action is view and visibility is public or unlisted)
-  or the user's workspace role allows it
-  or the user's grant on the artifact allows it
+  user created the artifact
+  or (action is view
+      and (visibility is public or unlisted
+           or the user has a grant on the artifact))
 ```
 
-How workspace roles apply to private artifacts is still an open question in the roadmap.
+- Viewing covers the page, and `read` for the live version. Everything else is only for the creator, including older versions, `list_versions`, and `share`. `list` shows only your own artifacts.
+- Being in the same workspace gives no access.
+- For a private artifact, a signed-out visitor is asked to sign in. Someone signed in without access sees the same page as for an ID that doesn't exist, so the page doesn't reveal which it is. It names the account in use and offers to switch.
+
+### Sharing
+
+- A grant is made for an email address, in lowercase. It is linked to the account with that verified address, either right away or at that person's first sign-in.
+- `share` and `revoke` take effect on the next page load. A page that is already open can keep working for up to an hour, until its token expires. The same goes for making an artifact private again.
+- `share` needs no confirmation click. A misled agent could therefore share an artifact with one wrong address, which we accept because the result lists who has access.
+
+### Visibility
+
+- Widening means private to unlisted or public, or unlisted to public. `set_visibility` then changes nothing, and returns a link to `/confirm/<request id>`.
+- That page works only for the signed-in creator. It shows the title and the new visibility, and says that later versions will be visible too. Opening it changes nothing; the button does.
+- A request works once and expires after 15 minutes. A newer `set_visibility` call replaces it, and deleting the artifact cancels it.
+- Narrowing happens at once.
+- Private and unlisted pages send `X-Robots-Tag: noindex`, and so does every content file, because its URL expires. For a public artifact, search engines will therefore find little more than its title.
 
 ## Formats
 
