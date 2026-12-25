@@ -11,10 +11,11 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **Multiple formats.** HTML/CSS, Markdown, slideshows, and spreadsheets.
 - **Immutable versions.** Every publish or edit creates a new version, so rollback is just moving a pointer.
 - **Edits, not resends.** Agents send text replacements against a base version. Binary assets use presigned uploads.
-- **Three visibility levels.** Public, unlisted link, and private. Private recipients must sign in.
-- **RBAC on artifacts.** Access comes from a workspace role or a grant on a single artifact.
-- **Owned by a person or workspace.**
-- **Browser confirmation for wider access (for now).** Artifacts start private. `set_visibility` is an MCP tool, but going unlisted or public only takes effect after a click in the browser.
+- **Three visibility levels.** Public, unlisted link, and private. Private recipients must sign in. Anyone with the link can open an unlisted or public artifact, but unlisted ones ask search engines not to index them.
+- **Private means the creator and people with a grant.** Being in the same workspace gives no access. Grants are view-only until there is editing for other people.
+- **Owned by a person,** through a personal workspace. Shared workspaces come later.
+- **Browser confirmation for wider access.** Artifacts start private. `set_visibility` is an MCP tool, but going unlisted or public only takes effect after a click in the browser, so an agent misled by something it read can't expose an artifact. Going back to private, and sharing with one email address, need no click.
+- **Sharing sends no email.** `share` returns the link, and the creator sends it.
 - **One subdomain per artifact.** People share `usepostcard.app/a/<id>`, a wrapper page that holds the login and access check. It shows the content in an iframe from `<content_id>.pointer.ink`, on a separate domain, so artifacts can't read each other's storage or reach the login session. One wildcard DNS record covers every artifact.
 - **Host-only login cookie.** The session cookie uses the `__Host-` prefix and is never set for the parent domain.
 - **D1 for metadata, R2 for files,** aiming to stay on Cloudflare's free tier.
@@ -24,8 +25,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 ## Proposed (confirm or change)
 
-- [ ] **Ownership:** every user gets a personal workspace, so every artifact has a workspace as its owner.
-- [ ] **Roles:** owner, editor, viewer. Unlisted links only ever grant viewing.
+- [ ] **Editor role:** added together with editing for other people. Unlisted links only ever grant viewing.
 - [ ] **Source formats:** slides and spreadsheets are stored as text (Markdown, CSV/JSON). Office files are download-only.
 
 ## Non-goals for v1
@@ -62,7 +62,8 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 - [ ] WorkOS login for the web and OAuth for MCP
 - [ ] `__Host-` session cookie, plus an `Origin` check on every request that changes something
-- [ ] Workspaces, memberships, and grants
+- [ ] Accounts, each with a personal workspace, and view-only grants
+- [ ] Only accounts on an allowlist can create. Anyone can sign in to view.
 - [ ] `share`, `revoke`, and `set_visibility`
 - [ ] Grants by email for people without an account yet
 - [ ] Confirmation page for going unlisted or public
@@ -89,8 +90,6 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 ## Open questions
 
-- Should the browser confirmation stay, or should sharing rely on MCP client approval and a separate OAuth scope?
-- Can workspace members see each other's private artifacts, or is that a separate "workspace" visibility level?
 - What happens to private artifacts when their creator leaves a workspace?
 - When are deleted artifacts removed for good? Until this is decided, their files are kept but not served.
 - Do links always show the latest version, or can they be pinned?

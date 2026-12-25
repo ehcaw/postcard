@@ -196,3 +196,129 @@ Depends on: 13, 14, 15
 - [x] CPU time measured for a small edit to a 1 MB file
 
 **Accept when** the results are in DESIGN.md, and any limit that proves too loose for the free tier is lowered.
+
+## Milestone 3: Send privately
+
+**Done when** someone without an account can sign in and open what I sent them, nobody else can, and revoking access works. See [DESIGN.md](DESIGN.md), "Identity and access".
+
+- [ ] **17.** Set up WorkOS
+- [ ] **18.** Add accounts and access checks (after 13, 14, 15)
+- [ ] **19.** Add web login (after 17, 18)
+- [ ] **20.** Add MCP login (after 17, 18)
+- [ ] **21.** Finish the viewer and access-denied pages (after 19)
+- [ ] **22.** Add `share` and `revoke` (after 20, 21)
+- [ ] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
+- [ ] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
+- [ ] **25.** Prove the milestone (after 24)
+
+Not in this milestone: editing in the browser, a dashboard, an editor role, shared workspaces, and sending email.
+
+## Milestone 3 details
+
+### 17. Set up WorkOS
+
+- [x] Choose the hostname, because the redirect and MCP URLs depend on it: `usepostcard.app`
+- [ ] Check that production works without WorkOS's paid custom domain ($99 a month)
+- [ ] AuthKit with sign-up open and email verification on
+- [ ] Redirect and sign-out URLs, for production and local development
+- [ ] The `/mcp` URL as a resource indicator, and client registration for MCP clients: Client ID Metadata Documents, plus Dynamic Client Registration if a client we use needs it
+- [ ] API key stored as a Worker secret. IDs and domains are plain vars.
+- [ ] Steps written in `docs/workos-setup.md`
+
+**Accept when** a test account can sign in on the hosted login page, and the OAuth metadata and signing keys load from their public URLs.
+
+### 18. Add accounts and access checks
+
+Depends on: 13, 14, 15
+
+- [ ] D1 migration: `users`, `sessions`, `grants`, and `visibility_requests`
+- [ ] The fixed user becomes a normal row with `can_create`. Existing artifacts stay with it. No email address goes into the repo.
+- [ ] One `can(user, action, artifact)` function, used by the wrapper page and every MCP tool
+- [ ] The user is passed in everywhere, and no query uses the fixed workspace or user ID
+
+**Accept when** a table of tests covers every action for the creator, a person with a grant, another account, and a signed-out visitor, at each visibility. Today's behavior is unchanged.
+
+### 19. Add web login
+
+Depends on: 17, 18
+
+- [ ] Sign in with PKCE and `state`, then return to the original link
+- [ ] Create the account, or find it, from the verified email address and WorkOS user ID
+- [ ] `__Host-` session cookie, with only a hash of its ID in D1
+- [ ] Sign out here and at WorkOS
+- [ ] `Origin` check on every request that changes something
+
+**Accept when** signing in from an artifact link returns to it, and tests show that a wrong `state`, an outside return address, an unverified email, an expired session, and a request from another origin are all refused.
+
+### 20. Add MCP login
+
+Depends on: 17, 18
+
+- [ ] Protected resource metadata, and 401 responses that point to it
+- [ ] Check each token's signature, issuer, audience, and expiry
+- [ ] Create or find the account on the first call
+- [ ] `create` refuses accounts without `can_create`, and says why
+- [ ] The old secret keeps working as the owner's account until ticket 24
+- [ ] The scripts in `scripts/prove` can use an OAuth token instead of the secret
+
+**Accept when** Claude Code can connect by signing in, with no secret in its config, and a second account can neither create nor see my artifacts.
+
+### 21. Finish the viewer and access-denied pages
+
+Depends on: 19
+
+- [ ] A private link asks signed-out visitors to sign in
+- [ ] The access-denied page is the same for private and missing artifacts, names the signed-in account, and offers to switch
+- [ ] The viewer page shows the account and a way to sign out
+- [ ] Unlisted and public artifacts open without signing in
+- [ ] `X-Robots-Tag: noindex` on private and unlisted pages, and on all content files
+- [ ] Both pages work on a phone
+
+**Accept when** tests show that a private and a missing artifact give the same status and page.
+
+### 22. Add `share` and `revoke`
+
+Depends on: 20, 21
+
+- [ ] `share` adds a view-only grant for an email address, and returns the link and who has access
+- [ ] A grant for someone without an account is linked at their first verified sign-in
+- [ ] `revoke` removes it, linked or not, and says that an open page can keep working for up to an hour
+- [ ] Sharing or revoking twice is harmless
+
+**Accept when** a new account with the right email can open the artifact, one with another email can't, and after `revoke` a refresh shows the access-denied page.
+
+### 23. Add `set_visibility` and the confirmation page
+
+Depends on: 20, 21
+
+- [ ] Narrowing takes effect at once. Widening returns a confirmation link and changes nothing.
+- [ ] The page shows the title and new visibility, and changes it only when the creator presses the button
+- [ ] A request works once, expires after 15 minutes, and is replaced by a newer one
+- [ ] `list` and `read` show the visibility, and the text in `create` no longer says that only the owner can open links
+
+**Accept when** tests show that MCP calls alone can't widen access, and that expired, used, replaced, and other people's requests are refused.
+
+### 24. Go live without Cloudflare Access
+
+Depends on: 19, 20, 21, 22, 23
+
+- [ ] Link the fixed user to my WorkOS account, by hand in D1
+- [ ] Security review of the login, access, and confirmation code
+- [ ] Check on the live site that both logins work while Access is still on
+- [ ] Remove the Access application, `src/access.ts`, and its vars
+- [ ] Remove the MCP secret from the code and from Cloudflare
+- [ ] Setup docs updated, including how to put Access back
+
+**Accept when** my old artifacts open with the new login, the old secret gets a 401, and a signed-out visitor can't open a private artifact.
+
+### 25. Prove the milestone
+
+Depends on: 24
+
+- [ ] A person without an account signs in and opens an artifact shared with their email
+- [ ] A different account, and a signed-out browser, can't open it
+- [ ] After `revoke`, a refresh is refused, and the time until an open page stops working is measured
+- [ ] Unlisted and public links open signed out, and stop after going back to private
+- [ ] CPU time measured for a page view and an MCP call with the new login
+
+**Accept when** the results are in DESIGN.md, with a decision on whether the free tier is still enough.
