@@ -6,7 +6,7 @@ import {
   manifestKey,
   signToken,
   type Manifest,
-} from "@shard/shared";
+} from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, beforeAll, describe, expect, inject, it, vi } from "vitest";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@shard/shared",
+  "name": "@postcard/shared",
   "private": true,
   "type": "module",
   "exports": {

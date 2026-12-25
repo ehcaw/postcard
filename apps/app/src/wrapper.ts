@@ -4,7 +4,7 @@
  * It signs a fresh token on every load and shows the artifact in a sandboxed
  * iframe on the artifact's own subdomain. It has no scripts.
  */
-import { ENTRY_PATH, ID_PATTERN, IFRAME_SANDBOX, importTokenPrivateKey, signToken, wrapperCsp } from "@shard/shared";
+import { ENTRY_PATH, ID_PATTERN, IFRAME_SANDBOX, importTokenPrivateKey, signToken, wrapperCsp } from "@postcard/shared";
 import { hasAccessLogin } from "./access";
 import { findArtifact } from "./library";
 

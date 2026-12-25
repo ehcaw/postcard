@@ -7,7 +7,7 @@
  * Access sends an RS256 JWT, signed with keys published by the team domain.
  */
 
-import { fromBase64Url } from "@shard/shared";
+import { fromBase64Url } from "@postcard/shared";
 
 const HEADER = "cf-access-jwt-assertion";
 /** Real Access tokens are about 1 KB. */

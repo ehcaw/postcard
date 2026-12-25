@@ -21,7 +21,7 @@ import {
   verifyToken,
   type Manifest,
   type ManifestEntry,
-} from "@shard/shared";
+} from "@postcard/shared";
 
 export function errorResponse(status: number, message: string): Response {
   return new Response(message + "\n", {

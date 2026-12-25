@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Cloudflare setup for Shard (ticket 2). See docs/cloudflare-setup.md.
+# Cloudflare setup for Postcard (ticket 2). See docs/cloudflare-setup.md.
 #
 # Idempotent: every step looks for what it would create and reuses it, so the
 # script can be run again safely. --dry-run makes read-only API calls and
@@ -32,7 +32,7 @@
 #   Account  Access: Apps and Policies     Edit
 #   Account  Workers Scripts               Edit   (only for the "workers" step)
 #   Zone     DNS                           Edit   (zone: pointer.ink only)
-#   Zone     DNS                           Read   (zone: wache.dev, only if APP_ZONE_ID is set)
+#   Zone     DNS                           Read   (zone: usepostcard.app, only if APP_ZONE_ID is set)
 # Restrict "Account Resources" to your account and "Zone Resources" to those two
 # zones. Give the token a short TTL and delete it when you are done.
 #
@@ -40,10 +40,10 @@
 #   CLOUDFLARE_API_TOKEN   required
 #   CLOUDFLARE_ACCOUNT_ID  required
 #   CONTENT_ZONE_ID        required for "dns"     (zone ID of pointer.ink)
-#   APP_ZONE_ID            optional for "dns"     (zone ID of wache.dev; enables the conflict check)
+#   APP_ZONE_ID            optional for "dns"     (zone ID of usepostcard.app; enables the conflict check)
 #   OWNER_EMAIL            required for "access"
 #   CONTENT_DOMAIN         default pointer.ink
-#   APP_HOSTNAME           default shard.wache.dev
+#   APP_HOSTNAME           default usepostcard.app
 #   D1_NAME                default shard
 #   R2_BUCKET              default shard-files
 #   APP_WORKER             default shard-app       (must match ticket 1's wrangler "name")
@@ -67,7 +67,7 @@ DRY_RUN=0
 STEPS=()
 
 CONTENT_DOMAIN="${CONTENT_DOMAIN:-pointer.ink}"
-APP_HOSTNAME="${APP_HOSTNAME:-shard.wache.dev}"
+APP_HOSTNAME="${APP_HOSTNAME:-usepostcard.app}"
 D1_NAME="${D1_NAME:-shard}"
 R2_BUCKET="${R2_BUCKET:-shard-files}"
 APP_WORKER="${APP_WORKER:-shard-app}"

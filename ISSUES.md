@@ -30,9 +30,9 @@
 
 - [x] Buy `pointer.ink` or choose another content domain, and add it as its own zone
 - [x] Wildcard DNS record and Worker route for `*.pointer.ink`
-- [x] Route `shard.wache.dev` to the app Worker
+- [x] Route `usepostcard.app` to the app Worker
 - [x] Create the D1 database and a private R2 bucket
-- [x] Cloudflare Access on `shard.wache.dev/a/*`, allowing only my email. `/mcp` stays outside it.
+- [x] Cloudflare Access on `usepostcard.app/a/*`, allowing only my email. `/mcp` stays outside it.
 - [x] Turn off `workers.dev` and preview URLs for both Workers, so nothing bypasses Access
 
 **Accept when** both hostnames reach their Worker over HTTPS, and `/a/test` asks me to log in.

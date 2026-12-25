@@ -7,7 +7,7 @@ import {
   manifestKey,
   type Manifest,
   type ManifestEntry,
-} from "@shard/shared";
+} from "@postcard/shared";
 import type { Storage } from "./publish";
 
 export const LIST_PAGE_SIZE = 50;

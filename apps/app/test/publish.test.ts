@@ -19,7 +19,7 @@ import {
   randomId,
   randomName,
   type Manifest,
-} from "@shard/shared";
+} from "@postcard/shared";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openVersion } from "../src/library";

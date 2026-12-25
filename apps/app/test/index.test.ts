@@ -3,13 +3,13 @@ import { describe, expect, it } from "vitest";
 
 describe("app Worker", () => {
   it("answers /health", async () => {
-    const res = await exports.default.fetch("http://shard.test/health");
+    const res = await exports.default.fetch("http://postcard.test/health");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, service: "app" });
   });
 
   it("returns 404 for unknown paths", async () => {
-    const res = await exports.default.fetch("http://shard.test/nope");
+    const res = await exports.default.fetch("http://postcard.test/nope");
     expect(res.status).toBe(404);
   });
 

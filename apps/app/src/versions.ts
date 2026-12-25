@@ -1,5 +1,5 @@
 /** An artifact's history, for the `list_versions` and `rollback` MCP tools (DESIGN.md, "Publishing"). */
-import { DEFAULT_WORKSPACE_ID } from "@shard/shared";
+import { DEFAULT_WORKSPACE_ID } from "@postcard/shared";
 
 export const VERSIONS_PAGE_SIZE = 50;
 

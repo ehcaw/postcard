@@ -1,5 +1,5 @@
 /** Deleting artifacts (DESIGN.md, "Publishing"). Rows and files are kept, so a mistake can be undone by hand. */
-import { DEFAULT_WORKSPACE_ID, deletedKey } from "@shard/shared";
+import { DEFAULT_WORKSPACE_ID, deletedKey } from "@postcard/shared";
 import type { Storage } from "./publish";
 
 /**

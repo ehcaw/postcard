@@ -38,7 +38,7 @@ function pageOf(bytes) {
 
 /** Calls one MCP tool. `probe` is a query string that finds the call again in the tail. */
 async function callTool(probe, name, args) {
-  const res = await fetch(`https://shard.wache.dev${probe}`, {
+  const res = await fetch(`https://usepostcard.app${probe}`, {
     method: "POST",
     headers: {
       authorization: `Bearer ${secret}`,
@@ -49,7 +49,7 @@ async function callTool(probe, name, args) {
   });
   const text = await res.text();
   if (res.status === 401) throw new Error("the secret was refused");
-  const url = /https:\/\/shard\.wache\.dev\/a\/[a-z0-9]+/.exec(text)?.[0];
+  const url = /https:\/\/usepostcard\.app\/a\/[a-z0-9]+/.exec(text)?.[0];
   // The result is JSON inside JSON, so its quotes may be escaped.
   const version = /\\?"version\\?":\s*\\?"([a-z0-9]+)/.exec(text)?.[1];
   if (!url) console.log(`${name}: HTTP ${res.status} ${text.slice(0, 300)}`);
@@ -78,7 +78,7 @@ try {
   // Wait until the tail sees traffic, so no publish is missed.
   for (let i = 0; events.length === 0; i++) {
     if (i > 20) throw new Error("wrangler tail shows no events");
-    await fetch("https://shard.wache.dev/health");
+    await fetch("https://usepostcard.app/health");
     await sleep(1000);
   }
   const sent = [];

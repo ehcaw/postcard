@@ -1,4 +1,4 @@
-import { json, setContentSecurityHeaders, type HealthBody } from "@shard/shared";
+import { json, setContentSecurityHeaders, type HealthBody } from "@postcard/shared";
 import { errorResponse, serveFile } from "./serve";
 
 function withSecurityHeaders(res: Response): Response {
