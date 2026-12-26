@@ -253,7 +253,6 @@ describe("switching account", () => {
 
     const back = await go("/auth/signed-out", { cookie: cookies(res) });
     expect(back.status).toBe(302);
-    expect(back.headers.get("set-cookie")).toMatch(/^__Host-switch=;.*Max-Age=0/);
     const login = await go(back.headers.get("location")!);
     const to = new URL(login.headers.get("location")!);
     expect(to.searchParams.get("max_age")).toBe("0");
@@ -261,7 +260,18 @@ describe("switching account", () => {
     workosUser("user_bob", "bob@example.com");
     const done = await go(`/auth/callback?code=c1&state=${to.searchParams.get("state")}`, { cookie: cookies(login) });
     expect(done.headers.get("location")).toBe(PATH);
+    expect(done.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^__Host-switch=;.*Max-Age=0/));
     expect(await (await go(PATH, { cookie: sessionCookie(done) })).text()).toContain("bob@example.com");
+  });
+
+  // Clicking "Continue" while the sign-in page loads signs out at WorkOS again, and comes back here again.
+  it("still goes on to sign in if WorkOS returns twice", async () => {
+    const res = await go(SWITCH, { cookie: sessionCookie(await signIn()), origin: ORIGIN }, "POST");
+    const first = await go("/auth/signed-out", { cookie: cookies(res) });
+    expect(first.headers.getSetCookie()).toEqual([]);
+    const second = await go("/auth/signed-out", { cookie: cookies(res) });
+    expect(second.status).toBe(302);
+    expect(second.headers.get("location")).toBe(first.headers.get("location"));
   });
 
   it("still asks for a sign-in if our session is already gone", async () => {
