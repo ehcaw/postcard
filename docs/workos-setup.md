@@ -78,7 +78,7 @@ Expected: `issuer` is `https://<name>.authkit.app`, both key sets have at least 
 
 Checked on 2026-12-25. Production works without the custom domain, and a test account signed in there with an emailed code.
 
-**Still to do:** production doesn't list `client_id_metadata_document_supported` in its OAuth metadata, so step 4.2 has to be done there. Staging has it.
+Client ID Metadata Documents are on in both. In production, Claude Code's client ID reaches the login page.
 
 | Thing | Staging | Production |
 |---|---|---|
