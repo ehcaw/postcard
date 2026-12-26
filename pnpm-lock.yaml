@@ -193,6 +193,9 @@ importers:
       '@postcard/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      marked:
+        specifier: 18.4.1
+        version: 18.4.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -224,7 +227,7 @@ importers:
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 1.10.3
-        version: 1.10.3(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))
+        version: 1.10.3(vitest@5.1.2(@opentelemetry/api@1.9.1)(vite@8.4.1(esbuild@0.28.2)))
       '@cloudflare/workers-types':
         specifier: 5.20261203.1
         version: 5.20261203.1
@@ -233,10 +236,10 @@ importers:
         version: 7.0.2
       vitest:
         specifier: 5.1.2
-        version: 5.1.2(vite@8.4.1(esbuild@0.28.2))
+        version: 5.1.2(@opentelemetry/api@1.9.1)(vite@8.4.1(esbuild@0.28.2))
       wrangler:
         specifier: 4.171.0
-        version: 4.171.0(@cloudflare/workers-types@5.20261203.1)(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))
+        version: 4.171.0(@cloudflare/workers-types@5.20261203.1)(vitest@5.1.2(@opentelemetry/api@1.9.1)(vite@8.4.1(esbuild@0.28.2)))
 
   packages/shared:
     devDependencies:
@@ -1192,6 +1195,11 @@ packages:
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
+  marked@18.4.1:
+    resolution: {integrity: sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
   math-intrinsics@1.1.0:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
@@ -1507,19 +1515,6 @@ snapshots:
       - kerberos
       - utf-8-validate
 
-  '@cloudflare/vitest-plugin@1.10.3(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))':
-    dependencies:
-      cjs-module-lexer: 1.2.3
-      esbuild: 0.28.2
-      miniflare: 5.20261201.0-beta
-      vitest: 5.1.2(vite@8.4.1(esbuild@0.28.2))
-      zod: 4.6.6
-    transitivePeerDependencies:
-      - '@types/node'
-      - bufferutil
-      - kerberos
-      - utf-8-validate
-
   '@cloudflare/workerd-darwin-64@1.20261201.1':
     optional: true
 
@@ -1545,15 +1540,6 @@ snapshots:
       undici: 7.30.2
     optionalDependencies:
       vitest: 5.1.2(@opentelemetry/api@1.9.1)(vite@8.4.1(esbuild@0.28.2))
-
-  '@cloudflare/workers-utils@0.61.0(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))':
-    dependencies:
-      '@cspotcode/source-map-support': 0.8.1
-      chalk: 5.3.0
-      dotenv: 16.3.1
-      undici: 7.30.2
-    optionalDependencies:
-      vitest: 5.1.2(vite@8.4.1(esbuild@0.28.2))
 
   '@cspotcode/source-map-support@0.8.1':
     dependencies:
@@ -2190,6 +2176,8 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  marked@18.4.1: {}
+
   math-intrinsics@1.1.0: {}
 
   mime-db@1.52.0: {}
@@ -2390,25 +2378,6 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
-  vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)):
-    dependencies:
-      '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.1(esbuild@0.28.2))
-      chai: 6.3.0
-      es-module-lexer: 2.3.2
-      expect-type: 1.4.0
-      magic-string: 1.4.5
-      obug: 3.0.0
-      picomatch: 4.0.7
-      std-env: 4.3.0
-      tinybench: 6.2.5
-      tinyexec: 1.5.1
-      tinyglobby: 0.2.17
-      vite: 8.4.1(esbuild@0.28.2)
-      why-is-node-running: 3.2.1
-    transitivePeerDependencies:
-      - msw
-
   web-streams-polyfill@4.0.0-beta.3: {}
 
   webidl-conversions@3.0.1: {}
@@ -2437,32 +2406,6 @@ snapshots:
       '@cloudflare/kv-asset-handler': 0.5.1
       '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261201.1)
       '@cloudflare/workers-utils': 0.61.0(vitest@5.1.2(@opentelemetry/api@1.9.1)(vite@8.4.1(esbuild@0.28.2)))
-      '@cspotcode/source-map-support': 0.8.1
-      '@types/yargs': 17.0.24
-      cloudflare: 5.2.0
-      devtools-protocol: 0.0.1182435
-      esbuild: 0.28.2
-      miniflare: 5.20261201.0-beta
-      path-to-regexp: 6.3.0
-      undici: 7.30.2
-      unenv: 2.0.0-rc.24
-      workerd: 1.20261201.1
-    optionalDependencies:
-      '@cloudflare/workers-types': 5.20261203.1
-      fsevents: 2.3.3
-    transitivePeerDependencies:
-      - '@types/node'
-      - bufferutil
-      - encoding
-      - kerberos
-      - utf-8-validate
-      - vitest
-
-  wrangler@4.171.0(@cloudflare/workers-types@5.20261203.1)(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2))):
-    dependencies:
-      '@cloudflare/kv-asset-handler': 0.5.1
-      '@cloudflare/unenv-preset': 2.16.2(unenv@2.0.0-rc.24)(workerd@1.20261201.1)
-      '@cloudflare/workers-utils': 0.61.0(vitest@5.1.2(vite@8.4.1(esbuild@0.28.2)))
       '@cspotcode/source-map-support': 0.8.1
       '@types/yargs': 17.0.24
       cloudflare: 5.2.0

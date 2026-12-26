@@ -6,8 +6,8 @@
  * These are hints for the agent, not a security check. A URL that a script
  * builds while running isn't found, and is still blocked.
  */
+import type { TextFile } from "./publish";
 
-type TextFile = { path: string; content: string };
 type Report = (kind: "blocked" | "root" | "link", url: string) => void;
 
 export const MAX_WARNINGS = 20;
@@ -28,10 +28,10 @@ const LOADING_RELS = /\b(?:stylesheet|icon|apple-touch-icon|preload|modulepreloa
 
 export async function findWarnings(files: TextFile[]): Promise<string[]> {
   const warnings = new Set<string>();
-  for (const { path, content } of files) {
+  for (const { path, content, source } of files) {
     const report: Report = (kind, url) => {
       const short = url.length > MAX_URL_LENGTH ? `${url.slice(0, MAX_URL_LENGTH)}…` : url;
-      warnings.add(`${path}: ${EXPLAIN[kind](short)}`);
+      warnings.add(`${source ?? path}: ${EXPLAIN[kind](short)}`);
     };
     const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
     if (["html", "htm", "svg"].includes(extension)) await scanHtml(content, report);

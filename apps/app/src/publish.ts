@@ -3,6 +3,7 @@
  *
  * 1. Validate paths, sizes, and content types, then check the daily limit.
  *    An edit first applies its text replacements to the base version's files.
+ *    Sources, such as Markdown files, are then rendered to HTML files next to them.
  * 2. Write new blobs to R2, then the manifest.
  * 3. In one D1 batch, insert the version and move `current_version_id`, both
  *    only if it still names the base version.
@@ -12,11 +13,11 @@
  * returned as typed results. R2 or D1 failures throw; the pointer hasn't moved by then.
  */
 import {
-  ENTRY_PATH,
   MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILE_BYTES,
   MAX_FILES_PER_CREATE,
   MAX_FILES_PER_VERSION,
+  MAX_MARKDOWN_BYTES_PER_CALL,
   MAX_NOTE_LENGTH,
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
@@ -33,12 +34,9 @@ import {
 } from "@postcard/shared";
 import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
+import { checkSourcePaths, FORMATS, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
 import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
 import type { User } from "./users";
-
-/** Milestone 1 only has HTML. Markdown and others come in milestone 4. */
-export const FORMATS = ["html"] as const;
-export type Format = (typeof FORMATS)[number];
 
 export type PublishFile = {
   /** Relative path inside the artifact, such as "css/site.css". */
@@ -79,7 +77,12 @@ export type EditInput = {
 
 export type Issue = { path?: string; message: string };
 
-export type TextFile = { path: string; content: string };
+export type TextFile = {
+  path: string;
+  content: string;
+  /** Only for a rendered file: what it was rendered from. */
+  source?: string;
+};
 
 export type PublishResult =
   | {
@@ -88,7 +91,7 @@ export type PublishResult =
       contentId: string;
       versionId: string;
       number: number;
-      /** The text files this call added or changed, as published. */
+      /** The text files this call added or changed, as published, and the pages rendered from them. */
       changed: TextFile[];
     }
   | { ok: false; error: "invalid"; issues: Issue[] }
@@ -111,11 +114,15 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
   const issues = [...checkTitle(input.title), ...checkFormat(input.format), ...checkNote(note)];
   const tooMany = checkFileCount(input.files.map((file) => file.path), MAX_FILES_PER_CREATE);
   if (tooMany.length > 0) return invalid([...issues, ...tooMany]);
+  const format = input.format as Format; // checkFormat adds an issue for any other.
+  issues.push(...checkSourcePaths(format, input.files.map((file) => file.path)));
   const prepared = prepareFiles(input.files, [], issues);
+  if (issues.length > 0) return invalid(issues);
+  const rendered = render(format, prepared, issues);
   if (issues.length > 0) return invalid(issues);
 
   const { manifest, blobs } = await hashFiles(prepared, new Map());
-  issues.push(...checkVersion(manifest));
+  issues.push(...checkVersion(format, manifest));
   if (issues.length > 0) return invalid(issues);
 
   const limited = await checkDailyLimit(storage.DB);
@@ -144,7 +151,7 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
       if (attempt < MAX_CREATE_ATTEMPTS && isContentIdTaken(err)) continue;
       throw err;
     }
-    return { ok: true, artifactId, contentId, versionId, number: 1, changed: textFiles(input.files) };
+    return { ok: true, artifactId, contentId, versionId, number: 1, changed: [...textFiles(input.files), ...rendered] };
   }
 }
 
@@ -195,6 +202,10 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
   }
 
   const merged = await loadFiles(storage.FILES, artifact.contentId, input.baseVersionId);
+  issues.push(
+    ...checkSourcePaths(artifact.format, [...edits.map((e) => e.path), ...files.map((f) => f.path), ...deletePaths], merged),
+  );
+  if (issues.length > 0) return invalid(issues);
   const storedHashes = new Set(Array.from(merged.values(), (entry) => entry.hash));
   const changed = [
     ...(await applyReplacements(storage.FILES, artifact.contentId, merged, edits, issues)),
@@ -203,14 +214,16 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
   ];
   const prepared = prepareFiles(changed, deletePaths, issues);
   if (issues.length > 0) return invalid(issues);
+  const rendered = render(artifact.format, prepared, issues);
 
   for (const path of deletePaths) {
     if (!merged.delete(path)) issues.push({ path, message: "can't delete: no such file in the base version" });
+    for (const [output, { source }] of merged) if (source === path) merged.delete(output);
   }
   const { manifest, blobs } = await hashFiles(prepared, merged);
   // The base version's blobs are in R2 already, so files that didn't change aren't sent again.
   for (const hash of storedHashes) blobs.delete(hash);
-  issues.push(...checkVersion(manifest));
+  issues.push(...checkVersion(artifact.format, manifest));
   if (issues.length > 0) return invalid(issues);
 
   const limited = await checkDailyLimit(storage.DB);
@@ -245,7 +258,7 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
     contentId: artifact.contentId,
     versionId,
     number,
-    changed: textFiles(changed),
+    changed: [...textFiles(changed), ...rendered],
   };
 }
 
@@ -349,7 +362,7 @@ async function checkDailyLimit(db: D1Database): Promise<PublishResult | null> {
 
 // --- Validation ---
 
-type PreparedFile = { path: string; bytes: Uint8Array; contentType: string };
+type PreparedFile = { path: string; bytes: Uint8Array; contentType: string; source?: string };
 
 const encoder = new TextEncoder();
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -438,11 +451,39 @@ function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue
   return prepared;
 }
 
+/**
+ * Renders the sources among the prepared files, and adds the output to them. The output
+ * doesn't count toward the text and file limits, but does toward the size of the version.
+ */
+function render(format: Format, prepared: PreparedFile[], issues: Issue[]): RenderedFile[] {
+  if (format === "html") return [];
+  let sourceBytes = 0;
+  for (const { path, bytes } of prepared) if (path.endsWith(".md")) sourceBytes += bytes.byteLength;
+  if (sourceBytes > MAX_MARKDOWN_BYTES_PER_CALL) {
+    issues.push({
+      message: `${sourceBytes} bytes of Markdown in one call. The limit is ${MAX_MARKDOWN_BYTES_PER_CALL}, so use several smaller files and calls`,
+    });
+    return [];
+  }
+  const rendered = renderFiles(format, prepared, issues);
+  for (const { path, content, contentType, source } of rendered) {
+    const pathProblem = checkPath(path); // It is longer than its source's path.
+    if (pathProblem) issues.push({ path: source, message: `its page can't be made: ${pathProblem}` });
+    const bytes = encoder.encode(content);
+    if (bytes.byteLength > MAX_FILE_BYTES) {
+      issues.push({ path: source, message: `its rendered page is larger than ${MAX_FILE_BYTES} bytes` });
+    }
+    prepared.push({ path, bytes, contentType, source });
+  }
+  return rendered;
+}
+
 /** Checks the whole version, after unchanged files from the base are merged in. */
-function checkVersion(manifest: Map<string, ManifestEntry>): Issue[] {
+function checkVersion(format: Format, manifest: Map<string, ManifestEntry>): Issue[] {
   const issues: Issue[] = [];
-  if (!manifest.has(ENTRY_PATH)) issues.push({ path: ENTRY_PATH, message: `every version needs ${ENTRY_PATH}` });
-  const count = countFiles(manifest.keys());
+  const entry = sourceEntry(format);
+  if (!manifest.has(entry)) issues.push({ path: entry, message: `every version needs ${entry}` });
+  const count = countFiles(Array.from(manifest).flatMap(([path, { source }]) => (source ? [] : [path])));
   if (count > MAX_FILES_PER_VERSION) {
     issues.push({ message: `the version would have ${count} files. The limit is ${MAX_FILES_PER_VERSION}` });
   }
@@ -464,7 +505,7 @@ async function hashFiles(files: PreparedFile[], manifest: Map<string, ManifestEn
   const blobs = new Map<string, Uint8Array>();
   for (const file of files) {
     const hash = await sha256Hex(file.bytes);
-    manifest.set(file.path, { hash, size: file.bytes.byteLength, contentType: file.contentType });
+    manifest.set(file.path, { hash, size: file.bytes.byteLength, contentType: file.contentType, source: file.source });
     blobs.set(hash, file.bytes);
   }
   return { manifest, blobs };

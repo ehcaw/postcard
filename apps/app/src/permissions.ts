@@ -1,5 +1,6 @@
 /** Who may do what with an artifact (DESIGN.md, "Access checks"). Every access check goes through can(). */
 import { ID_PATTERN } from "@postcard/shared";
+import type { Format } from "./render";
 import type { User } from "./users";
 
 /** "view" is the page, and reading the live version. The others are only for the creator. */
@@ -34,6 +35,7 @@ export function can(user: User | null, action: Action, artifact: Access): boolea
 export type Artifact = Access & {
   contentId: string;
   title: string;
+  format: Format;
   liveVersionId: string | null;
   deletedAt: number | null;
 };
@@ -55,7 +57,7 @@ export async function authorize(
   if (!ID_PATTERN.test(artifactId)) return { ok: false, error: "no-artifact" };
   const row = await db
     .prepare(
-      `SELECT content_id AS contentId, title, created_by AS createdBy, visibility,
+      `SELECT content_id AS contentId, title, format, created_by AS createdBy, visibility,
               current_version_id AS liveVersionId, deleted_at AS deletedAt,
               EXISTS (SELECT 1 FROM grants WHERE artifact_id = artifacts.id AND user_id = ?2) AS hasGrant
        FROM artifacts WHERE id = ?1`,
