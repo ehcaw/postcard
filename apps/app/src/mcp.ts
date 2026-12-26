@@ -1,10 +1,10 @@
 /**
  * The MCP server at /mcp (DESIGN.md, "MCP tools").
  *
- * Stateless: every request carries the bearer secret and gets a fresh server
+ * Stateless: every request carries a bearer token and gets a fresh server
  * instance. The SDK's handler checks neither credentials nor Origin, so both
  * are checked here first. /mcp is outside Cloudflare Access, which makes the
- * secret its only guard until milestone 3.
+ * token its only guard.
  */
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import {
@@ -20,16 +20,14 @@ import * as z from "zod/v4";
 import { textContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
+import { authenticate } from "./mcp-login";
 import { appOrigin } from "./origin";
 import type { Refusal } from "./permissions";
 import { FORMATS, publish, type Issue, type TextFile } from "./publish";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
-import { findOwner, type User } from "./users";
+import type { User } from "./users";
 import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
 import { findWarnings } from "./warnings";
-
-/** A shorter secret is treated as a setup mistake. The docs generate 64 characters. */
-const MIN_SECRET_LENGTH = 32;
 
 /** Room for the text limit after JSON escaping. publish() enforces the real limit. */
 const MAX_BODY_BYTES = 4 * MAX_TEXT_BYTES_PER_CALL;
@@ -39,22 +37,8 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
   const origin = request.headers.get("origin");
   if (origin !== null && origin !== appOrigin(env)) return json({ error: "origin not allowed" }, { status: 403 });
 
-  if (!env.MCP_SECRET || env.MCP_SECRET.length < MIN_SECRET_LENGTH) {
-    console.error(`MCP_SECRET must be set, with at least ${MIN_SECRET_LENGTH} characters`);
-    return json({ error: "MCP is not configured" }, { status: 503 });
-  }
-  if (!(await hasSecret(request, env.MCP_SECRET))) {
-    return json({ error: "missing or wrong bearer secret" }, { status: 401, headers: { "www-authenticate": "Bearer" } });
-  }
-
-  // Only the owner has the secret.
-  let user: User;
-  try {
-    user = await findOwner(env.DB);
-  } catch (err) {
-    console.error("mcp", err);
-    return json({ error: "server problem" }, { status: 503 });
-  }
+  const user = await authenticate(request, env);
+  if (user instanceof Response) return user;
 
   const handler = createMcpHandler(() => buildServer(env, user), {
     responseMode: "json",
@@ -62,15 +46,6 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
     onerror: (err) => console.error("mcp", err),
   });
   return handler.fetch(request);
-}
-
-async function hasSecret(request: Request, secret: string): Promise<boolean> {
-  const given = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-  if (!given) return false;
-  // Hashing gives equal lengths, which timingSafeEqual needs, and hides the secret's length.
-  const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  const [a, b] = await Promise.all([digest(given), digest(secret)]);
-  return crypto.subtle.timingSafeEqual(a, b);
 }
 
 const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, or a small multi-file site. Returns a link to it.
@@ -397,6 +372,7 @@ async function create(env: Env, user: User, input: z.output<typeof createInput>)
       return { content: [text(JSON.stringify(output))], structuredContent: output };
     }
     if (result.error === "daily-limit") return dailyLimitFailure(result.resetsAt);
+    if (result.error === "cannot-create") return cannotCreate();
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
   }
@@ -432,6 +408,8 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
     case "no-artifact":
     case "not-creator":
       return refused(result.error);
+    case "cannot-create":
+      return cannotCreate();
     case "daily-limit":
       return dailyLimitFailure(result.resetsAt);
     case "conflict":
@@ -441,6 +419,12 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
       );
   }
 }
+
+const cannotCreate = () =>
+  failure(
+    "Nothing was published. This account isn't allowed to create artifacts: for now, Postcard's owner turns that on " +
+      "for each account. Trying again won't help. The account can still read artifacts it has access to.",
+  );
 
 const dailyLimitFailure = (resetsAt: number) =>
   failure(

@@ -22,7 +22,8 @@ export const THEME_FOLDER = "_theme/";
 
 const encoder = new TextEncoder();
 
-const FONTS = {
+/** The theme's fonts by file name. Our own pages use them too (page.ts). */
+export const FONTS: Readonly<Record<string, ArrayBuffer>> = {
   "aileron-regular.woff2": aileronRegular,
   "aileron-italic.woff2": aileronItalic,
   "aileron-semibold.woff2": aileronSemiBold,

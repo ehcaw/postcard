@@ -51,7 +51,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     frame-ancestors https://usepostcard.app
   ```
 
-- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy.
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
 ### No internet access
@@ -185,17 +185,17 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - `read` takes an ID or a share link, and defaults to the live version. A file comes back as its details, then its exact text. `list` returns 50 artifacts at a time, newest first, with a `next_cursor` if there are more.
 - `list_versions` pages the same way, and marks the live version with `is_live`. `rollback` can also move forward again, and refuses a version that is already live.
 - The server is stateless: each call carries its credentials and leaves no session behind. It uses the official MCP SDK, and serves both the 2026-07-28 protocol and older clients.
-- `/mcp` refuses requests whose `Origin` is another site, and refuses everything if the secret is missing or shorter than 32 characters.
+- `/mcp` refuses requests whose `Origin` is another site, and every request without a valid token (see [MCP login](#mcp-login)).
 
 ## Identity and access
 
-**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) on everything under `/a`, so a mistake in the Access rules doesn't expose artifacts. Who may log in is decided only by the Access policy.
+**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) before it counts as the owner's login, so a mistake in the Access rules doesn't expose private artifacts. Who may log in is decided only by the Access policy.
 
 **Milestone 3:** WorkOS handles sign-in for both the web and MCP. Cloudflare Access and the bearer secret stay until both logins work, and are then removed together.
 
 ### Accounts
 
-- An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so the App Worker asks the WorkOS API for it once.
+- An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so on an account's first call the App Worker asks the WorkOS API for it. Later calls don't need the API.
 - An email address counts only if WorkOS says it is verified.
 - WorkOS sign-up stays open, so that people without an account can view what was sent to them. `create` works only for accounts with `can_create`, which is set by hand in D1 until there are invites.
 
@@ -205,13 +205,17 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - The session is a random ID in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). D1 stores only its hash, so sessions can be ended. They last 7 days.
 - After sign-in the browser returns to the page it came from. Only our own `/a/` and `/confirm/` paths are accepted.
 - Signing out ends the session here and at WorkOS.
+- Switching accounts signs out the same way, and then asks for a new sign-in (`max_age=0`) and returns to the page. Without the sign-out, WorkOS could sign the same person straight back in. The return path waits in a short-lived `__Host-` cookie, because WorkOS only returns to registered addresses.
 - While Cloudflare Access is still on, a web session wins over the Access login on `/a`, so that the new login can be tried on the live site.
 - Every request that changes something must be a `POST` with our own `Origin`. Our pages therefore use `Referrer-Policy: same-origin`, because with `no-referrer` browsers send `Origin: null`.
 
 ### MCP login
 
-- WorkOS is the OAuth server. The App Worker publishes protected resource metadata, and its 401 responses point to it.
-- Each call's token is checked for signature, issuer, audience (our `/mcp` URL), and expiry.
+- WorkOS is the OAuth server. The App Worker publishes protected resource metadata at `/.well-known/oauth-protected-resource/mcp`, and its 401 responses point to it. The same metadata is at the path without `/mcp`, for clients that only try that.
+- Each call's token is checked for signature, issuer, audience (our `/mcp` URL), and expiry. Tokens issued to applications or AI agents instead of a person are refused.
+- A bad token gets a 401, so the client signs in again. A problem on our side, such as unreachable keys or WorkOS, gets a 503. An unverified email address gets a 403.
+- There are no scopes. What an account may do is decided by the access checks below.
+- Until ticket 24, the bearer secret also works, as the owner. It is ignored if it is shorter than 32 characters.
 - An MCP token never works as a web session, so an agent can't use it to confirm a visibility change.
 
 ### Access checks

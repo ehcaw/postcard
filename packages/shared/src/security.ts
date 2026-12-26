@@ -22,6 +22,8 @@ export function setContentSecurityHeaders(headers: Headers): Headers {
   headers.set("content-security-policy", CONTENT_CSP);
   headers.set("referrer-policy", "no-referrer");
   headers.set("x-content-type-options", "nosniff");
+  // These URLs expire, so they don't belong in search results.
+  headers.set("x-robots-tag", "noindex");
   return headers;
 }
 
@@ -35,6 +37,7 @@ export function wrapperCsp(contentDomain: string): string {
   return [
     "default-src 'none'",
     "style-src 'unsafe-inline'",
+    "font-src 'self'",
     `frame-src https://*.${contentDomain} blob: data:`,
     "base-uri 'none'",
     "form-action 'self'",

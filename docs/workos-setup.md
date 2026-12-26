@@ -35,7 +35,7 @@ Note the application's **client ID**, which starts with `client_`.
 
 1. Add the resource indicator from the table. It must match exactly, because it becomes the token's audience. If there is none, tokens carry the client ID as their audience, and we refuse them.
 2. **Connect** > **Configuration**: turn on **Client ID Metadata Document**. It is off by default.
-3. Leave **Dynamic Client Registration** off, unless a client we use can't connect without it (ticket 20 tests this).
+3. Leave **Dynamic Client Registration** off. Claude Code reaches the login page without it.
 
 ## 5. API key
 
@@ -73,6 +73,33 @@ echo "https://api.workos.com/user_management/authorize?response_type=code&provid
 ```
 
 Expected: `issuer` is `https://<name>.authkit.app`, both key sets have at least one key, and signing in ends at `/auth/callback` with a `code` in the address. The page itself says "Sign-in expired", because the sign-in didn't start at Postcard. The test account then shows up under **Users**.
+
+## 7. Connect Claude Code
+
+No secret goes into the config. If Claude Code still has the old one, remove it first with `claude mcp remove postcard`, because it never offers to sign in while a header is set.
+
+```sh
+claude mcp add --scope user --transport http postcard https://usepostcard.app/mcp
+claude mcp login postcard
+```
+
+**Before ticket 24, the owner should keep the old secret.** Signing in makes a separate new account, which can't see the owner's artifacts.
+
+**Try it locally:** do step 5 for staging, run `pnpm dev:app`, and use another name:
+
+```sh
+claude mcp add --scope user --transport http postcard-local http://localhost:8790/mcp
+claude mcp login postcard-local
+```
+
+A new account can't create until it is allowed to. Its row appears after the first call:
+
+```sh
+pnpm --filter @postcard/app exec wrangler d1 execute shard --local \
+  --command "UPDATE users SET can_create = 1 WHERE email = '<address in lowercase>'"
+```
+
+Access tokens last 5 minutes by default, and Claude Code renews them by itself. To sign out, run `claude mcp logout postcard-local`.
 
 ## Current setup
 

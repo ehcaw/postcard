@@ -50,16 +50,20 @@ async function startWorkers() {
   const token = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const [priv, pub] = await Promise.all([jwk(token.privateKey), jwk(token.publicKey)]);
   const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
-  const access = await crypto.subtle.generateKey(rsa, true, ["sign", "verify"]);
-  const accessPub = await jwk(access.publicKey);
+  // Signs both logins: Access for the web, and AuthKit for MCP.
+  const login = await crypto.subtle.generateKey(rsa, true, ["sign", "verify"]);
+  const loginPub = await jwk(login.publicKey);
 
   const team = "test-team.example";
-  const mcpSecret = crypto.randomUUID() + crypto.randomUUID();
+  const authkit = "test-authkit.example";
   const b64 = (v) => Buffer.from(v).toString("base64url");
-  const unsigned = `${b64(JSON.stringify({ alg: "RS256", kid: "k" }))}.${b64(
-    JSON.stringify({ iss: `https://${team}`, aud: ["test"], exp: Math.floor(Date.now() / 1000) + 3600 }),
-  )}`;
-  const accessJwt = `${unsigned}.${b64(await crypto.subtle.sign(rsa, access.privateKey, Buffer.from(unsigned)))}`;
+  const sign = async (claims) => {
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const unsigned = [{ alg: "RS256", kid: "k" }, { ...claims, exp }].map((part) => b64(JSON.stringify(part))).join(".");
+    return `${unsigned}.${b64(await crypto.subtle.sign(rsa, login.privateKey, Buffer.from(unsigned)))}`;
+  };
+  const accessJwt = await sign({ iss: `https://${team}`, aud: ["test"] });
+  const mcpToken = await sign({ iss: `https://${authkit}`, aud: `https://${APP}/mcp`, sub: "user_prove" });
 
   const worker = (name, bindings, extra = {}) => {
     const out = join(tmp, name);
@@ -87,11 +91,11 @@ async function startWorkers() {
     workers: [
       worker(
         "app",
-        { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: "test", MCP_SECRET: mcpSecret, TOKEN_PRIVATE_KEY: JSON.stringify({ kty: priv.kty, crv: priv.crv, x: priv.x, d: priv.d }) },
+        { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: "test", AUTHKIT_DOMAIN: authkit, TOKEN_PRIVATE_KEY: JSON.stringify({ kty: priv.kty, crv: priv.crv, x: priv.x, d: priv.d }) },
         {
           d1Databases: { DB: "db" },
-          // Stands in for the Access team domain. The Worker's own login check runs as usual.
-          outboundService: () => Response.json({ keys: [{ kid: "k", kty: accessPub.kty, n: accessPub.n, e: accessPub.e }] }),
+          // Stands in for the key sets of Access and AuthKit. The Worker's own login checks run as usual.
+          outboundService: () => Response.json({ keys: [{ kid: "k", kty: loginPub.kty, n: loginPub.n, e: loginPub.e }] }),
         },
       ),
       worker("content", { TOKEN_PUBLIC_KEY: JSON.stringify({ kty: pub.kty, crv: pub.crv, x: pub.x }) }),
@@ -105,16 +109,18 @@ async function startWorkers() {
     const sql = readFileSync(join(dir, file), "utf8").replace(/--.*$/gm, "");
     for (const statement of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
   }
-  return { app: await mf.getWorker("app"), content: await mf.getWorker("content"), mcpSecret, accessJwt };
+  // The Access login stands for the owner, so the MCP login must be the owner's too.
+  await db.prepare("UPDATE users SET workos_user_id = 'user_prove' WHERE id = 'u0000000000000000001'").run();
+  return { app: await mf.getWorker("app"), content: await mf.getWorker("content"), mcpToken, accessJwt };
 }
 
-async function publish({ app, mcpSecret }, folder) {
+async function publish({ app, mcpToken }, folder) {
   const dir = join(ROOT, "scripts/prove/artifacts", folder);
   const files = readdirSync(dir).map((path) => ({ path, content: readFileSync(join(dir, path), "utf8") }));
   const res = await app.fetch(`https://${APP}/mcp`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${mcpSecret}`,
+      authorization: `Bearer ${mcpToken}`,
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
     },

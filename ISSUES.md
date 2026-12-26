@@ -204,8 +204,8 @@ Depends on: 13, 14, 15
 - [x] **17.** Set up WorkOS
 - [x] **18.** Add accounts and access checks (after 13, 14, 15)
 - [x] **19.** Add web login (after 17, 18)
-- [ ] **20.** Add MCP login (after 17, 18)
-- [ ] **21.** Finish the viewer and access-denied pages (after 19)
+- [x] **20.** Add MCP login (after 17, 18)
+- [x] **21.** Finish the viewer and access-denied pages (after 19)
 - [ ] **22.** Add `share` and `revoke` (after 20, 21)
 - [ ] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
 - [ ] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
@@ -254,12 +254,12 @@ Depends on: 17, 18
 
 Depends on: 17, 18
 
-- [ ] Protected resource metadata, and 401 responses that point to it
-- [ ] Check each token's signature, issuer, audience, and expiry
-- [ ] Create or find the account on the first call
-- [ ] `create` refuses accounts without `can_create`, and says why
-- [ ] The old secret keeps working as the owner's account until ticket 24
-- [ ] The scripts in `scripts/prove` can use an OAuth token instead of the secret
+- [x] Protected resource metadata, and 401 responses that point to it
+- [x] Check each token's signature, issuer, audience, and expiry
+- [x] Create or find the account on the first call
+- [x] `create` refuses accounts without `can_create`, and says why
+- [x] The old secret keeps working as the owner's account until ticket 24
+- [x] The scripts in `scripts/prove` can use an OAuth token instead of the secret
 
 **Accept when** Claude Code can connect by signing in, with no secret in its config, and a second account can neither create nor see my artifacts.
 
@@ -267,12 +267,12 @@ Depends on: 17, 18
 
 Depends on: 19
 
-- [ ] A private link asks signed-out visitors to sign in
-- [ ] The access-denied page is the same for private and missing artifacts, names the signed-in account, and offers to switch
-- [ ] The viewer page shows the account and a way to sign out
-- [ ] Unlisted and public artifacts open without signing in
-- [ ] `X-Robots-Tag: noindex` on private and unlisted pages, and on all content files
-- [ ] Both pages work on a phone
+- [x] A private link asks signed-out visitors to sign in
+- [x] The access-denied page is the same for private and missing artifacts, names the signed-in account, and offers to switch
+- [x] The viewer page shows the account and a way to sign out
+- [x] Unlisted and public artifacts open without signing in
+- [x] `X-Robots-Tag: noindex` on private and unlisted pages, and on all content files
+- [x] Both pages work on a phone
 
 **Accept when** tests show that a private and a missing artifact give the same status and page.
 

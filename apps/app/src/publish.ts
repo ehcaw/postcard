@@ -8,7 +8,7 @@
  *    only if it still names the base version.
  * 4. If no row changed, return a conflict that names the live version.
  *
- * Expected outcomes (invalid input, unknown artifact, conflict, daily limit) are
+ * Expected outcomes (not allowed, invalid input, unknown artifact, conflict, daily limit) are
  * returned as typed results. R2 or D1 failures throw; the pointer hasn't moved by then.
  */
 import {
@@ -94,6 +94,8 @@ export type PublishResult =
   | { ok: false; error: "invalid"; issues: Issue[] }
   | { ok: false; error: Refusal }
   | { ok: false; error: "conflict"; liveVersionId: string | null }
+  /** Only for a new artifact: the account has no `can_create`. */
+  | { ok: false; error: "cannot-create" }
   /** `resetsAt` is in milliseconds since the epoch. */
   | { ok: false; error: "daily-limit"; resetsAt: number };
 
@@ -104,6 +106,7 @@ export function publish(storage: Storage, user: User, input: CreateInput | EditI
 }
 
 async function create(storage: Storage, user: User, input: CreateInput): Promise<PublishResult> {
+  if (!user.canCreate) return { ok: false, error: "cannot-create" };
   const note = input.note?.trim() || null;
   const issues = [...checkTitle(input.title), ...checkFormat(input.format), ...checkNote(note)];
   const tooMany = checkFileCount(input.files.map((file) => file.path), MAX_FILES_PER_CREATE);
