@@ -4,7 +4,7 @@
  * 1. Validate paths, sizes, and content types, then check the daily limit.
  *    An edit first applies its text replacements to the base version's files.
  *    Sources, such as Markdown files, are then rendered to HTML files next to them.
- * 2. Write new blobs to R2, then the manifest.
+ * 2. Write new blobs to R2, copying the uploaded ones, then the manifest.
  * 3. In one D1 batch, insert the version and move `current_version_id`, both
  *    only if it still names the base version.
  * 4. If no row changed, return a conflict that names the live version.
@@ -22,6 +22,7 @@ import {
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_TITLE_LENGTH,
+  MAX_UPLOADS_PER_CALL,
   MAX_VERSION_BYTES,
   MAX_VERSIONS_PER_DAY,
   blobKey,
@@ -29,20 +30,25 @@ import {
   manifestKey,
   randomId,
   randomName,
+  uploadKey,
   type Manifest,
   type ManifestEntry,
 } from "@postcard/shared";
+import { mustBeText } from "./content-type";
+import { DAY_MS, startOfDay } from "./day";
+import { sha256Hex } from "./hash";
 import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
 import { checkSourcePaths, FORMATS, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
 import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
+import { findUploads, type Upload } from "./uploads";
 import type { User } from "./users";
 
 export type PublishFile = {
   /** Relative path inside the artifact, such as "css/site.css". */
   path: string;
-  /** Text (counted against the per-call text limit) or raw bytes. */
-  content: string | Uint8Array;
+  /** Text (counted against the per-call text limit), raw bytes, or a file that the user uploaded. */
+  content: string | Uint8Array | { uploadId: string };
   contentType: string;
 };
 
@@ -116,7 +122,7 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
   if (tooMany.length > 0) return invalid([...issues, ...tooMany]);
   const format = input.format as Format; // checkFormat adds an issue for any other.
   issues.push(...checkSourcePaths(format, input.files.map((file) => file.path)));
-  const prepared = prepareFiles(input.files, [], issues);
+  const prepared = prepareFiles(input.files, [], await uploadsIn(storage.DB, user, input.files), issues);
   if (issues.length > 0) return invalid(issues);
   const rendered = render(format, prepared, issues);
   if (issues.length > 0) return invalid(issues);
@@ -132,7 +138,8 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
   const versionId = randomId();
   for (let attempt = 1; ; attempt++) {
     const contentId = await freeContentId(storage.DB);
-    await writeFiles(storage.FILES, contentId, versionId, blobs, manifest);
+    const gone = await writeFiles(storage.FILES, contentId, versionId, blobs, manifest);
+    if (gone.length > 0) return invalid(gone);
 
     const now = Date.now();
     try {
@@ -212,7 +219,7 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
     // The theme's files are kept from the base version, so only new pages need linking.
     ...(merged.has(THEME_CSS_PATH) ? linkPages(files) : files),
   ];
-  const prepared = prepareFiles(changed, deletePaths, issues);
+  const prepared = prepareFiles(changed, deletePaths, await uploadsIn(storage.DB, user, files), issues);
   if (issues.length > 0) return invalid(issues);
   const rendered = render(artifact.format, prepared, issues);
 
@@ -230,7 +237,8 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
   if (limited) return limited;
 
   const versionId = randomId();
-  await writeFiles(storage.FILES, artifact.contentId, versionId, blobs, manifest);
+  const gone = await writeFiles(storage.FILES, artifact.contentId, versionId, blobs, manifest);
+  if (gone.length > 0) return invalid(gone);
 
   const [inserted, moved] = await storage.DB.batch<{ number: number }>([
     storage.DB.prepare(
@@ -342,8 +350,6 @@ async function applyReplacements(
 
 // --- Daily limit ---
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 /**
  * Counts today's versions, deleted artifacts included. Returns null if there is room for one more.
  *
@@ -351,8 +357,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * place and go slightly over, which is fine: the limit is far below what the free tier allows.
  */
 async function checkDailyLimit(db: D1Database): Promise<PublishResult | null> {
-  // Epoch days start at midnight UTC.
-  const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+  const today = startOfDay();
   const row = await db
     .prepare("SELECT COUNT(*) AS n FROM versions WHERE created_at >= ?")
     .bind(today)
@@ -362,7 +367,11 @@ async function checkDailyLimit(db: D1Database): Promise<PublishResult | null> {
 
 // --- Validation ---
 
-type PreparedFile = { path: string; bytes: Uint8Array; contentType: string; source?: string };
+/** What to store: bytes we have, or an upload that is already in R2. */
+type Blob = Uint8Array | Upload;
+type PreparedFile = { path: string; blob: Blob; contentType: string; source?: string };
+
+const sizeOf = (blob: Blob) => (blob instanceof Uint8Array ? blob.byteLength : blob.size);
 
 const encoder = new TextEncoder();
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -410,8 +419,36 @@ function textFiles(files: PublishFile[]): TextFile[] {
   return files.flatMap(({ path, content }) => (typeof content === "string" ? [{ path, content }] : []));
 }
 
-/** Checks each file and path to delete, adding to `issues`. Returns the files as bytes. */
-function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue[]): PreparedFile[] {
+type FoundUploads = Awaited<ReturnType<typeof findUploads>>;
+
+const isUpload = (content: PublishFile["content"]) => typeof content === "object" && "uploadId" in content;
+
+/** Looks up the uploads that these files name. */
+const uploadsIn = (db: D1Database, user: User, files: PublishFile[]): Promise<FoundUploads> =>
+  findUploads(db, user, files.flatMap(({ content }) => (isUpload(content) ? [content.uploadId] : [])));
+
+/** The upload to store at this path, or why it can't be. */
+function checkUpload(path: string, id: string, uploads: FoundUploads): Upload | string {
+  const textOnly = mustBeText(path);
+  if (textOnly) return textOnly;
+  const upload = uploads.get(id);
+  // The same answer for someone else's upload, so it doesn't reveal that it exists.
+  if (!upload) return `there is no upload ${id}. Get one with request_upload`;
+  if (upload.hash === null) return `the file of upload ${id} hasn't been sent. PUT it to its upload_url first`;
+  return { id, size: upload.size, hash: upload.hash };
+}
+
+/** Checks each file and path to delete, adding to `issues`. Returns the files as they will be stored. */
+function prepareFiles(
+  files: PublishFile[],
+  deletePaths: string[],
+  uploads: FoundUploads,
+  issues: Issue[],
+): PreparedFile[] {
+  const uploadCount = files.filter((file) => isUpload(file.content)).length;
+  if (uploadCount > MAX_UPLOADS_PER_CALL) {
+    issues.push({ message: `${uploadCount} uploaded files in one call. The limit is ${MAX_UPLOADS_PER_CALL}` });
+  }
   const seen = new Set<string>();
   const prepared: PreparedFile[] = [];
   let textBytes = 0;
@@ -428,12 +465,22 @@ function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue
     if (contentType.length > 200 || !CONTENT_TYPE.test(contentType)) {
       issues.push({ path, message: "content type must look like type/subtype, such as text/html" });
     }
-    const bytes = typeof file.content === "string" ? encoder.encode(file.content) : file.content;
-    if (typeof file.content === "string") textBytes += bytes.byteLength;
-    if (bytes.byteLength > MAX_FILE_BYTES) {
+    let blob: Blob;
+    if (typeof file.content === "string") {
+      blob = encoder.encode(file.content);
+      textBytes += blob.byteLength;
+    } else if (isUpload(file.content)) {
+      const upload = checkUpload(path, file.content.uploadId, uploads);
+      if (typeof upload === "string") {
+        issues.push({ path, message: upload });
+        continue;
+      }
+      blob = upload;
+    } else blob = file.content;
+    if (sizeOf(blob) > MAX_FILE_BYTES) {
       issues.push({ path, message: `file is larger than ${MAX_FILE_BYTES} bytes` });
     }
-    prepared.push({ path, bytes, contentType });
+    prepared.push({ path, blob, contentType });
   }
 
   const deleted = new Set<string>();
@@ -457,15 +504,17 @@ function prepareFiles(files: PublishFile[], deletePaths: string[], issues: Issue
  */
 function render(format: Format, prepared: PreparedFile[], issues: Issue[]): RenderedFile[] {
   if (format === "html") return [];
+  // checkUpload refuses uploaded sources.
+  const sources = prepared.flatMap(({ path, blob }) => (blob instanceof Uint8Array ? [{ path, bytes: blob }] : []));
   let sourceBytes = 0;
-  for (const { path, bytes } of prepared) if (path.endsWith(".md")) sourceBytes += bytes.byteLength;
+  for (const { path, bytes } of sources) if (path.endsWith(".md")) sourceBytes += bytes.byteLength;
   if (sourceBytes > MAX_MARKDOWN_BYTES_PER_CALL) {
     issues.push({
       message: `${sourceBytes} bytes of Markdown in one call. The limit is ${MAX_MARKDOWN_BYTES_PER_CALL}, so use several smaller files and calls`,
     });
     return [];
   }
-  const rendered = renderFiles(format, prepared, issues);
+  const rendered = renderFiles(format, sources, issues);
   for (const { path, content, contentType, source } of rendered) {
     const pathProblem = checkPath(path); // It is longer than its source's path.
     if (pathProblem) issues.push({ path: source, message: `its page can't be made: ${pathProblem}` });
@@ -473,7 +522,7 @@ function render(format: Format, prepared: PreparedFile[], issues: Issue[]): Rend
     if (bytes.byteLength > MAX_FILE_BYTES) {
       issues.push({ path: source, message: `its rendered page is larger than ${MAX_FILE_BYTES} bytes` });
     }
-    prepared.push({ path, bytes, contentType, source });
+    prepared.push({ path, blob: bytes, contentType, source });
   }
   return rendered;
 }
@@ -495,37 +544,51 @@ function checkVersion(format: Format, manifest: Map<string, ManifestEntry>): Iss
 
 // --- Storage ---
 
-async function sha256Hex(bytes: Uint8Array): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
-  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 /** Adds the files to `manifest` (overwriting same paths). Returns the blobs to write, one per hash. */
 async function hashFiles(files: PreparedFile[], manifest: Map<string, ManifestEntry>) {
-  const blobs = new Map<string, Uint8Array>();
-  for (const file of files) {
-    const hash = await sha256Hex(file.bytes);
-    manifest.set(file.path, { hash, size: file.bytes.byteLength, contentType: file.contentType, source: file.source });
-    blobs.set(hash, file.bytes);
+  const blobs = new Map<string, Blob>();
+  for (const { path, blob, contentType, source } of files) {
+    const hash = blob instanceof Uint8Array ? await sha256Hex(blob) : blob.hash;
+    manifest.set(path, { hash, size: sizeOf(blob), contentType, source });
+    blobs.set(hash, blob);
   }
   return { manifest, blobs };
 }
 
-/** Writes the blobs, then the manifest. Writing a blob that exists is harmless: its name is its hash. */
+/**
+ * Writes the blobs, then the manifest. Writing a blob that exists is harmless: its name is its hash.
+ * Returns an issue for each upload that is no longer in R2. The manifest isn't written if there are any.
+ */
 async function writeFiles(
   bucket: R2Bucket,
   contentId: string,
   versionId: string,
-  blobs: Map<string, Uint8Array>,
+  blobs: Map<string, Blob>,
   manifest: Map<string, ManifestEntry>,
-): Promise<void> {
+): Promise<Issue[]> {
+  const gone: Issue[] = [];
   await Promise.all(
-    // R2 checks the hash, so a corrupted upload fails instead of being stored.
-    Array.from(blobs, ([hash, bytes]) => bucket.put(blobKey(contentId, hash), bytes, { sha256: hash })),
+    Array.from(blobs, async ([hash, blob]) => {
+      let body: Uint8Array | ReadableStream;
+      if (blob instanceof Uint8Array) body = blob;
+      else {
+        // Streamed from R2 to R2, so its bytes cost almost no CPU or memory here.
+        const object = await bucket.get(uploadKey(blob.id));
+        if (!object) {
+          gone.push({ message: `upload ${blob.id} is no longer stored, because uploads are deleted after a day. Upload the file again` });
+          return;
+        }
+        body = object.body;
+      }
+      // R2 checks the hash, so a corrupted file fails instead of being stored.
+      await bucket.put(blobKey(contentId, hash), body, { sha256: hash });
+    }),
   );
+  if (gone.length > 0) return gone;
   // Object.fromEntries defines own properties, so a path like "__proto__" is safe.
   const body: Manifest = { files: Object.fromEntries(manifest) };
   await bucket.put(manifestKey(contentId, versionId), JSON.stringify(body), {
     httpMetadata: { contentType: "application/json" },
   });
+  return gone;
 }

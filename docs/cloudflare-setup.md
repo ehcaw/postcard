@@ -76,11 +76,14 @@ Checkbox: *Create the D1 database and a private R2 bucket.* Script steps `d1` an
 ```sh
 npx wrangler d1 create shard            # optional: --location wnam|enam|weur|eeur|apac|oc
 npx wrangler r2 bucket create shard-files
+npx wrangler r2 bucket lifecycle add shard-files "Delete uploads after a day" uploads/ --expire-days 1
 ```
 
 `d1 create` prints the new database's UUID. That is the `database_id` for the config. Run `npx wrangler d1 list` to see it again.
 
 R2 buckets are private by default: there is no `r2.dev` URL and no custom domain until you add one. Leave both off. The Workers reach the bucket only through their bindings. To check, run `npx wrangler r2 bucket dev-url get shard-files`. It should say the dev URL is disabled.
+
+The lifecycle rule (ticket 27) deletes [uploaded files](../DESIGN.md#uploads) after a day. By then they have been copied into an artifact, or weren't needed. It must cover only `uploads/`, because published files are in the same bucket. To check, run `npx wrangler r2 bucket lifecycle list shard-files`.
 
 ## 4. Wildcard DNS record
 

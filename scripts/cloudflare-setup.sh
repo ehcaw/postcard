@@ -7,7 +7,8 @@
 #
 # Steps (d1, r2, and dns run by default):
 #   d1       Create the D1 database ($D1_NAME, default "shard").
-#   r2       Create the private R2 bucket ($R2_BUCKET, default "shard-files").
+#   r2       Create the private R2 bucket ($R2_BUCKET, default "shard-files"), with
+#            a lifecycle rule that deletes everything under uploads/ after a day.
 #   dns      Create the proxied wildcard record  AAAA *.$CONTENT_DOMAIN -> 100::
 #            in the content zone, and check that $APP_HOSTNAME has no DNS
 #            record that would block a Worker custom domain.
@@ -159,6 +160,25 @@ do_r2() {
     log "created (private: no r2.dev URL and no custom domain unless you add one)"
   else
     exit "$rc"
+  fi
+
+  # The API replaces all rules at once, so the bucket's other rules are sent back too.
+  local lifecycle="/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/$R2_BUCKET/lifecycle" current rules rule
+  rule='{"id":"Delete uploads after a day","enabled":true,"conditions":{"prefix":"uploads/"},
+    "deleteObjectsTransition":{"condition":{"type":"Age","maxAge":86400}}}'
+  if (( DRY_RUN && rc == 44 )); then
+    log "[dry-run] would add the lifecycle rule for uploads/ to the new bucket"
+  else
+    current="$(api GET "$lifecycle")"
+    rules="$(jq -c '.result.rules // []' <<<"$current")"
+    if jq -e --argjson r "$rule" 'any(.[]; .enabled and .conditions.prefix == "uploads/"
+        and .deleteObjectsTransition.condition == $r.deleteObjectsTransition.condition)' <<<"$rules" >/dev/null; then
+      log "lifecycle rule for uploads/ exists"
+    else
+      write PUT "$lifecycle" \
+        "$(jq -c --argjson r "$rule" '{rules: (map(select(.id != $r.id)) + [$r])}' <<<"$rules")" >/dev/null
+      log "lifecycle rule added: uploads/ is deleted after a day"
+    fi
   fi
   log "-> put bucket_name = \"$R2_BUCKET\" in both wrangler configs (binding for R2)."
 }

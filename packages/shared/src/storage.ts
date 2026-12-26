@@ -22,6 +22,11 @@ export function manifestKey(contentId: string, versionId: string): string {
   return `c/${contentId}/versions/${versionId}/manifest.json`;
 }
 
+/** Where an uploaded file waits to be published. A lifecycle rule on the bucket deletes it after a day. */
+export function uploadKey(uploadId: string): string {
+  return `uploads/${uploadId}`;
+}
+
 /** An object here, whatever it contains, means the artifact is deleted and must not be served. */
 export function deletedKey(contentId: string): string {
   return `c/${contentId}/deleted`;

@@ -56,7 +56,7 @@ export function checkThemePaths(files: { path: string }[]): Issue[] {
 }
 
 /** Adds the theme's files, and links them from every page. */
-export function applyTheme(files: (PublishFile & { content: string })[]): PublishFile[] {
+export function applyTheme(files: PublishFile[]): PublishFile[] {
   return [...linkPages(files), ...THEME_FILES];
 }
 

@@ -51,7 +51,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
     expect(tools.map((t) => t.name)).toEqual([
-      "create", "edit", "list", "read", "list_versions", "rollback", "delete", "share", "revoke", "set_visibility",
+      "create", "edit", "request_upload", "list", "read", "list_versions", "rollback", "delete", "share", "revoke", "set_visibility",
     ]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
@@ -83,7 +83,7 @@ describe("create errors", () => {
   it.each<[string, Record<string, unknown>, RegExp]>([
     ["a missing index.html", { title: "x", files: [{ path: "a.html", content: "" }] }, /every version needs index\.html/],
     ["a bad path", { title: "x", files: [page, { path: "../x", content: "" }] }, /\.\.\/x: path has a \. or \.\. segment/],
-    ["a binary file", { title: "x", files: [page, { path: "a.PNG", content: "x" }] }, /a\.PNG: only text files/],
+    ["a binary file", { title: "x", files: [page, { path: "a.PNG", content: "x" }] }, /a\.PNG: this kind of file can't be sent as text\. Use request_upload/],
     ["an empty title", { title: " ", files: [page] }, /title is empty/],
     ["too much text", { title: "x", files: [{ ...page, content: "x".repeat(1024 * 1024 + 1) }] }, /bytes of text in one call/],
     ["too many files", { title: "x", files: Array.from({ length: 51 }, (_, i) => ({ path: `${i}.txt`, content: "" })) }, /51 files in one call\. The limit is 50/],
@@ -212,7 +212,7 @@ describe("edit errors", () => {
       errorText((await call("edit", { id: made.id, base_version: made.version, ...args })).result);
 
     expect(await error({ edits: [good, { ...good, old_text: "nope" }] })).toMatch(/Nothing was published.*index\.html: edit 2: old_text wasn't found/);
-    expect(await error({ edits: [good], files: [{ path: "a.png", content: "x" }] })).toMatch(/a\.png: only text files/);
+    expect(await error({ edits: [good], files: [{ path: "a.png", content: "x" }] })).toMatch(/a\.png: this kind of file can't be sent as text/);
     expect(await error({})).toMatch(/nothing to change/);
     expect(await error({ id: "nope", edits: [good] })).toMatch(/No artifact/);
     expect(await error({ id: "a".repeat(20), edits: [good] })).toMatch(/No artifact/);
