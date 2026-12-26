@@ -7,9 +7,9 @@ WorkOS gives you two separate environments, and nothing carries over between the
 | | Staging | Production |
 |---|---|---|
 | Used for | `pnpm dev:app` on your own machine | `usepostcard.app` |
-| Redirect URI | `http://localhost:8787/auth/callback` | `https://usepostcard.app/auth/callback` |
-| Sign-out URI | `http://localhost:8787/auth/signed-out` | `https://usepostcard.app/auth/signed-out` |
-| Resource indicator | `http://localhost:8787/mcp` | `https://usepostcard.app/mcp` |
+| Redirect URI | `http://localhost:8790/auth/callback` | `https://usepostcard.app/auth/callback` |
+| Sign-out URI | `http://localhost:8790/auth/signed-out` | `https://usepostcard.app/auth/signed-out` |
+| Resource indicator | `http://localhost:8790/mcp` | `https://usepostcard.app/mcp` |
 
 ## 1. Unlock production (not needed for staging)
 
@@ -55,7 +55,7 @@ pnpm --filter @postcard/app exec wrangler secret put WORKOS_API_KEY
 
 The production client ID and AuthKit domain aren't secret. They become plain vars in `apps/app/wrangler.jsonc`. Web login stays off in production until `WORKOS_CLIENT_ID` is filled in there.
 
-**Try it locally:** run `pnpm dev:app` and open `http://localhost:8787/a/xxxxxxxxxxxxxxxxxxxx` in Chrome or Firefox. Safari refuses secure cookies on `localhost`. After signing in, "Artifact not found" with your email address on it is the expected result.
+**Try it locally:** run `pnpm dev:app` and open `http://localhost:8790/a/xxxxxxxxxxxxxxxxxxxx` in Chrome or Firefox. Safari refuses secure cookies on `localhost`. After signing in, "Artifact not found" with your email address on it is the expected result.
 
 ## 6. Check it
 
@@ -68,7 +68,7 @@ curl -sSf "https://$AUTHKIT/oauth2/jwks" | jq '.keys | length'
 curl -sSf "https://api.workos.com/sso/jwks/$CLIENT_ID" | jq '.keys | length'
 
 # Open this in a private window and sign in with a test address.
-# For staging, use redirect_uri=http%3A%2F%2Flocalhost%3A8787%2Fauth%2Fcallback and have `pnpm dev:app` running.
+# For staging, use redirect_uri=http%3A%2F%2Flocalhost%3A8790%2Fauth%2Fcallback and have `pnpm dev:app` running.
 echo "https://api.workos.com/user_management/authorize?response_type=code&provider=authkit&client_id=$CLIENT_ID&redirect_uri=https%3A%2F%2Fusepostcard.app%2Fauth%2Fcallback"
 ```
 

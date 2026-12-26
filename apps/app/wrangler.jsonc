@@ -21,7 +21,7 @@
     "WORKOS_CLIENT_ID": ""
   },
   // Without "host", wrangler dev rewrites the URL and Origin to usepostcard.app, and signing out is refused.
-  "dev": { "port": 8787, "inspector_port": 9229, "host": "localhost:8787" },
+  "dev": { "port": 8790, "inspector_port": 9229, "host": "localhost:8790" },
   // A custom domain binds exactly this hostname, so it can't catch subdomains added later.
   "routes": [{ "pattern": "usepostcard.app", "custom_domain": true }],
   "d1_databases": [
