@@ -11,6 +11,7 @@ import { clearKeys } from "../src/jwt";
 import { handleMcp } from "../src/mcp";
 import { resourceMetadata } from "../src/mcp-login";
 import { publish } from "../src/publish";
+import { signInUser } from "../src/users";
 import { keySet, otherPair, signJwt, type SignOptions } from "./jwt";
 import { newUser, owner, OWNER_WORKOS_ID } from "./users";
 
@@ -237,6 +238,32 @@ describe("problems on our side", () => {
   });
 });
 
+describe("whoami", () => {
+  const whoami = async (sub: string) => {
+    const client = await connect(await mcpToken({ sub }));
+    return (await client.callTool({ name: "whoami", arguments: {} })).structuredContent;
+  };
+
+  it("shows each account its own email, and whether it can create", async () => {
+    const [ada, bob] = [newId(), newId()];
+    await whoami(ada);
+    await env.DB.prepare("UPDATE users SET can_create = 1 WHERE workos_user_id = ?").bind(ada).run();
+    expect(await whoami(ada)).toEqual({ email: `${ada}@example.com`, can_create: true });
+    expect(await whoami(bob)).toEqual({ email: `${bob}@example.com`, can_create: false });
+  });
+
+  it("explains a missing email, after another account verified the address", async () => {
+    const id = newId();
+    await whoami(id);
+    await signInUser(env.DB, newId(), `${id}@example.com`);
+    expect(await whoami(id)).toEqual({
+      email: null,
+      can_create: false,
+      note: expect.stringMatching(/another account has verified/),
+    });
+  });
+});
+
 describe("a second account", () => {
   const call = async (client: Client, name: string, args: Record<string, unknown>) => {
     const result = await client.callTool({ name, arguments: args });
@@ -244,11 +271,12 @@ describe("a second account", () => {
   };
 
   it("can't create, and is told why", async () => {
-    const client = await connect(await mcpToken({ sub: newId() }));
+    const id = newId();
+    const client = await connect(await mcpToken({ sub: id }));
     const before = await env.DB.prepare("SELECT count(*) AS n FROM artifacts").first();
     const { isError, text } = await call(client, "create", { title: "x", files: [page] });
     expect(isError).toBe(true);
-    expect(text).toMatch(/isn't allowed to create artifacts/);
+    expect(text).toContain(`This account (${id}@example.com) isn't allowed to create artifacts`);
     expect(await env.DB.prepare("SELECT count(*) AS n FROM artifacts").first()).toEqual(before);
   });
 

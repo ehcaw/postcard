@@ -52,6 +52,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
     const { tools } = await (await connect(mode)).listTools();
     expect(tools.map((t) => t.name)).toEqual([
       "create", "edit", "request_upload", "list", "read", "list_versions", "rollback", "delete", "share", "revoke", "set_visibility",
+      "whoami",
     ]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);

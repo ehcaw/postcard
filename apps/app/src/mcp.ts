@@ -32,7 +32,7 @@ import { FORMATS } from "./render";
 import { revoke, share, type Sharing } from "./sharing";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
 import { requestUploads, uploadUrl } from "./uploads";
-import type { User } from "./users";
+import { findEmail, type User } from "./users";
 import { setVisibility } from "./visibility";
 import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
 import { findWarnings } from "./warnings";
@@ -321,6 +321,16 @@ const setVisibilityOutput = z.object({
   note: z.string().describe("What happened, and what to do next. Tell the user"),
 });
 
+const WHOAMI_DESCRIPTION = `Show which Postcard account this connection is signed in to, and whether it can create artifacts.
+
+Use it when the user asks which account they are using, or when an artifact they expect is missing: it may belong to another account.`;
+
+const whoamiOutput = z.object({
+  email: z.string().nullable().describe("The account's verified email address"),
+  can_create: z.boolean().describe("Whether this account may publish artifacts"),
+  note: z.string().optional().describe("Why there is no email address, and what to do. Tell the user"),
+});
+
 export function buildServer(env: Env, user: User): McpServer {
   const server = new McpServer({ name: "postcard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
@@ -475,6 +485,17 @@ export function buildServer(env: Env, user: User): McpServer {
         () => changeVisibility(env, user, input),
       ),
   );
+  server.registerTool(
+    "whoami",
+    {
+      title: "Show account",
+      description: WHOAMI_DESCRIPTION,
+      inputSchema: z.object({}),
+      outputSchema: whoamiOutput,
+      annotations: readOnly,
+    },
+    () => guard("whoami", "Finding the account failed because of a server problem. Try again.", () => whoami(env, user)),
+  );
   return server;
 }
 
@@ -543,7 +564,7 @@ async function create(env: Env, user: User, input: z.output<typeof createInput>)
       return { content: [text(JSON.stringify(output))], structuredContent: output };
     }
     if (result.error === "daily-limit") return dailyLimitFailure(result.resetsAt);
-    if (result.error === "cannot-create") return cannotCreate();
+    if (result.error === "cannot-create") return cannotCreate(env, user);
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
   }
@@ -580,7 +601,7 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
     case "not-creator":
       return refused(result.error);
     case "cannot-create":
-      return cannotCreate();
+      return cannotCreate(env, user);
     case "daily-limit":
       return dailyLimitFailure(result.resetsAt);
     case "conflict":
@@ -606,7 +627,7 @@ async function requestUpload(env: Env, user: User, input: z.output<typeof reques
   }
   switch (result.error) {
     case "cannot-create":
-      return cannotCreate();
+      return cannotCreate(env, user);
     case "invalid":
       return failure(`No uploads were made. Fix these and try again:\n${result.issues.map(formatIssue).join("\n")}`);
     case "daily-limit":
@@ -618,11 +639,28 @@ async function requestUpload(env: Env, user: User, input: z.output<typeof reques
   }
 }
 
-const cannotCreate = () =>
-  failure(
-    "Nothing was published. This account isn't allowed to create artifacts: for now, Postcard's owner turns that on " +
-      "for each account. Trying again won't help. The account can still read artifacts it has access to.",
+async function cannotCreate(env: Env, user: User) {
+  const email = await findEmail(env.DB, user);
+  return failure(
+    `Nothing was published. This account${email ? ` (${email})` : ""} isn't allowed to create artifacts: for now, ` +
+      "Postcard's owner turns that on for each account. Trying again won't help, unless the user meant to connect " +
+      "with another account. The account can still read artifacts it has access to.",
   );
+}
+
+async function whoami(env: Env, user: User) {
+  const email = await findEmail(env.DB, user);
+  const output = {
+    email,
+    can_create: user.canCreate,
+    ...(email === null && {
+      note:
+        "This account has no email address, because another account has verified the one it had. " +
+        "To update it, open any Postcard artifact link in a browser, sign out, and sign in again with this account.",
+    }),
+  };
+  return { content: [text(JSON.stringify(output))], structuredContent: output };
+}
 
 const dailyLimitFailure = (resetsAt: number) =>
   failure(
