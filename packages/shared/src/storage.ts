@@ -5,6 +5,8 @@ export type ManifestEntry = {
   hash: string;
   size: number;
   contentType: string;
+  /** Only for a file rendered at publish: the path of the file it was rendered from. */
+  source?: string;
 };
 
 export type Manifest = {

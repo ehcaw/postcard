@@ -128,6 +128,7 @@ The manifest maps each path to a blob hash, size, and content type. An edit writ
 | `sessions` | `id_hash`, `user_id`, `workos_session_id`, `expires_at` | 3 |
 | `grants` | `artifact_id`, `email`, `user_id`, `created_at` | 3 |
 | `visibility_requests` | `id`, `artifact_id`, `requested_by`, `visibility`, `expires_at` | 3 |
+| `uploads` | `id`, `user_id`, `size`, `hash`, `created_at`, `expires_at` | 4 |
 
 Milestones 1 and 2 used one fixed workspace and user ID. That user is now the owner's account, [linked by hand](docs/workos-setup.md#8-link-the-owners-account) to their WorkOS user. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
 
@@ -145,6 +146,24 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 **Rollback** only moves `current_version_id`, and only if it still names the base version. It creates no version, so the history doesn't show it. All versions share one browser origin, so an old page may find data that a newer one saved.
 
 **Delete** sets `deleted_at` and then writes the R2 marker. If the marker can't be written, the tool says to call it again, which writes it. Rows and files are kept, so a mistake can be undone by hand. There is no restore tool, and permanent cleanup is decided before the closed beta.
+
+### Uploads
+
+Agreed for milestone 4, and not built yet. Uploads are for images, video, fonts, PDFs, and Office files, which can't be sent as text in an MCP call.
+
+1. The agent calls `request_upload`. The App Worker checks `can_create` and the limits, and returns a link for each file: `usepostcard.app/upload/<upload_id>`.
+2. The agent sends each file with `PUT`, for example with `curl -T`. The App Worker checks the size, hashes the file, and stores it at `uploads/<upload_id>`.
+3. The agent passes the `upload_id` in place of `content` in `create` or `edit`. Publishing copies the file into the artifact, and R2 checks the hash.
+
+- **Why not a presigned R2 URL?** The Worker's R2 binding can't make one. The App Worker would need an R2 access key as another secret, and Cloudflare's docs don't say whether a link can limit the upload's size. Files are at most 5 MB, well under the 100 MB that Cloudflare lets a Worker receive, so going through the Worker costs little.
+- **The link is the secret.** It is random, works for one file, and expires after 15 minutes. The route uses no cookies, so like `/mcp` it is handled before the `Origin` check.
+- **Uploads belong to an account.** Someone else's `upload_id` gives the same error as one that doesn't exist.
+- **Cleanup:** an R2 lifecycle rule deletes everything under `uploads/` after a day. An upload can be used more than once until then.
+- **Types** come from the file extension in the published path, as they do for text. HTML and source files (`.md`, and a sheet's `.csv`) must be sent as text, so that they are rendered and checked for warnings.
+- **Files are published as they are.** Photos can contain the place they were taken, so the tool description tells the agent to remove that first.
+- **Some agents can't upload.** The agent must be able to run a command and reach `usepostcard.app`. Without that, small images still work as `data:` URIs.
+
+Limits: 20 uploads per call, and 200 MB per UTC day across all accounts. At worst, that and the text limit would fill the free 10 GB in about five weeks.
 
 ### Iteration results
 
@@ -173,7 +192,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `delete` | `id` | `id`, `title`, `deleted` | 2 |
 | `share`, `revoke` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` | 3 |
 | `set_visibility` | `id`, `visibility` | `url`, `visibility` (what it is now), `confirm_url?`, `note` | 3 |
-| `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
+| `request_upload` | `files` (each a `filename` and `size`) | for each: `upload_id`, `upload_url`, `expires_at` | 4 |
 
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
 - Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do. Edits apply in order, so each sees the result of the ones before. A file can't be in both `edits` and `files`.
@@ -258,12 +277,47 @@ can(user, action, artifact) =
 
 ## Formats
 
-The source file is the truth. Rendering to HTML happens at publish time, and the output is stored alongside the source. The Content Worker then only ever serves files and knows nothing about formats. If a renderer improves, old versions can be rendered again.
+`html` and `markdown` are built. `slides` and `sheet` are agreed for milestone 4, but not built yet.
+
+The source file is the truth. Rendering to HTML happens at publish time, and the output is stored alongside the source. The Content Worker then only ever serves files and knows nothing about formats.
+
+| `format` | Source | Rendered to |
+|---|---|---|
+| `html` | `index.html` and any other files | nothing, served as sent |
+| `markdown` | `index.md`, and other `.md` files | an `.html` file next to each one |
+| `slides` | one `index.md`, split into slides at each `---` line | `index.html` |
+| `sheet` | one `index.csv` | `index.html` |
+
+- **The format is fixed** when the artifact is created. `.md` and `.csv` files in an `html` artifact are still served as they are.
+- **Agents only touch the source.** A rendered file's manifest entry names its source. `read` marks it as rendered, and `edit` refuses to change it and names the source instead. Changing a source renders it again, and deleting it removes its output.
+- **No hand-written `.html` files** in the three new formats, so a rendered file can't overwrite one. Images and other files are allowed.
+- **Raw HTML in Markdown is kept,** scripts included. It needs no sanitizing, because an `html` artifact can already run any script in the same isolated origin.
+- **Links:** external ones open in a new tab, and links to `other.md` point to `other.html`. Warnings are found in the rendered page, but name the source file.
+- **Theme:** always the default one. `edit` keeps a version's old theme files, so Markdown is rendered to plain elements that any version of the theme can style. Slides and sheets need their own CSS and script. These go in the reserved `_theme/` folder, and are written again each time the source is rendered, so they always match it.
+- **The source is visible.** Anyone who can view the page can also get its source file, so slides have no private speaker notes.
+
+**Slides** show one at a time on a computer, with arrow keys and buttons, and as one scrolling column on a phone. Without the script, every slide still shows. There is no fullscreen mode at first: the wrapper would have to allow it for every artifact, and a hostile one could then imitate the whole screen.
+
+**Sheets** are one table. The first row is the header, which stays in view while scrolling. Selecting a heading sorts by that column in the browser, and columns of numbers sort as numbers and align right. A link downloads the CSV. There are no formulas, and a cell starting with `=` is shown as text.
+
+### Rendering cost
+
+Measured on 2026-12-25 with Node on a Mac, using made-up documents. This is rendering only, and **not** Cloudflare's CPU time.
+
+| Source size | Markdown (`marked`) | Markdown (`markdown-it`) | CSV to table |
+| --- | --- | --- | --- |
+| 10 KB | 0.7 ms | 0.6 ms | 0.2 ms |
+| 100 KB | 3.6 ms | 3.1 ms | 0.6 ms |
+| 1 MB | 43 ms | 45 ms | 7 ms (22,500 rows) |
+
+This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms at 1 MB. The rendered page is also larger than its source (about 1.7 times for Markdown, and twice for CSV), and it has to be hashed and scanned too. So normal documents should be fine, and 1 MB ones not. `micromark` took 67 ms at 100 KB, which rules it out.
+
+**Decision:** render at publish with `marked`, which has no dependencies. Accept at most 256 KB of Markdown per call, and 5,000 rows per sheet. Ticket 26 measures this on Cloudflare before the other formats build on it.
 
 ## Limits
 
 - 5 MB per file and 25 MB per version
-- 1 MB of text per `create` or `edit` call. Larger files use presigned uploads, which go straight to R2.
+- 1 MB of text per `create` or `edit` call. From milestone 4, other files are [uploaded](#uploads).
 
 Milestone 2 adds stricter ones, to stay inside the free tier:
 
