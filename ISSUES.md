@@ -208,7 +208,7 @@ Depends on: 13, 14, 15
 - [x] **21.** Finish the viewer and access-denied pages (after 19)
 - [x] **22.** Add `share` and `revoke` (after 20, 21)
 - [x] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
-- [ ] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
+- [x] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
 - [ ] **25.** Prove the milestone (after 24)
 
 Not in this milestone: editing in the browser, a dashboard, an editor role, shared workspaces, and sending email.
@@ -305,8 +305,8 @@ Depends on: 19, 20, 21, 22, 23
 - [x] Link the fixed user to my WorkOS account, by hand in D1
 - [x] Security review of the login, access, and confirmation code
 - [x] Check on the live site that both logins work while Access is still on
-- [ ] Remove the Access application, `src/access.ts`, and its vars
-- [ ] Remove the MCP secret from the code and from Cloudflare
+- [x] Remove the Access application, `src/access.ts`, and its vars
+- [x] Remove the MCP secret from the code and from Cloudflare
 - [x] Setup docs updated, including how to put Access back
 
 **Accept when** my old artifacts open with the new login, the old secret gets a 401, and a signed-out visitor can't open a private artifact.
