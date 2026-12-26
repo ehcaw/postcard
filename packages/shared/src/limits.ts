@@ -12,7 +12,7 @@ export const MAX_VERSION_BYTES = 25 * MiB;
 export const MAX_TEXT_BYTES_PER_CALL = 1 * MiB;
 
 /** Most Markdown (UTF-8 bytes) rendered in one publish call, to limit CPU time. */
-export const MAX_MARKDOWN_BYTES_PER_CALL = 256 * 1024;
+export const MAX_MARKDOWN_BYTES_PER_CALL = 100 * 1024;
 
 /** Longest file path, in characters. */
 export const MAX_PATH_LENGTH = 256;

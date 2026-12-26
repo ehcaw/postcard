@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
-// small edits to a 1 MB page, or for Markdown of 10, 100, and 256 KB (DESIGN.md, "CPU time").
+// small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB (DESIGN.md, "CPU time").
 //
 //   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown]
 //
@@ -27,7 +27,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const KB = 1024;
 // The limit is 1 MiB of text per call, so the largest page leaves room for the theme link.
 const SIZES = { "10 KB": 10 * KB, "100 KB": 100 * KB, "1 MB": 1023 * KB };
-const MARKDOWN_SIZES = { "10 KB": 10 * KB, "100 KB": 100 * KB, "256 KB": 256 * KB };
+const MARKDOWN_SIZES = { "10 KB": 10 * KB, "50 KB": 50 * KB, "100 KB": 100 * KB };
 
 /** A plausible page: markup, prose, inline styles, and links, all different so nothing is reused. */
 function pageOf(bytes) {

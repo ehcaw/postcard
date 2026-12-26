@@ -349,8 +349,9 @@ Not in this milestone: formulas, several sheets, showing Office files, fullscree
 - [x] Warnings name the source file
 - [x] Hand-written `.html` files and `theme: "none"` are refused in this format
 - [x] Rendered files count toward the version size, but not toward the text or file count limits
-- [x] At most 256 KB of Markdown per call
-- [ ] CPU time measured on Cloudflare at 10, 100, and 256 KB (`node scripts/prove/cpu.mjs <token file> 6 markdown`, after deploying), and the limit changed if needed
+- [x] At most 100 KB of Markdown per call (first 256 KB, lowered after measuring)
+- [x] CPU time measured on Cloudflare at 10, 100, and 256 KB, and the limit lowered to 100 KB
+- [ ] CPU time measured on Cloudflare again, with the WebAssembly parser
 
 **Accept when** an agent can publish a Markdown file and change one line of it at the same link, and existing `html` artifacts, including ones with `.md` files, behave as before.
 
