@@ -206,7 +206,7 @@ Depends on: 13, 14, 15
 - [x] **19.** Add web login (after 17, 18)
 - [x] **20.** Add MCP login (after 17, 18)
 - [x] **21.** Finish the viewer and access-denied pages (after 19)
-- [ ] **22.** Add `share` and `revoke` (after 20, 21)
+- [x] **22.** Add `share` and `revoke` (after 20, 21)
 - [ ] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
 - [ ] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
 - [ ] **25.** Prove the milestone (after 24)
@@ -280,10 +280,10 @@ Depends on: 19
 
 Depends on: 20, 21
 
-- [ ] `share` adds a view-only grant for an email address, and returns the link and who has access
-- [ ] A grant for someone without an account is linked at their first verified sign-in
-- [ ] `revoke` removes it, linked or not, and says that an open page can keep working for up to an hour
-- [ ] Sharing or revoking twice is harmless
+- [x] `share` adds a view-only grant for an email address, and returns the link and who has access
+- [x] A grant for someone without an account is linked at their first verified sign-in
+- [x] `revoke` removes it, linked or not, and says that an open page can keep working for up to an hour
+- [x] Sharing or revoking twice is harmless
 
 **Accept when** a new account with the right email can open the artifact, one with another email can't, and after `revoke` a refresh shows the access-denied page.
 

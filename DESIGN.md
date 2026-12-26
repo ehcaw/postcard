@@ -171,7 +171,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `list_versions` | `id`, `cursor?` | versions | 2 |
 | `rollback` | `id`, `version`, `base_version` | `version`, `url` | 2 |
 | `delete` | `id` | `id`, `title`, `deleted` | 2 |
-| `share`, `revoke` | `id`, `email` | `url`, visibility, and who has access | 3 |
+| `share`, `revoke` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` | 3 |
 | `set_visibility` | `id`, `visibility` | current visibility, and a confirmation link if access widens | 3 |
 | `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
 
@@ -238,6 +238,8 @@ can(user, action, artifact) =
 ### Sharing
 
 - A grant is made for an email address, in lowercase. It is linked to the account with that verified address, either right away or at that person's first sign-in.
+- If two accounts have had the same address, it belongs to the one that signed in with it last. A linked grant stays with its account. Sharing with the address again moves the grant to the account that has it now.
+- The results never say whether an address has an account.
 - `share` and `revoke` take effect on the next page load. A page that is already open can keep working for up to an hour, until its token expires. The same goes for making an artifact private again.
 - `share` needs no confirmation click. A misled agent could therefore share an artifact with one wrong address, which we accept because the result lists who has access.
 
