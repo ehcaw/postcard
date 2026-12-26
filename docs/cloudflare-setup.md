@@ -22,7 +22,7 @@ Postcard used to be called Shard. The Worker, database, bucket, and Access names
 2. Create an API token (by hand)
 3. D1 and R2 (**script**, or wrangler)
 4. Wildcard DNS record (**script**, or dashboard)
-5. Cloudflare Access (**script**, or dashboard). Do this **before** the first deploy, so `/a/*` is never public.
+5. Nothing. This was Cloudflare Access, which is [off since ticket 24](#5-cloudflare-access-off-since-ticket-24).
 6. Fill in the wrangler configs from ticket 1
 7. Deploy both Workers. This creates the route `*.pointer.ink/*` and the custom domain `usepostcard.app`.
 8. Check workers.dev and preview URLs are off (**script** `workers` step, or dashboard)
@@ -96,25 +96,23 @@ Checkbox (first half): *Wildcard DNS record and Worker route for `*.pointer.ink`
 
 The route itself (second half of the checkbox) goes in `apps/content`'s wrangler config, and `wrangler deploy` creates it. See [step 6](#6-fill-in-the-wrangler-configs). The pattern `*.pointer.ink/*` doesn't match the apex `pointer.ink`, so the apex has no record and doesn't resolve. That is fine.
 
-## 5. Cloudflare Access on `/a/*`
+## 5. Cloudflare Access (off since ticket 24)
 
-Checkbox: *Cloudflare Access on `usepostcard.app/a/*`, allowing only my email. `/mcp` stays outside it.*
+Until milestone 3, Cloudflare Access stood in front of `usepostcard.app/a/*` and let only the owner in. Now the App Worker decides who can open what (see [DESIGN.md](../DESIGN.md#identity-and-access)).
 
-**First time only (by hand):** open **Zero Trust** in the dashboard. Choose a team name (it becomes `<team>.cloudflareaccess.com`) and the **Free** plan. Cloudflare may ask for a payment method even for the free plan, so that is your call. Under **Settings > Authentication > Login methods**, check that **One-time PIN** is enabled (it is by default). It emails a code to the address you type, so no identity provider is needed.
+**To put it back**, for example because of a hole in our own login, no code change or deploy is needed. It closes every artifact page to everyone but the owner, including public ones. The owner signs in twice: first to Access with an emailed code, then to Postcard.
 
-Then run script step `access`, or go to **Zero Trust > Access > Applications > Add an application > Self-hosted**:
+- **Script:** set `OWNER_EMAIL`, `CLOUDFLARE_ACCOUNT_ID`, and a `CLOUDFLARE_API_TOKEN` with **Access: Apps and Policies > Edit**, then run `scripts/cloudflare-setup.sh access`.
+- **Dashboard:** **Zero Trust > Access > Applications > Add an application > Self-hosted**:
+  - Name: `Shard wrapper`
+  - Session duration: `24h`
+  - Public hostnames: two entries, because `/a/*` doesn't match `/a` itself: `usepostcard.app` with path `a`, and with path `a/*`
+  - Policy: **Allow**, named `Shard owner only`, Include **Emails** `<OWNER_EMAIL>`. Nothing else in Include. Any other rule widens access.
+  - Don't show it in the App Launcher.
 
-- Name: `Shard wrapper`
-- Session duration: `24h`
-- Public hostnames: two entries, because `/a/*` doesn't match `/a` itself:
-  - domain `usepostcard.app`, path `a`
-  - domain `usepostcard.app`, path `a/*`
-- Policy: **Allow**, named `Shard owner only`, Include **Emails** `<OWNER_EMAIL>`. Nothing else in Include. Any other rule widens access.
-- Don't show it in the App Launcher.
+**Don't** add `usepostcard.app` without a path, or `/*`. Either would put `/mcp` behind a login page that MCP clients can't pass. That also means Access doesn't protect `/mcp`. To close that too, remove the custom domain, which takes the whole app offline. Pages that are already open, and content links, keep working for up to an hour.
 
-Because the application only lists `/a` and `/a/*`, every other path, including `/mcp` and `/`, is outside Access. `/mcp` checks its own tokens (tickets 8 and 20). **Don't** add `usepostcard.app` without a path, and don't add `/*`. Either would put `/mcp` behind a login page that MCP clients can't pass.
-
-After saving, open the application and copy its **Application Audience (AUD) Tag**. The script prints it too. Ticket 7 needs the tag and the team domain to verify the `Cf-Access-Jwt-Assertion` header in the Worker. Neither is secret, but keep them as Worker vars rather than hard-coding them.
+**To remove it again**, delete the application `Shard wrapper` under **Zero Trust > Access > Applications**, then the policy `Shard owner only` under **Policies**. Check it with step 3 of the [verification](#verification).
 
 ## 6. Fill in the wrangler configs
 
@@ -164,7 +162,6 @@ Checkbox: *Route `usepostcard.app` to the app Worker.* Use a **Custom Domain** (
 - **It can only affect one hostname.** A custom domain is bound to exactly `usepostcard.app`. A route is a zone-wide pattern, and a loose one (`*usepostcard.app/*`) would capture every subdomain too.
 - **Cloudflare manages the DNS record and certificate.** `wrangler deploy` creates both. With a route you would add a placeholder DNS record by hand and keep it in sync.
 - **The Worker is the origin.** There is no "origin behind the route" to bypass or misconfigure.
-- **Access still applies.** Access runs on the hostname before the Worker, whether it is a route or a custom domain.
 
 Before the first deploy, check that `usepostcard.app` has no DNS record at its apex (script step `dns` checks this when `APP_ZONE_ID` is set). An existing CNAME blocks the custom domain. Custom domains get their own certificate, which appears in public Certificate Transparency logs. That is fine, because `usepostcard.app` is meant to be public.
 
@@ -179,7 +176,7 @@ Check them under **Workers & Pages > (worker) > Settings > Domains & Routes**.
 
 ## 8. Turn off workers.dev and preview URLs
 
-Checkbox: *Turn off `workers.dev` and preview URLs for both Workers, so nothing bypasses Access.*
+Checkbox: *Turn off `workers.dev` and preview URLs for both Workers, so nothing bypasses Access.* Access is gone, but this stays: sign-in only works on `usepostcard.app`, and a second address would get around Access if it is ever put back.
 
 `workers_dev: false` and `preview_urls: false` in both configs (step 6) do this on every deploy. Turning off workers.dev does **not** turn off preview URLs, so both keys are needed. Then confirm:
 
@@ -189,11 +186,9 @@ scripts/cloudflare-setup.sh workers   # checks both Workers, turns off whatever 
 
 The dashboard equivalent: **Workers & Pages > (worker) > Settings > Domains & Routes**. `workers.dev` and **Preview URLs** should both show as disabled. The script uses `POST /accounts/{account_id}/workers/scripts/{name}/subdomain` with `{"enabled": false, "previews_enabled": false}`. Cloudflare marks that endpoint deprecated but it still works, and the wrangler keys are what keep it off.
 
-Why it matters: `shard-app.<you>.workers.dev/a/x` would reach the wrapper with no Access check in front of it. Ticket 7 also verifies the Access JWT in the Worker, as a second layer.
-
 ## Verification
 
-Acceptance: *both hostnames reach their Worker over HTTPS, and `/a/test` asks me to log in.*
+Both hostnames reach their Worker over HTTPS, and a signed-out visitor is asked to sign in.
 
 ```sh
 # 1. App Worker over HTTPS (any status from the Worker is fine; a TLS or 52x error is not)
@@ -203,14 +198,14 @@ curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://usepostca
 curl -sS -o /dev/null -w '%{http_code} %{ssl_verify_result}\n' https://test123.pointer.ink/
 curl -sSv https://anything-else.pointer.ink/ 2>&1 | grep -E 'subject:|issuer:|^< HTTP'
 
-# 3. /a/test is behind Access: expect 302 to <team>.cloudflareaccess.com
+# 3. /a/test asks for a sign-in: expect 403 from the Worker, and no redirect
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://usepostcard.app/a/test
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' https://usepostcard.app/a
 
-# 4. /mcp is NOT behind Access: expect the Worker's own response, no redirect
+# 4. /mcp without a token: expect 401, and no redirect
 curl -sS -o /dev/null -w '%{http_code} %{redirect_url}\n' -X POST https://usepostcard.app/mcp
 
-# 5. Nothing bypasses Access: workers.dev should not resolve to the Worker
+# 5. No second address: workers.dev should not resolve to the Worker
 #    (replace <subdomain> with the account's workers.dev subdomain)
 curl -sS -o /dev/null -w '%{http_code}\n' https://shard-app.<subdomain>.workers.dev/a/test
 ```
@@ -219,8 +214,8 @@ Expected:
 
 1. A status from the Worker (for example `200` or `404`) and `ssl_verify_result` `0`.
 2. The same for any first-level name. The certificate subject or SAN covers `*.pointer.ink`.
-3. `302` to `https://<team>.cloudflareaccess.com/cdn-cgi/access/login/usepostcard.app?...` for both. Opening `https://usepostcard.app/a/test` in a browser shows the Access login page. Signing in with `<OWNER_EMAIL>` reaches the Worker. Any other email is refused.
-4. No redirect to `cloudflareaccess.com`.
+3. `403` for both. In a browser, the page says "Sign-in needed". A `302` to `cloudflareaccess.com` means that Access is on.
+4. `401`.
 5. An error or a Cloudflare 404 page, not the Worker.
 
 When each check passes, tick the matching checkbox in ISSUES.md.
@@ -241,26 +236,14 @@ View tokens are signed with an Ed25519 key pair (see [`packages/shared/src/token
 
 Until step 3 is done, every token fails to verify. Tests don't need either step: each run makes its own throwaway key pair in `vitest.config.ts`. To rotate, repeat all three steps and deploy both Workers. Tokens signed with the old key stop working, and they last an hour at most anyway.
 
-## MCP secret (ticket 8)
+## MCP secret (removed in ticket 24)
 
-This is the old way in. People now [sign in](workos-setup.md#7-connect-claude-code), and the secret goes away in ticket 24. Until then, anyone who has it can act as the owner. Done on 2026-12-23. To set it up again:
+Before there was sign-in, `/mcp` took one shared secret. The code no longer reads it. If the App Worker still has it, delete it, and remove any client that uses it:
 
-1. Generate a secret and keep it in your password manager: `openssl rand -hex 32`
-2. Store it on the **app Worker only**, pasting it when asked:
-
-   ```sh
-   pnpm --filter @postcard/app exec wrangler secret put MCP_SECRET
-   ```
-
-3. Connect Claude Code, for your user only. Don't use `--scope project`, which would write the secret into the repo:
-
-   ```sh
-   read -rs MCP_SECRET   # paste the secret, then press Enter
-   claude mcp add --scope user --transport http postcard https://usepostcard.app/mcp \
-     --header "Authorization: Bearer $MCP_SECRET"
-   ```
-
-Without step 2, `/mcp` only accepts sign-ins. To rotate, repeat all three steps (run `claude mcp remove postcard` first).
+```sh
+pnpm --filter @postcard/app exec wrangler secret delete MCP_SECRET
+claude mcp remove postcard   # then connect again, as in docs/workos-setup.md
+```
 
 ## Current setup
 
@@ -271,8 +254,7 @@ Done on 2026-12-21. Everything below passed the [verification](#verification) ch
 | Content domain | `pointer.ink` (registered at Namecheap, DNS on Cloudflare) |
 | App domain | `usepostcard.app` (DNS on Cloudflare). Until 2026-12-25 the app was at `shard.wache.dev`. |
 | D1 `database_id` | `3c21af1b-b8eb-48c2-822d-72875119330a` |
-| Access team domain | `wispy-fire-c761.cloudflareaccess.com` |
-| Access AUD tag (ticket 7) | `957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66` |
+| Access team domain | `wispy-fire-c761.cloudflareaccess.com` (no application since ticket 24) |
 
 The Worker routes come from the wrangler configs. Merges to `main` deploy them (next section). To deploy by hand, use `pnpm deploy:app` and `pnpm deploy:content`.
 
@@ -292,4 +274,4 @@ The app deploy never applies D1 migrations. If one is pending it stops before de
 
 ## Rollback
 
-Everything here can be undone in the dashboard: delete the Access application and policy, the DNS record, the R2 bucket (it must be empty), and the D1 database (`npx wrangler d1 delete shard`). Remove a route or custom domain by deleting it from the config and redeploying, or under **Domains & Routes**.
+Everything here can be undone in the dashboard: delete the DNS record, the R2 bucket (it must be empty), and the D1 database (`npx wrangler d1 delete shard`). Remove a route or custom domain by deleting it from the config and redeploying, or under **Domains & Routes**.

@@ -1,14 +1,11 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { randomId } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deleteArtifact } from "../src/delete";
 import { publish } from "../src/publish";
-import { startSession } from "../src/sessions";
-import type { User } from "../src/users";
 import { confirmRequest, setVisibility } from "../src/visibility";
-import { accessHeaders, mockAccessKeys } from "./access-login";
-import { grant, newUser, owner } from "./users";
+import { connect, ownerAuth } from "./mcp-client";
+import { grant, newUser, owner, signedIn } from "./users";
 
 const ORIGIN = "https://usepostcard.app";
 
@@ -25,16 +22,6 @@ async function create(title = "Launch page") {
 
 type Output = { url: string; visibility: string; confirm_url?: string; note: string };
 
-async function connect() {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
-      requestInit: { headers: { authorization: `Bearer ${env.MCP_SECRET}` } },
-      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-    }),
-  );
-  return client;
-}
 const set = async (id: string, visibility: string) =>
   (await (await connect()).callTool({ name: "set_visibility", arguments: { id, visibility } })).structuredContent as Output;
 
@@ -47,7 +34,6 @@ async function ask(id: string, visibility = "unlisted") {
 
 const visibilityOf = async (id: string) =>
   (await env.DB.prepare("SELECT visibility FROM artifacts WHERE id = ?").bind(id).first<{ visibility: string }>())!.visibility;
-const signedIn = async (user: User) => ({ cookie: (await startSession(env.DB, user.id, "session_x")).split(";")[0]! });
 
 async function visit(path: string, headers: Record<string, string>, method = "GET") {
   const res = await exports.default.fetch(`${ORIGIN}${path}`, {
@@ -191,10 +177,9 @@ describe("a confirmation that is refused", () => {
   });
 
   it("without a web session, whatever else is sent", async () => {
-    mockAccessKeys();
     const id = await create();
     const path = await ask(id);
-    for (const headers of [{}, { authorization: `Bearer ${env.MCP_SECRET}` }, await accessHeaders()] as Record<string, string>[]) {
+    for (const headers of [{}, await ownerAuth()] as Record<string, string>[]) {
       await expectRefused(path, headers, 403);
     }
     expect((await visit(path, {})).html).toContain(`/auth/login?return_to=${encodeURIComponent(path)}`);

@@ -9,7 +9,7 @@ claude mcp add --scope user --transport http postcard https://usepostcard.app/mc
 claude mcp login postcard
 ```
 
-The second command opens the browser to sign in. Until ticket 24, the owner uses the [old secret](docs/cloudflare-setup.md#mcp-secret-ticket-8) instead, because signing in makes a separate account. Only accounts that the owner has allowed can create artifacts. To try this against a local server, see [docs/workos-setup.md](docs/workos-setup.md#7-connect-claude-code).
+The second command opens the browser to sign in. Only accounts that the owner has allowed can create artifacts. To try this against a local server, see [docs/workos-setup.md](docs/workos-setup.md#7-connect-claude-code).
 
 ## Layout
 
@@ -39,4 +39,4 @@ Tests run inside the Workers runtime with [`@cloudflare/vitest-plugin`](https://
 
 After changing a `wrangler.jsonc`, regenerate the binding types with `pnpm types` and commit the updated `worker-configuration.d.ts`.
 
-The Wrangler configs point at the real D1 database, R2 bucket, and routes, set up as in [docs/cloudflare-setup.md](docs/cloudflare-setup.md). `wrangler dev` still uses local storage only. If `apps/app/migrations` has new files, apply them to the real database before deploying: `pnpm --filter @postcard/app exec wrangler d1 migrations apply shard --remote`. Merging to `main` deploys each Worker whose files changed ([.github/workflows](.github/workflows)). The app deploy stops if a migration is pending. To deploy by hand, use `pnpm deploy:app` and `pnpm deploy:content`. Both configs set `workers_dev` and `preview_urls` to `false`, so nothing can bypass Cloudflare Access.
+The Wrangler configs point at the real D1 database, R2 bucket, and routes, set up as in [docs/cloudflare-setup.md](docs/cloudflare-setup.md). `wrangler dev` still uses local storage only. If `apps/app/migrations` has new files, apply them to the real database before deploying: `pnpm --filter @postcard/app exec wrangler d1 migrations apply shard --remote`. Merging to `main` deploys each Worker whose files changed ([.github/workflows](.github/workflows)). The app deploy stops if a migration is pending. To deploy by hand, use `pnpm deploy:app` and `pnpm deploy:content`. Both configs set `workers_dev` and `preview_urls` to `false`, so each Worker has only its own address.

@@ -5,13 +5,13 @@
 # script can be run again safely. --dry-run makes read-only API calls and
 # prints the writes it would make.
 #
-# Steps (run in this order by default):
+# Steps (d1, r2, and dns run by default):
 #   d1       Create the D1 database ($D1_NAME, default "shard").
 #   r2       Create the private R2 bucket ($R2_BUCKET, default "shard-files").
 #   dns      Create the proxied wildcard record  AAAA *.$CONTENT_DOMAIN -> 100::
 #            in the content zone, and check that $APP_HOSTNAME has no DNS
 #            record that would block a Worker custom domain.
-#   access   Create (or update) a reusable Access allow policy for $OWNER_EMAIL
+#   access   (opt-in, off since ticket 24) Create (or update) a reusable Access allow policy for $OWNER_EMAIL
 #            and a self-hosted Access application on $APP_HOSTNAME/a and
 #            $APP_HOSTNAME/a/*. /mcp and everything else stays outside it.
 #   workers  (opt-in, run after both Workers are deployed) turn off workers.dev
@@ -54,8 +54,8 @@
 #
 # Usage:
 #   scripts/cloudflare-setup.sh [--dry-run] [step ...]
-#   scripts/cloudflare-setup.sh --dry-run            # plan d1 r2 dns access
-#   scripts/cloudflare-setup.sh                      # apply d1 r2 dns access
+#   scripts/cloudflare-setup.sh --dry-run            # plan d1 r2 dns
+#   scripts/cloudflare-setup.sh                      # apply d1 r2 dns
 #   scripts/cloudflare-setup.sh workers              # after both Workers are deployed
 #
 # Requires: bash, curl, jq.
@@ -248,7 +248,7 @@ do_access() {
   if (( ! DRY_RUN )); then
     local aud
     aud="$(api GET "$acct/apps/$app_id" | jq -r '.result.aud // empty')"
-    log "-> Application Audience (AUD) tag: $aud (ticket 7 verifies the Access JWT against it)."
+    log "-> Application Audience (AUD) tag: $aud (nothing uses it now; see docs/cloudflare-setup.md)."
   fi
   log "-> /mcp, / and every path outside /a stay outside Access."
 }
@@ -286,7 +286,7 @@ while (( $# )); do
   esac
   shift
 done
-(( ${#STEPS[@]} )) || STEPS=(d1 r2 dns access)
+(( ${#STEPS[@]} )) || STEPS=(d1 r2 dns)
 
 command -v curl >/dev/null || die "curl is required"
 command -v jq >/dev/null || die "jq is required"

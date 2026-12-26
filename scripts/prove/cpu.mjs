@@ -4,9 +4,9 @@
 //
 //   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit]
 //
-// The token file holds an OAuth access token for /mcp, from an account that can create, or
-// MCP_SECRET. Access tokens last about 5 minutes, so the file is read again for every
-// call: put a new token in it to keep a long run going.
+// The token file holds an OAuth access token for /mcp, from an account that can
+// create. Access tokens last about 5 minutes, so the file is read again for every call:
+// put a new token in it to keep a long run going.
 //
 // Publishes real artifacts titled "CPU test <size>" to the live site, and reads each
 // call's CPU time from `wrangler tail`, which uses wrangler's login. "edit" publishes one

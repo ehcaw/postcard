@@ -1,20 +1,13 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { importTokenPublicKey, verifyToken } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { publish } from "../src/publish";
 import { listVersions } from "../src/versions";
-import { accessHeaders, mockAccessKeys } from "./access-login";
-import { owner } from "./users";
+import { connect } from "./mcp-client";
+import { owner, signedIn } from "./users";
 
 async function call(name: string, args: Record<string, unknown>) {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("https://usepostcard.app/mcp"), {
-      requestInit: { headers: { authorization: `Bearer ${env.MCP_SECRET}` } },
-      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-    }),
-  );
+  const client = await connect();
   return client.callTool({ name, arguments: args });
 }
 
@@ -43,7 +36,7 @@ async function edit(artifactId: string, baseVersionId: string, content: string) 
 
 /** The version that the share link shows. */
 async function shownVersion(id: string, contentId: string) {
-  const res = await exports.default.fetch(`https://usepostcard.app/a/${id}`, { headers: await accessHeaders() });
+  const res = await exports.default.fetch(`https://usepostcard.app/a/${id}`, { headers: await signedIn(owner) });
   const token = /\/t\/([^/]+)\//.exec(await res.text())![1]!;
   const { kty, crv, x } = JSON.parse(env.TOKEN_PRIVATE_KEY);
   const verified = await verifyToken(await importTokenPublicKey(JSON.stringify({ kty, crv, x })), token, contentId);
@@ -55,10 +48,6 @@ const versionRows = async (id: string) =>
 const liveVersion = (id: string) =>
   env.DB.prepare("SELECT current_version_id FROM artifacts WHERE id = ?").bind(id).first("current_version_id");
 const markDeleted = (id: string) => env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(id).run();
-
-beforeEach(() => {
-  mockAccessKeys();
-});
 
 describe("list_versions", () => {
   it("returns only this artifact's versions, newest first, and marks the live one", async () => {

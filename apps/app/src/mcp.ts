@@ -3,8 +3,7 @@
  *
  * Stateless: every request carries a bearer token and gets a fresh server
  * instance. The SDK's handler checks neither credentials nor Origin, so both
- * are checked here first. /mcp is outside Cloudflare Access, which makes the
- * token its only guard.
+ * are checked here first.
  */
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import {

@@ -3,7 +3,7 @@ import { wrapperCsp } from "@postcard/shared";
 import { FONTS } from "./theme";
 import css from "./theme/theme.css";
 
-/** Outside /a/, so the fonts load for everyone while Cloudflare Access guards that. */
+/** Outside /a/, so the fonts load for everyone even if Cloudflare Access is put in front of that. */
 const FONT_FOLDER = "/_theme/";
 
 /** The font at this path, or null if there is none. */

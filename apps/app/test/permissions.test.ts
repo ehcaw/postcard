@@ -6,10 +6,10 @@ import { listArtifacts, openVersion } from "../src/library";
 import { ACTIONS, authorize, can, type Access, type Action, type Visibility } from "../src/permissions";
 import { publish } from "../src/publish";
 import { revoke, share } from "../src/sharing";
-import { findOwner, type User } from "../src/users";
+import { signInUser, type User } from "../src/users";
 import { setVisibility } from "../src/visibility";
 import { listVersions, rollback } from "../src/versions";
-import { grant, newUser, owner } from "./users";
+import { grant, newUser, owner, OWNER_WORKOS_ID } from "./users";
 
 const person = (id: string): User => ({ id, workspaceId: "same-workspace", canCreate: true });
 
@@ -160,13 +160,14 @@ describe("access in storage", () => {
 });
 
 describe("migration", () => {
-  it("makes the fixed user a normal account that can create, with no email address", async () => {
+  it("makes the fixed user a normal account that can create, and keeps it when it is linked and signs in", async () => {
     expect(owner).toEqual({ id: "u0000000000000000001", workspaceId: "w0000000000000000001", canCreate: true });
-    expect(await env.DB.prepare("SELECT email, workos_user_id FROM users WHERE id = ?").bind(owner.id).first()).toEqual({
-      email: null,
-      workos_user_id: null,
+    const { id } = await artifact();
+    expect(await signInUser(env.DB, OWNER_WORKOS_ID, "Owner@example.com")).toEqual(owner);
+    expect((await authorize(env.DB, owner, "delete", id)).ok).toBe(true);
+    expect(await env.DB.prepare("SELECT id FROM users WHERE email = 'owner@example.com'").all()).toMatchObject({
+      results: [{ id: owner.id }],
     });
-    expect(await findOwner(env.DB)).toEqual(owner);
   });
 
   it("refuses emails that aren't lowercase, and requests that would make an artifact private", async () => {

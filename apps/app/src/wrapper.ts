@@ -5,19 +5,17 @@
  * iframe on the artifact's own subdomain. It has no scripts.
  */
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
-import { hasAccessLogin } from "./access";
 import { accountForm, signInLink, switchForm } from "./login";
 import { escapeHtml, message, page } from "./page";
 import { authorize } from "./permissions";
 import { findSession } from "./sessions";
-import { findOwner } from "./users";
 
 /**
  * For anyone who can't view the artifact. This knows only the URL and the login, not whether the
- * artifact exists, so a private one can't be told from a missing one.
+ * artifact exists, so a private one can't be told from a missing one. `email` is undefined when signed out.
  */
-function refused(env: Env, path: string, signedIn: boolean, email: string | undefined): Response {
-  if (!signedIn) {
+function refused(env: Env, path: string, email: string | undefined): Response {
+  if (email === undefined) {
     return message(
       env, 403, "Sign-in needed", "You need to sign in to open this page.", signInLink(path, "Sign in"),
     );
@@ -27,7 +25,7 @@ function refused(env: Env, path: string, signedIn: boolean, email: string | unde
     404,
     "Artifact not found",
     "It may have been deleted, the link may be incomplete, or this account may not have access.",
-    email === undefined ? "" : switchForm(email, path),
+    switchForm(email, path),
   );
 }
 
@@ -39,13 +37,10 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
       res.headers.set("allow", "GET, HEAD");
       return res;
     }
-    // A web login wins, so that it can be tried while Access is still on (ticket 24). Access only lets the owner in.
     const session = await findSession(env.DB, request);
-    const user = session?.user ?? ((await hasAccessLogin(request, env)) ? await findOwner(env.DB) : null);
-
-    const found = await authorize(env.DB, user, "view", url.pathname.slice("/a/".length).replace(/\/$/, ""));
+    const found = await authorize(env.DB, session?.user ?? null, "view", url.pathname.slice("/a/".length).replace(/\/$/, ""));
     if (!found.ok || !found.artifact.liveVersionId) {
-      return refused(env, url.pathname, user !== null, session?.email);
+      return refused(env, url.pathname, session?.email);
     }
 
     const { artifact } = found;

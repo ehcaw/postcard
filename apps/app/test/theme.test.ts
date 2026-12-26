@@ -1,10 +1,10 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { blobKey, manifestKey, type Manifest } from "@postcard/shared";
-import { env, exports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { linkTheme } from "../src/theme";
 import css from "../src/theme/theme.css";
 import { findWarnings, MAX_WARNINGS } from "../src/warnings";
+import { connect } from "./mcp-client";
 
 const FONTS = [
   "aileron-italic.woff2", "aileron-regular.woff2", "aileron-semibold.woff2", "aileron-semibolditalic.woff2",
@@ -20,13 +20,7 @@ type Result = {
 };
 
 async function create(args: Record<string, unknown>): Promise<Result> {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL("https://usepostcard.app/mcp"), {
-      requestInit: { headers: { authorization: `Bearer ${env.MCP_SECRET}` } },
-      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-    }),
-  );
+  const client = await connect();
   return (await client.callTool({ name: "create", arguments: { title: "x", ...args } })) as Result;
 }
 
