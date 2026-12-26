@@ -1,4 +1,3 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { randomId } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
@@ -7,6 +6,7 @@ import { publish } from "../src/publish";
 import { startSession } from "../src/sessions";
 import { share } from "../src/sharing";
 import { signInUser, type User } from "../src/users";
+import { connect } from "./mcp-client";
 import { owner } from "./users";
 
 const ORIGIN = "https://usepostcard.app";
@@ -22,13 +22,7 @@ type Output = { url: string; visibility: string; shared_with: string[]; note: st
 
 /** Calls a tool as the owner, with a real MCP client. */
 async function call(name: "share" | "revoke", id: string, email: string) {
-  const client = new Client({ name: "test", version: "1" });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(`${ORIGIN}/mcp`), {
-      requestInit: { headers: { authorization: `Bearer ${env.MCP_SECRET}` } },
-      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-    }),
-  );
+  const client = await connect();
   const result = await client.callTool({ name, arguments: { id, email } });
   return { isError: result.isError === true, text: JSON.stringify(result.content), output: result.structuredContent as Output };
 }

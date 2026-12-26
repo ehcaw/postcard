@@ -1,10 +1,9 @@
 import { importTokenPublicKey, verifyToken } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { publish } from "../src/publish";
-import { startSession } from "../src/sessions";
-import { accessHeaders, accessJwt, mockAccessKeys, otherPair } from "./access-login";
-import { grant, newUser, owner } from "./users";
+import { signJwt } from "./jwt";
+import { grant, newUser, owner, signedIn } from "./users";
 
 const open = (path: string, headers: Record<string, string>, method = "GET") =>
   exports.default.fetch(`https://usepostcard.app${path}`, { headers, method });
@@ -19,15 +18,10 @@ async function create(title = "My page") {
   return result;
 }
 
-let keysFetch: ReturnType<typeof mockAccessKeys>;
-beforeEach(() => {
-  keysFetch = mockAccessKeys();
-});
-
 describe("wrapper page /a/<id>", () => {
   it("shows the live version in a sandboxed iframe with a valid token", async () => {
     const artifact = await create();
-    const res = await open(`/a/${artifact.artifactId}`, await accessHeaders());
+    const res = await open(`/a/${artifact.artifactId}`, await signedIn(owner));
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("content-security-policy")).toContain("frame-src https://*.pointer.ink blob: data:;");
@@ -69,7 +63,7 @@ describe("wrapper page /a/<id>", () => {
 
   it("escapes the title", async () => {
     const { artifactId } = await create(`</title><script>alert("x")</script>`);
-    const html = await (await open(`/a/${artifactId}`, await accessHeaders())).text();
+    const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
     expect(html).not.toContain("<script");
     expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)");
   });
@@ -78,23 +72,20 @@ describe("wrapper page /a/<id>", () => {
     const { artifactId } = await create();
     await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(artifactId).run();
     for (const path of ["/a", "/a/", "/a/nope", `/a/${"z".repeat(20)}`, `/a/${artifactId}`, `/a/${artifactId}/x`]) {
-      const res = await open(path, await accessHeaders());
+      const res = await open(path, await signedIn(owner));
       expect(res.status, path).toBe(404);
       expect(await res.text()).toContain("Artifact not found");
     }
   });
 
   it("refuses writes", async () => {
-    expect((await open("/a/x", { ...(await accessHeaders()), origin: "https://usepostcard.app" }, "POST")).status).toBe(405);
+    expect((await open("/a/x", { ...(await signedIn(owner)), origin: "https://usepostcard.app" }, "POST")).status).toBe(405);
   });
 });
 
 describe("visibility", () => {
   const setVisibility = (id: string, visibility: string) =>
     env.DB.prepare("UPDATE artifacts SET visibility = ? WHERE id = ?").bind(visibility, id).run();
-  const signedIn = async (user: { id: string }) => ({
-    cookie: (await startSession(env.DB, user.id, "session_x")).split(";")[0]!,
-  });
   /** Everything a visitor can see, without the ID they asked for. */
   const seen = async (id: string, headers: Record<string, string>) => {
     const res = await open(`/a/${id}`, headers);
@@ -136,6 +127,14 @@ describe("visibility", () => {
     expect(html).not.toContain("<form");
   });
 
+  it("ignores a Cloudflare Access login", async () => {
+    const { artifactId } = await create();
+    const jwt = await signJwt({ iss: "https://team.cloudflareaccess.com", aud: ["x"], exp: Date.now() });
+    const res = await open(`/a/${artifactId}`, { "cf-access-jwt-assertion": jwt, cookie: `CF_Authorization=${jwt}` });
+    expect(res.status).toBe(403);
+    expect(await res.text()).not.toContain("My page");
+  });
+
   it("keeps all but public artifacts out of search engines", async () => {
     const { artifactId } = await create();
     for (const [visibility, robots] of [["private", "noindex"], ["unlisted", "noindex"], ["public", null]] as const) {
@@ -169,49 +168,5 @@ describe("visibility", () => {
     vi.restoreAllMocks();
     expect(res.status).toBe(503);
     expect(await res.text()).not.toContain("<iframe");
-  });
-});
-
-describe("Access login check", () => {
-  const now = Math.floor(Date.now() / 1000);
-
-  it("refuses a private artifact with no login", async () => {
-    const { artifactId } = await create();
-    const res = await open(`/a/${artifactId}`, {});
-    expect(res.status).toBe(403);
-    expect(await res.text()).not.toContain("My page");
-    expect(keysFetch).not.toHaveBeenCalled();
-  });
-
-  it.each<[string, () => Promise<string>]>([
-    ["garbage", async () => "a.b.c"],
-    ["an expired login", () => accessJwt({ exp: now - 10 })],
-    ["a login with no expiry", () => accessJwt({ exp: undefined })],
-    ["a login that isn't valid yet", () => accessJwt({ nbf: now + 3600 })],
-    ["another Access application", () => accessJwt({ aud: ["other"] })],
-    ["another team", () => accessJwt({ iss: "https://evil.cloudflareaccess.com" })],
-    ["another signing key", () => accessJwt({}, { key: otherPair.privateKey })],
-    ["an unknown key ID", () => accessJwt({}, { header: { kid: "k2" } })],
-    ["alg none", () => accessJwt({}, { header: { alg: "none" } })],
-    ["altered claims", async () => {
-      const [h, , s] = (await accessJwt()).split(".");
-      const [, body] = (await accessJwt({ exp: now + 99999 })).split(".");
-      return `${h}.${body}.${s}`;
-    }],
-  ])("refuses %s", async (_name, jwt) => {
-    expect((await open("/a/x", { "cf-access-jwt-assertion": await jwt() })).status).toBe(403);
-  });
-
-  it("caches keys, and limits refetches for unknown key IDs", async () => {
-    await open("/a/x", await accessHeaders());
-    await open("/a/x", await accessHeaders());
-    for (let i = 0; i < 3; i++) await open("/a/x", await accessHeaders({}, { header: { kid: `bad${i}` } }));
-    expect(keysFetch).toHaveBeenCalledTimes(1);
-  });
-
-  it("fails closed when the keys can't be loaded", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    keysFetch.mockImplementation(async () => new Response("no", { status: 500 }));
-    expect((await open("/a/x", await accessHeaders())).status).toBe(503);
   });
 });

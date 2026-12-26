@@ -1,4 +1,4 @@
-import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import type { Client } from "@modelcontextprotocol/client";
 import { ID_PATTERN, MAX_VERSIONS_PER_DAY, blobKey, deletedKey, manifestKey, randomId, type Manifest } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -6,24 +6,14 @@ import { textContentType } from "../src/content-type";
 import { LIST_PAGE_SIZE, listArtifacts, type ArtifactPage } from "../src/library";
 import { handleMcp } from "../src/mcp";
 import { freeContentId, publish } from "../src/publish";
-import { accessHeaders, mockAccessKeys } from "./access-login";
-import { owner } from "./users";
+import { connect as connectOwner, ownerAuth } from "./mcp-client";
+import { owner, signedIn } from "./users";
 
 const URL_ = "https://usepostcard.app/mcp";
-const auth = { authorization: `Bearer ${env.MCP_SECRET}` };
 const MODERN = "2026-07-28";
 
-/** A real MCP client, talking to the Worker. */
-async function connect(mode: "legacy" | { pin: string }): Promise<Client> {
-  const client = new Client({ name: "test", version: "1" }, { versionNegotiation: { mode } });
-  await client.connect(
-    new StreamableHTTPClientTransport(new URL(URL_), {
-      requestInit: { headers: auth },
-      fetch: (input, init) => exports.default.fetch(new Request(input, init)),
-    }),
-  );
-  return client;
-}
+/** With the protocol version that the client asks for. */
+const connect = (mode: "legacy" | { pin: string }) => connectOwner({ versionNegotiation: { mode } });
 
 type Created = { id: string; url: string; version: string; warnings: string[] };
 const page = { path: "index.html", content: "<h1>hi</h1>" };
@@ -38,43 +28,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("/mcp secret", () => {
-  const list = { jsonrpc: "2.0", id: 1, method: "tools/list" };
-  const post = (headers: Record<string, string>, overrides?: Partial<Env>) =>
+it("refuses browser pages on other sites, even with a valid token", async () => {
+  const post = async (origin: string) =>
     handleMcp(
       new Request(URL_, {
         method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers },
-        body: JSON.stringify(list),
+        headers: {
+          ...(await ownerAuth()), origin, "content-type": "application/json", accept: "application/json, text/event-stream",
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
       }),
-      { ...env, ...overrides } as Env,
+      env,
     );
-
-  it("accepts the right secret", async () => {
-    expect((await post(auth)).status).toBe(200);
-  });
-
-  it.each<[string, Record<string, string>]>([
-    ["no secret", {}],
-    ["a wrong secret", { authorization: "Bearer wrong" }],
-    ["a prefix of the secret", { authorization: auth.authorization.slice(0, -1) }],
-    ["another scheme", { authorization: `Basic ${env.MCP_SECRET}` }],
-    ["an empty secret", { authorization: "Bearer " }],
-  ])("refuses %s", async (_name, headers) => {
-    const res = await post(headers);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("www-authenticate")).toMatch(/^Bearer .*resource_metadata="/);
-  });
-
-  it("can't be used if it is missing or too short", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await post({ authorization: "Bearer undefined" }, { MCP_SECRET: undefined })).status).toBe(401);
-    expect((await post({ authorization: "Bearer short" }, { MCP_SECRET: "short" })).status).toBe(401);
-  });
-
-  it("refuses browser pages on other sites, even with the secret", async () => {
-    expect((await post({ ...auth, origin: "https://evil.example" })).status).toBe(403);
-  });
+  expect((await post("https://usepostcard.app")).status).toBe(200);
+  expect((await post("https://evil.example")).status).toBe(403);
 });
 
 describe.each<[string, "legacy" | { pin: string }]>([
@@ -157,7 +124,7 @@ describe("create errors", () => {
     const res = await handleMcp(
       new Request(URL_, {
         method: "POST",
-        headers: { ...auth, "content-type": "application/json", accept: "application/json, text/event-stream" },
+        headers: { ...(await ownerAuth()), "content-type": "application/json", accept: "application/json, text/event-stream" },
         body: JSON.stringify({
           jsonrpc: "2.0", id: 1, method: "tools/call",
           params: { name: "create", arguments: { title: "x", files: [page] } },
@@ -370,8 +337,7 @@ describe("delete", () => {
   });
 
   it("removes the artifact from every tool and its link, but keeps its rows, files, and name", async () => {
-    mockAccessKeys();
-    const open = async () => (await exports.default.fetch(made.url, { headers: await accessHeaders() })).status;
+    const open = async () => (await exports.default.fetch(made.url, { headers: await signedIn(owner) })).status;
     const made = await create("Delete me");
     const other = await create("Keep me");
     expect(await open()).toBe(200);

@@ -50,11 +50,10 @@ async function startWorkers() {
   const token = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const [priv, pub] = await Promise.all([jwk(token.privateKey), jwk(token.publicKey)]);
   const rsa = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) };
-  // Signs both logins: Access for the web, and AuthKit for MCP.
+  // Signs the MCP login, as AuthKit does.
   const login = await crypto.subtle.generateKey(rsa, true, ["sign", "verify"]);
   const loginPub = await jwk(login.publicKey);
 
-  const team = "test-team.example";
   const authkit = "test-authkit.example";
   const b64 = (v) => Buffer.from(v).toString("base64url");
   const sign = async (claims) => {
@@ -62,7 +61,6 @@ async function startWorkers() {
     const unsigned = [{ alg: "RS256", kid: "k" }, { ...claims, exp }].map((part) => b64(JSON.stringify(part))).join(".");
     return `${unsigned}.${b64(await crypto.subtle.sign(rsa, login.privateKey, Buffer.from(unsigned)))}`;
   };
-  const accessJwt = await sign({ iss: `https://${team}`, aud: ["test"] });
   const mcpToken = await sign({ iss: `https://${authkit}`, aud: `https://${APP}/mcp`, sub: "user_prove" });
 
   const worker = (name, bindings, extra = {}) => {
@@ -91,10 +89,10 @@ async function startWorkers() {
     workers: [
       worker(
         "app",
-        { ACCESS_TEAM_DOMAIN: team, ACCESS_AUD: "test", AUTHKIT_DOMAIN: authkit, TOKEN_PRIVATE_KEY: JSON.stringify({ kty: priv.kty, crv: priv.crv, x: priv.x, d: priv.d }) },
+        { AUTHKIT_DOMAIN: authkit, TOKEN_PRIVATE_KEY: JSON.stringify({ kty: priv.kty, crv: priv.crv, x: priv.x, d: priv.d }) },
         {
           d1Databases: { DB: "db" },
-          // Stands in for the key sets of Access and AuthKit. The Worker's own login checks run as usual.
+          // Stands in for the key set of AuthKit. The Worker's own login check runs as usual.
           outboundService: () => Response.json({ keys: [{ kid: "k", kty: loginPub.kty, n: loginPub.n, e: loginPub.e }] }),
         },
       ),
@@ -109,9 +107,14 @@ async function startWorkers() {
     const sql = readFileSync(join(dir, file), "utf8").replace(/--.*$/gm, "");
     for (const statement of sql.split(";").map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
   }
-  // The Access login stands for the owner, so the MCP login must be the owner's too.
-  await db.prepare("UPDATE users SET workos_user_id = 'user_prove' WHERE id = 'u0000000000000000001'").run();
-  return { app: await mf.getWorker("app"), content: await mf.getWorker("content"), mcpToken, accessJwt };
+  // The MCP login and the web session are both the owner's.
+  const owner = "u0000000000000000001";
+  await db.prepare("UPDATE users SET workos_user_id = 'user_prove' WHERE id = ?").bind(owner).run();
+  const session = b64(crypto.getRandomValues(new Uint8Array(32)));
+  const hash = b64(new Uint8Array(await crypto.subtle.digest("SHA-256", Buffer.from(session))));
+  await db.prepare("INSERT INTO sessions (id_hash, user_id, workos_session_id, expires_at) VALUES (?, ?, 'session_prove', ?)")
+    .bind(hash, owner, Date.now() + 3600_000).run();
+  return { app: await mf.getWorker("app"), content: await mf.getWorker("content"), mcpToken, cookie: `__Host-session=${session}` };
 }
 
 async function publish({ app, mcpToken }, folder) {
@@ -158,7 +161,7 @@ async function startNetwork(workers) {
       const target = host === APP ? workers.app : host.endsWith(".pointer.ink") ? workers.content : null;
       if (!target) return void res.writeHead(404).end();
       const headers = Object.fromEntries(Object.entries(req.headers).filter(([k]) => !/^(connection|host|upgrade.*|accept-encoding)$/.test(k)));
-      if (host === APP) headers["cf-access-jwt-assertion"] = workers.accessJwt;
+      if (host === APP) headers.cookie = workers.cookie;
       const out = await target.fetch(`https://${host}${req.url}`, { method: req.method, headers, redirect: "manual" });
       const body = Buffer.from(await out.arrayBuffer());
       const outHeaders = Object.fromEntries(out.headers);

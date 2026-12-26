@@ -302,12 +302,12 @@ Depends on: 20, 21
 
 Depends on: 19, 20, 21, 22, 23
 
-- [ ] Link the fixed user to my WorkOS account, by hand in D1
-- [ ] Security review of the login, access, and confirmation code
-- [ ] Check on the live site that both logins work while Access is still on
+- [x] Link the fixed user to my WorkOS account, by hand in D1
+- [x] Security review of the login, access, and confirmation code
+- [x] Check on the live site that both logins work while Access is still on
 - [ ] Remove the Access application, `src/access.ts`, and its vars
 - [ ] Remove the MCP secret from the code and from Cloudflare
-- [ ] Setup docs updated, including how to put Access back
+- [x] Setup docs updated, including how to put Access back
 
 **Accept when** my old artifacts open with the new login, the old secret gets a 401, and a signed-out visitor can't open a private artifact.
 

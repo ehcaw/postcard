@@ -16,7 +16,6 @@ export default defineConfig(async () => {
         miniflare: {
           bindings: {
             TOKEN_PRIVATE_KEY: testKey,
-            MCP_SECRET: "test-secret-".repeat(4),
             WORKOS_CLIENT_ID: "client_test",
             AUTHKIT_DOMAIN: "test.authkit.app",
             WORKOS_API_KEY: "sk_test_fake",

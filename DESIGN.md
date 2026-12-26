@@ -12,7 +12,7 @@ flowchart LR
   App[App Worker<br/>usepostcard.app] --> D1[(D1<br/>metadata)]
   App -->|read and write| R2[(R2<br/>files)]
   Content[Content Worker<br/>*.pointer.ink] -->|read only| R2
-  App -.->|milestone 3| WorkOS
+  App -->|sign-in| WorkOS
 ```
 
 There are two Workers:
@@ -129,7 +129,7 @@ The manifest maps each path to a blob hash, size, and content type. An edit writ
 | `grants` | `artifact_id`, `email`, `user_id`, `created_at` | 3 |
 | `visibility_requests` | `id`, `artifact_id`, `requested_by`, `visibility`, `expires_at` | 3 |
 
-Milestones 1 and 2 used one fixed workspace and user ID. That user is now the owner's account, and until ticket 24 the MCP secret and the Access login both stand for it. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
+Milestones 1 and 2 used one fixed workspace and user ID. That user is now the owner's account, [linked by hand](docs/workos-setup.md#8-link-the-owners-account) to their WorkOS user. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
 
 IDs are random, with at least 100 bits, in lowercase letters and numbers. The exception is `content_id`, a friendly name (see "Viewing an artifact").
 
@@ -189,9 +189,14 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 
 ## Identity and access
 
-**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) before it counts as the owner's login, so a mistake in the Access rules doesn't expose private artifacts. Who may log in is decided only by the Access policy.
+WorkOS handles sign-in for both the web and MCP. Until ticket 24, `/mcp` used a shared secret and Cloudflare Access guarded the artifact pages. Access can be [put back](docs/cloudflare-setup.md#5-cloudflare-access-off-since-ticket-24) in front of `/a` without a code change, if our own login ever has a hole.
 
-**Milestone 3:** WorkOS handles sign-in for both the web and MCP. Cloudflare Access and the bearer secret stay until both logins work, and are then removed together.
+### Security review
+
+Reviewed on 2026-12-25, before Access was removed: the web and MCP logins, sessions, access checks, sharing, and the confirmation page. Nothing blocked going live. We accept these limits:
+
+- Someone deleted or blocked in WorkOS keeps their web session for up to 7 days. To end it sooner, delete their rows in `sessions`.
+- There are no rate limits on sign-in or `/mcp` yet. The daily publishing limit still applies. More limits come in milestone 5.
 
 ### Accounts
 
@@ -206,7 +211,6 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - After sign-in the browser returns to the page it came from. Only our own `/a/` and `/confirm/` paths are accepted.
 - Signing out ends the session here and at WorkOS.
 - Switching accounts signs out the same way, and then asks for a new sign-in (`max_age=0`) and returns to the page. Without the sign-out, WorkOS could sign the same person straight back in. The return path waits in a short-lived `__Host-` cookie, because WorkOS only returns to registered addresses.
-- While Cloudflare Access is still on, a web session wins over the Access login on `/a`, so that the new login can be tried on the live site.
 - Every request that changes something must be a `POST` with our own `Origin`. Our pages therefore use `Referrer-Policy: same-origin`, because with `no-referrer` browsers send `Origin: null`.
 
 ### MCP login
@@ -215,7 +219,6 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - Each call's token is checked for signature, issuer, audience (our `/mcp` URL), and expiry. Tokens issued to applications or AI agents instead of a person are refused.
 - A bad token gets a 401, so the client signs in again. A problem on our side, such as unreachable keys or WorkOS, gets a 503. An unverified email address gets a 403.
 - There are no scopes. What an account may do is decided by the access checks below.
-- Until ticket 24, the bearer secret also works, as the owner. It is ignored if it is shorter than 32 characters.
 - An MCP token never works as a web session, so an agent can't use it to confirm a visibility change.
 
 ### Access checks
@@ -249,7 +252,7 @@ can(user, action, artifact) =
 - That page works only for the signed-in creator. It shows the title and the new visibility, and says that later versions will be visible too. Opening it changes nothing; the button does.
 - A request works once and expires after 15 minutes. A newer `set_visibility` call replaces it, and deleting the artifact cancels it.
 - Someone else's request, and one that expired, was used, or was replaced, all give the same page as one that never existed.
-- Only a web session counts on that page, not the Access login. Until the owner's account is linked to WorkOS (ticket 24), the owner can't confirm anything on the live site.
+- Only a web session counts on that page, never an MCP token.
 - Narrowing happens at once, and cancels a waiting request. So does setting the visibility it already has.
 - Private and unlisted pages send `X-Robots-Tag: noindex`, and so does every content file, because its URL expires. For a public artifact, search engines will therefore find little more than its title.
 

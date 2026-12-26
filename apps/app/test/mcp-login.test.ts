@@ -12,7 +12,7 @@ import { handleMcp } from "../src/mcp";
 import { resourceMetadata } from "../src/mcp-login";
 import { publish } from "../src/publish";
 import { keySet, otherPair, signJwt, type SignOptions } from "./jwt";
-import { newUser, owner } from "./users";
+import { newUser, owner, OWNER_WORKOS_ID } from "./users";
 
 const ORIGIN = "https://usepostcard.app";
 const MCP_URL = `${ORIGIN}/mcp`;
@@ -120,6 +120,7 @@ describe("tokens", () => {
     ["no audience", () => mcpToken({ aud: undefined })],
     ["a past expiry", () => mcpToken({ exp: now - 10 })],
     ["no expiry", () => mcpToken({ exp: undefined })],
+    ["a start in the future", () => mcpToken({ nbf: now + 3600 })],
     ["an application instead of a user", () => mcpToken({ sub: "client_123" })],
     ["a path as user ID", () => mcpToken({ sub: "user_x/../../y" })],
     ["no user", () => mcpToken({ sub: undefined })],
@@ -129,6 +130,8 @@ describe("tokens", () => {
       return `${h}.${(await mcpToken({ sub: "user_eve" })).split(".")[1]}.${s}`;
     }],
     ["no JWT form", async () => "junk"],
+    // The form of the secret from before there was sign-in.
+    ["64 hex characters", async () => "0123456789abcdef".repeat(4)],
   ])("with %s are refused", async (_name, token) => {
     const res = await post(await token());
     expect(res.status).toBe(401);
@@ -136,6 +139,11 @@ describe("tokens", () => {
       `Bearer error="invalid_token", resource_metadata="${METADATA_URL}"`,
     );
     expect(callsTo(API_URL)).toBe(0);
+  });
+
+  it("with unknown key IDs don't make us load the keys again each time", async () => {
+    for (let i = 0; i < 3; i++) await post(await mcpToken({}, { header: { kid: `bad${i}` } }));
+    expect(callsTo(KEYS_URL)).toBe(1);
   });
 
   it("don't work as a web login", async () => {
@@ -219,13 +227,12 @@ describe("problems on our side", () => {
     expect(logged).not.toContain("sk_test_fake");
   });
 
-  it("give a 503 when the login isn't set up, except for the old secret", async () => {
+  it("give a 503 when the login isn't set up", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const missing = { AUTHKIT_DOMAIN: "" } as Partial<Env>;
     expect((await post(await mcpToken(), missing)).status).toBe(503);
     expect((await post(undefined, missing)).status).toBe(503);
     expect(resourceMetadata({ ...env, ...missing } as Env).status).toBe(503);
-    expect((await post(env.MCP_SECRET, missing)).status).toBe(200);
     expect((await post(await mcpToken({ sub: newId() }), { WORKOS_API_KEY: "" })).status).toBe(503);
   });
 });
@@ -252,8 +259,8 @@ describe("a second account", () => {
     expect((await call(client, "create", { title: "x", files: [page] })).isError).toBe(false);
   });
 
-  it("can't see or change the owner's artifacts, which the old secret still can", async () => {
-    const byOwner = await connect(env.MCP_SECRET!);
+  it("can't see or change the owner's artifacts", async () => {
+    const byOwner = await connect(await mcpToken({ sub: OWNER_WORKOS_ID }));
     const made = await byOwner.callTool({ name: "create", arguments: { title: "Owner's page", files: [page] } });
     const { id, version } = made.structuredContent as { id: string; version: string };
     expect(await env.DB.prepare("SELECT created_by FROM artifacts WHERE id = ?").bind(id).first()).toEqual({

@@ -8,11 +8,8 @@
 import { json } from "@postcard/shared";
 import { verifyJwt } from "./jwt";
 import { appOrigin } from "./origin";
-import { findOwner, findWorkosUser, signInUser, type User } from "./users";
+import { findWorkosUser, signInUser, type User } from "./users";
 import { getUser } from "./workos";
-
-/** A shorter secret is treated as a setup mistake. The docs generate 64 characters. */
-const MIN_SECRET_LENGTH = 32;
 
 /** RFC 9728 puts the resource's path at the end. */
 const METADATA_PATH = "/.well-known/oauth-protected-resource/mcp";
@@ -53,9 +50,6 @@ export function resourceMetadata(env: Env): Response {
 export async function authenticate(request: Request, env: Env): Promise<User | Response> {
   try {
     const token = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-    // Only the owner has the secret.
-    if (token && (await isSecret(token, env.MCP_SECRET))) return await findOwner(env.DB);
-
     const workosUserId = token ? await checkToken(token, env) : null;
     if (!workosUserId) return unauthorized(env, token !== undefined);
 
@@ -93,17 +87,4 @@ async function checkToken(token: string, env: Env): Promise<string | null> {
   // The same issuer also signs tokens for apps and AI agents, which aren't people with an account.
   if (!claims || claims.sub_profile === "ai_agent") return null;
   return typeof claims.sub === "string" && /^user_\w+$/.test(claims.sub) ? claims.sub : null;
-}
-
-/** The secret from before there was sign-in. Goes away in ticket 24. */
-async function isSecret(given: string, secret: string | undefined): Promise<boolean> {
-  if (!secret) return false;
-  if (secret.length < MIN_SECRET_LENGTH) {
-    console.error(`MCP_SECRET is ignored, because it has fewer than ${MIN_SECRET_LENGTH} characters`);
-    return false;
-  }
-  // Hashing gives equal lengths, which timingSafeEqual needs, and hides the secret's length.
-  const digest = (text: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  const [a, b] = await Promise.all([digest(given), digest(secret)]);
-  return crypto.subtle.timingSafeEqual(a, b);
 }

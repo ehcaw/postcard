@@ -83,7 +83,7 @@ claude mcp add --scope user --transport http postcard https://usepostcard.app/mc
 claude mcp login postcard
 ```
 
-**Before ticket 24, the owner should keep the old secret.** Signing in makes a separate new account, which can't see the owner's artifacts.
+The owner's account must be [linked](#8-link-the-owners-account) first, or signing in makes a separate new account, which can't see the owner's artifacts.
 
 **Try it locally:** do step 5 for staging, run `pnpm dev:app`, and use another name:
 
@@ -100,6 +100,34 @@ pnpm --filter @postcard/app exec wrangler d1 execute shard --local \
 ```
 
 Access tokens last 5 minutes by default, and Claude Code renews them by itself. To sign out, run `claude mcp logout postcard-local`.
+
+## 8. Link the owner's account
+
+The account `u0000000000000000001` is older than sign-in and owns every artifact from before it. Link it to the owner's WorkOS user once, by hand:
+
+1. As the owner, open `https://usepostcard.app/auth/login?return_to=/a/<artifact id>`, with the ID of one of the owner's artifacts, and sign in. This makes a separate account, which step 3 removes.
+2. Find its WorkOS user ID (`user_...`), and check that the address is right:
+
+   ```sh
+   pnpm --filter @postcard/app exec wrangler d1 execute shard --remote \
+     --command "SELECT id, workos_user_id, email, can_create FROM users"
+   ```
+
+3. Move the login over. The statements run together or not at all:
+
+   ```sh
+   WORKOS_USER=user_...
+   EMAIL=...   # in lowercase
+   OWNER=u0000000000000000001
+   NEW="(SELECT id FROM users WHERE workos_user_id = '$WORKOS_USER')"
+   pnpm --filter @postcard/app exec wrangler d1 execute shard --remote --command "
+     UPDATE sessions SET user_id = '$OWNER' WHERE user_id = $NEW;
+     UPDATE grants SET user_id = '$OWNER' WHERE user_id = $NEW;
+     DELETE FROM users WHERE workos_user_id = '$WORKOS_USER' AND id <> '$OWNER';
+     UPDATE users SET workos_user_id = '$WORKOS_USER', email = '$EMAIL' WHERE id = '$OWNER';"
+   ```
+
+The owner stays signed in, now as the old account.
 
 ## Current setup
 

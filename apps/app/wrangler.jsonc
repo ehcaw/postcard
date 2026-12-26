@@ -9,14 +9,11 @@
     { "type": "Text", "globs": ["**/*.css", "**/*.txt"] },
     { "type": "Data", "globs": ["**/*.woff2"] }
   ],
-  // Nothing may bypass Cloudflare Access (see DESIGN.md).
+  // The app has one address only. Cookies, sign-in, and Cloudflare Access (if it is put back) all depend on it.
   "workers_dev": false,
   "preview_urls": false,
   "vars": {
     "CONTENT_DOMAIN": "pointer.ink",
-    // Cloudflare Access application guarding /a/*. The Worker checks its logins too (src/access.ts). Neither is secret.
-    "ACCESS_TEAM_DOMAIN": "wispy-fire-c761.cloudflareaccess.com",
-    "ACCESS_AUD": "957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66",
     // WorkOS production environment (docs/workos-setup.md). Neither is secret. Web login is off while the client ID is empty.
     "WORKOS_CLIENT_ID": "client_01MAP3M2RRVMTR2P7X6374AS9X",
     "AUTHKIT_DOMAIN": "trustworthy-menagerie-31.authkit.app"

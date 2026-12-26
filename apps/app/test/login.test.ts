@@ -2,7 +2,6 @@ import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publish } from "../src/publish";
 import { signInUser } from "../src/users";
-import { accessHeaders, mockAccessKeys } from "./access-login";
 import { owner } from "./users";
 
 const ORIGIN = "https://usepostcard.app";
@@ -185,14 +184,6 @@ describe("sessions", () => {
       "INSERT INTO grants SELECT ?, email, id, 0 FROM users WHERE workos_user_id = 'user_ada'",
     ).bind(id).run();
     expect(await (await go(`/a/${id}`, { cookie })).text()).toContain("Secret plan");
-  });
-
-  it("win over the Access login", async () => {
-    const id = await create();
-    const cookie = sessionCookie(await signIn());
-    mockAccessKeys();
-    expect((await go(`/a/${id}`, await accessHeaders())).status).toBe(200);
-    expect((await go(`/a/${id}`, { ...(await accessHeaders()), cookie })).status).toBe(404);
   });
 
   it("stop when they expire", async () => {
