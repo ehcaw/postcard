@@ -6,8 +6,13 @@
  * Every page has a light and a dark mode, and follows the device.
  * <html data-theme="dark"> or "light" fixes one.
  *
- * Font: Paper Mono for everything, SIL Open Font License 1.1 (fonts-license.txt).
+ * Fonts: Aileron for text, Paper Mono for code (fonts-license.txt).
+ * Aileron has no medium weight here, so 500 and up is SemiBold.
  */
+@font-face { font-family: "Postcard Sans"; src: url("aileron-regular.woff2") format("woff2"); font-weight: 100 400; font-style: normal; font-display: swap; }
+@font-face { font-family: "Postcard Sans"; src: url("aileron-italic.woff2") format("woff2"); font-weight: 100 400; font-style: italic; font-display: swap; }
+@font-face { font-family: "Postcard Sans"; src: url("aileron-semibold.woff2") format("woff2"); font-weight: 500 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Postcard Sans"; src: url("aileron-semibolditalic.woff2") format("woff2"); font-weight: 500 900; font-style: italic; font-display: swap; }
 @font-face { font-family: "Postcard Mono"; src: url("paper-mono.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
 
 /* --- Tokens: light-dark(light, dark) --- */
@@ -28,7 +33,8 @@
   --s-hairline-strong: color-mix(in srgb, var(--s-ink) 32%, transparent);
   --s-shadow: 0 28px 70px rgb(0 0 0 / .14), 0 14px 32px rgb(0 0 0 / .1);
 
-  --s-font: "Postcard Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --s-font: "Postcard Sans", system-ui, "Helvetica Neue", Arial, sans-serif;
+  --s-font-mono: "Postcard Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   --s-section: clamp(48px, 7vw, 80px);
   --s-radius: 4px;
@@ -71,9 +77,9 @@
 :where(hr) { margin: 48px 0; border: 0; border-top: 1px solid var(--s-hairline); }
 :where(blockquote) { padding-left: 20px; border-left: 1px solid var(--s-hairline-strong); color: var(--s-ink-soft); }
 :where(mark) { padding: 0 .2em; border-radius: var(--s-radius); background: color-mix(in srgb, var(--s-accent) 18%, transparent); color: inherit; }
-:where(code, kbd, samp) { font-family: var(--s-font); font-size: .88em; }
+:where(code, kbd, samp) { font-family: var(--s-font-mono); font-size: .88em; }
 :where(:not(pre) > code, kbd) { padding: .15em .4em; border-radius: var(--s-radius); background: var(--s-raised); }
-:where(pre) { padding: 16px 20px; overflow-x: auto; border: 1px solid var(--s-hairline-soft); border-radius: var(--s-radius); background: var(--s-surface); font: 400 13px/1.67 var(--s-font); }
+:where(pre) { padding: 16px 20px; overflow-x: auto; border: 1px solid var(--s-hairline-soft); border-radius: var(--s-radius); background: var(--s-surface); font: 400 13px/1.67 var(--s-font-mono); }
 
 :where(table) { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 :where(caption) { padding-bottom: 12px; text-align: left; font-size: 14px; color: var(--s-ink-muted); }
