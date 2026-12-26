@@ -18,6 +18,7 @@ export default defineConfig(async () => {
             TOKEN_PRIVATE_KEY: testKey,
             MCP_SECRET: "test-secret-".repeat(4),
             WORKOS_CLIENT_ID: "client_test",
+            AUTHKIT_DOMAIN: "test.authkit.app",
             WORKOS_API_KEY: "sk_test_fake",
             // Clears the value from .dev.vars.
             DEV_ORIGIN: "",

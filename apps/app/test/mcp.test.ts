@@ -63,13 +63,13 @@ describe("/mcp secret", () => {
   ])("refuses %s", async (_name, headers) => {
     const res = await post(headers);
     expect(res.status).toBe(401);
-    expect(res.headers.get("www-authenticate")).toBe("Bearer");
+    expect(res.headers.get("www-authenticate")).toMatch(/^Bearer .*resource_metadata="/);
   });
 
-  it("refuses everyone if the secret is missing or too short", async () => {
+  it("can't be used if it is missing or too short", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    expect((await post({ authorization: "Bearer undefined" }, { MCP_SECRET: undefined })).status).toBe(503);
-    expect((await post({ authorization: "Bearer short" }, { MCP_SECRET: "short" })).status).toBe(503);
+    expect((await post({ authorization: "Bearer undefined" }, { MCP_SECRET: undefined })).status).toBe(401);
+    expect((await post({ authorization: "Bearer short" }, { MCP_SECRET: "short" })).status).toBe(401);
   });
 
   it("refuses browser pages on other sites, even with the secret", async () => {

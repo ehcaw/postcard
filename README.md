@@ -2,6 +2,15 @@
 
 Publish artifacts over MCP and share them by link. See [ROADMAP.md](ROADMAP.md), [DESIGN.md](DESIGN.md), and [ISSUES.md](ISSUES.md).
 
+## Connect Claude Code
+
+```sh
+claude mcp add --scope user --transport http postcard https://usepostcard.app/mcp
+claude mcp login postcard
+```
+
+The second command opens the browser to sign in. Until ticket 24, the owner uses the [old secret](docs/cloudflare-setup.md#mcp-secret-ticket-8) instead, because signing in makes a separate account. Only accounts that the owner has allowed can create artifacts. To try this against a local server, see [docs/workos-setup.md](docs/workos-setup.md#7-connect-claude-code).
+
 ## Layout
 
 | Path | What |

@@ -2,7 +2,11 @@
 // Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
 // small edits to a 1 MB page (DESIGN.md, "CPU time").
 //
-//   node scripts/prove/cpu.mjs <file holding MCP_SECRET> [runs per size] [create|edit]
+//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit]
+//
+// The token file holds an OAuth access token for /mcp, from an account that can create, or
+// MCP_SECRET. Access tokens last about 5 minutes, so the file is read again for every
+// call: put a new token in it to keep a long run going.
 //
 // Publishes real artifacts titled "CPU test <size>" to the live site, and reads each
 // call's CPU time from `wrangler tail`, which uses wrangler's login. "edit" publishes one
@@ -12,12 +16,13 @@ import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const [secretFile, runs = "6", mode = "create"] = process.argv.slice(2);
-if (!secretFile || !["create", "edit"].includes(mode)) {
-  console.error("usage: node scripts/prove/cpu.mjs <file holding MCP_SECRET> [runs per size] [create|edit]");
+const [tokenFile, runs = "6", mode = "create"] = process.argv.slice(2);
+if (!tokenFile || !["create", "edit"].includes(mode)) {
+  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit]");
   process.exit(1);
 }
-const secret = readFileSync(secretFile, "utf8").trim();
+const readToken = () => readFileSync(tokenFile, "utf8").trim();
+readToken(); // Fails now if there is no such file.
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const KB = 1024;
 // The limit is 1 MiB of text per call, so the largest page leaves room for the theme link.
@@ -41,14 +46,14 @@ async function callTool(probe, name, args) {
   const res = await fetch(`https://usepostcard.app${probe}`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${secret}`,
+      authorization: `Bearer ${readToken()}`,
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
   });
   const text = await res.text();
-  if (res.status === 401) throw new Error("the secret was refused");
+  if (res.status === 401) throw new Error("the token was refused; it may have expired");
   const url = /https:\/\/usepostcard\.app\/a\/[a-z0-9]+/.exec(text)?.[0];
   // The result is JSON inside JSON, so its quotes may be escaped.
   const version = /\\?"version\\?":\s*\\?"([a-z0-9]+)/.exec(text)?.[1];

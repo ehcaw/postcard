@@ -185,7 +185,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - `read` takes an ID or a share link, and defaults to the live version. A file comes back as its details, then its exact text. `list` returns 50 artifacts at a time, newest first, with a `next_cursor` if there are more.
 - `list_versions` pages the same way, and marks the live version with `is_live`. `rollback` can also move forward again, and refuses a version that is already live.
 - The server is stateless: each call carries its credentials and leaves no session behind. It uses the official MCP SDK, and serves both the 2026-07-28 protocol and older clients.
-- `/mcp` refuses requests whose `Origin` is another site, and refuses everything if the secret is missing or shorter than 32 characters.
+- `/mcp` refuses requests whose `Origin` is another site, and every request without a valid token (see [MCP login](#mcp-login)).
 
 ## Identity and access
 
@@ -195,7 +195,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 
 ### Accounts
 
-- An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so the App Worker asks the WorkOS API for it once.
+- An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so on an account's first call the App Worker asks the WorkOS API for it. Later calls don't need the API.
 - An email address counts only if WorkOS says it is verified.
 - WorkOS sign-up stays open, so that people without an account can view what was sent to them. `create` works only for accounts with `can_create`, which is set by hand in D1 until there are invites.
 
@@ -210,8 +210,11 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 
 ### MCP login
 
-- WorkOS is the OAuth server. The App Worker publishes protected resource metadata, and its 401 responses point to it.
-- Each call's token is checked for signature, issuer, audience (our `/mcp` URL), and expiry.
+- WorkOS is the OAuth server. The App Worker publishes protected resource metadata at `/.well-known/oauth-protected-resource/mcp`, and its 401 responses point to it. The same metadata is at the path without `/mcp`, for clients that only try that.
+- Each call's token is checked for signature, issuer, audience (our `/mcp` URL), and expiry. Tokens issued to applications or AI agents instead of a person are refused.
+- A bad token gets a 401, so the client signs in again. A problem on our side, such as unreachable keys or WorkOS, gets a 503. An unverified email address gets a 403.
+- There are no scopes. What an account may do is decided by the access checks below.
+- Until ticket 24, the bearer secret also works, as the owner. It is ignored if it is shorter than 32 characters.
 - An MCP token never works as a web session, so an agent can't use it to confirm a visibility change.
 
 ### Access checks

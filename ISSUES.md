@@ -254,12 +254,12 @@ Depends on: 17, 18
 
 Depends on: 17, 18
 
-- [ ] Protected resource metadata, and 401 responses that point to it
-- [ ] Check each token's signature, issuer, audience, and expiry
-- [ ] Create or find the account on the first call
-- [ ] `create` refuses accounts without `can_create`, and says why
-- [ ] The old secret keeps working as the owner's account until ticket 24
-- [ ] The scripts in `scripts/prove` can use an OAuth token instead of the secret
+- [x] Protected resource metadata, and 401 responses that point to it
+- [x] Check each token's signature, issuer, audience, and expiry
+- [x] Create or find the account on the first call
+- [x] `create` refuses accounts without `can_create`, and says why
+- [x] The old secret keeps working as the owner's account until ticket 24
+- [x] The scripts in `scripts/prove` can use an OAuth token instead of the secret
 
 **Accept when** Claude Code can connect by signing in, with no secret in its config, and a second account can neither create nor see my artifacts.
 

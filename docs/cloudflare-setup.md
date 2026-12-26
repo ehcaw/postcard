@@ -112,7 +112,7 @@ Then run script step `access`, or go to **Zero Trust > Access > Applications > A
 - Policy: **Allow**, named `Shard owner only`, Include **Emails** `<OWNER_EMAIL>`. Nothing else in Include. Any other rule widens access.
 - Don't show it in the App Launcher.
 
-Because the application only lists `/a` and `/a/*`, every other path, including `/mcp` and `/`, is outside Access. `/mcp` has its own bearer secret (ticket 8). **Don't** add `usepostcard.app` without a path, and don't add `/*`. Either would put `/mcp` behind a login page that MCP clients can't pass.
+Because the application only lists `/a` and `/a/*`, every other path, including `/mcp` and `/`, is outside Access. `/mcp` checks its own tokens (tickets 8 and 20). **Don't** add `usepostcard.app` without a path, and don't add `/*`. Either would put `/mcp` behind a login page that MCP clients can't pass.
 
 After saving, open the application and copy its **Application Audience (AUD) Tag**. The script prints it too. Ticket 7 needs the tag and the team domain to verify the `Cf-Access-Jwt-Assertion` header in the Worker. Neither is secret, but keep them as Worker vars rather than hard-coding them.
 
@@ -243,7 +243,7 @@ Until step 3 is done, every token fails to verify. Tests don't need either step:
 
 ## MCP secret (ticket 8)
 
-`/mcp` is outside Cloudflare Access, so a bearer secret is its only guard. Anyone who has it can publish. Done on 2026-12-23. To set it up again:
+This is the old way in. People now [sign in](workos-setup.md#7-connect-claude-code), and the secret goes away in ticket 24. Until then, anyone who has it can act as the owner. Done on 2026-12-23. To set it up again:
 
 1. Generate a secret and keep it in your password manager: `openssl rand -hex 32`
 2. Store it on the **app Worker only**, pasting it when asked:
@@ -260,7 +260,7 @@ Until step 3 is done, every token fails to verify. Tests don't need either step:
      --header "Authorization: Bearer $MCP_SECRET"
    ```
 
-Until step 2 is done, `/mcp` answers 503. To rotate, repeat all three steps (run `claude mcp remove postcard` first).
+Without step 2, `/mcp` only accepts sign-ins. To rotate, repeat all three steps (run `claude mcp remove postcard` first).
 
 ## Current setup
 

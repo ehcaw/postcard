@@ -27,6 +27,15 @@ async function findUser(db: D1Database, id: string): Promise<User | null> {
   return row && toUser(row);
 }
 
+/** The account for a WorkOS user, or null before their first sign-in. */
+export async function findWorkosUser(db: D1Database, workosUserId: string): Promise<User | null> {
+  const row = await db
+    .prepare(`SELECT ${USER_COLUMNS} FROM users WHERE workos_user_id = ?`)
+    .bind(workosUserId)
+    .first<UserRow>();
+  return row && toUser(row);
+}
+
 /**
  * The account for a WorkOS user, created at the first sign-in. `email` must be verified. It is only
  * stored, never used to find an account, because an address can move to another person.

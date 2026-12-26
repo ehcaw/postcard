@@ -1,6 +1,7 @@
 import { json, type HealthBody } from "@postcard/shared";
 import { handleAuthRoute } from "./login";
 import { handleMcp } from "./mcp";
+import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
 import { message } from "./page";
 import { handleArtifactRoute } from "./wrapper";
@@ -17,6 +18,7 @@ export default {
     }
 
     if (url.pathname === "/mcp") return handleMcp(request, env);
+    if (METADATA_PATHS.includes(url.pathname)) return resourceMetadata(env);
 
     // Everything below uses cookies, so another site must not be able to change anything through them.
     if (request.method !== "GET" && request.method !== "HEAD" && !isSameOrigin(request, env)) {
