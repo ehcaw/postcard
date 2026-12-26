@@ -9,7 +9,7 @@ Files: `apps/app/src/theme/`. The agent's cheat sheet is in the `create` descrip
 Ink on warm paper: flat, editorial, and quiet. The colors, shapes, and type scale follow a style reference based on Cursor's site.
 
 - **Light and dark.** Every page has both and follows the device. `<html data-theme="dark">` or `"light"` fixes one. Print is always light. The reference is light only, so the dark colors are ours.
-- **One font:** [Paper Mono](https://paper.design/mono), for all text. The reference uses CursorGothic and Berkeley Mono, which are commercial fonts.
+- **Two fonts:** Aileron for all text (`--s-font`), and [Paper Mono](https://paper.design/mono) for code only (`--s-font-mono`). The reference uses CursorGothic and Berkeley Mono, which are commercial fonts.
 - **Headings are regular weight,** with tighter letter spacing as they grow. Never bold.
 - **4px corners** on everything. No pills.
 - **Orange is for links and emphasis,** never for fills. Green and red are for small labels.
@@ -19,7 +19,7 @@ In light mode, muted, green, red, and orange text are darker than in the referen
 
 ## How it works
 
-- The CSS, font, and font license are copied into `_theme/` in each version. Later theme changes don't alter published pages.
+- The CSS, fonts, and font license are copied into `_theme/` in each version. Later theme changes don't alter published pages.
 - Element styles use `:where()`, so any CSS in the page overrides them.
 - Colors use `light-dark(light, dark)`. Pages should use the variables, so both modes stay readable.
 - Reading width is 800px. `<body class="s-wide">` gives 1300px.
@@ -33,6 +33,11 @@ In light mode, muted, green, red, and orange text are darker than in the referen
 | Buttons | `s-btn`, `s-btn-ghost`, `s-lg` |
 | Components | `s-card`, `s-lift`, `s-stat`, `s-tag`, `s-tag-green`, `s-tag-red`, `s-tag-accent`, `s-badge` |
 
-## Font source
+## Font sources
+
+The `aileron-*.woff2` files are Aileron 1.102 by Sora Sagano ([dotcolon.net](http://www.dotcolon.net)), whose font files state "No Rights Reserved." They were converted from the `.otf` files with fontTools, with no glyphs removed.
+
+- Only Regular, Italic, SemiBold, and SemiBold Italic are included. Weights of 500 and up use SemiBold.
+- Aileron has no arrows, check mark, or Cyrillic. Those use a system font.
 
 `paper-mono.woff2` is `fonts/webfonts/PaperMono[wght].woff2` from [paper-design/paper-mono](https://github.com/paper-design/paper-mono) at commit `d243f64` (2026-11-16), under the SIL Open Font License 1.1.

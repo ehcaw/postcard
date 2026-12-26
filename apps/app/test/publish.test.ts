@@ -22,7 +22,7 @@ import { env } from "cloudflare:workers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openVersion } from "../src/library";
 import { freeContentId, isContentIdTaken, publish, type EditInput, type PublishFile, type PublishResult, type Storage } from "../src/publish";
-import { applyTheme } from "../src/theme";
+import { applyTheme, THEME_PATHS } from "../src/theme";
 import { owner } from "./users";
 
 const storage: Storage = { DB: env.DB, FILES: env.FILES };
@@ -304,7 +304,7 @@ describe("file count limits", () => {
 
   it("accepts the most files per create, not counting the theme's", async () => {
     const result = await create(themed(MAX_FILES_PER_CREATE));
-    expect(Object.keys((await manifestOf(result)).files)).toHaveLength(MAX_FILES_PER_CREATE + 3);
+    expect(Object.keys((await manifestOf(result)).files)).toHaveLength(MAX_FILES_PER_CREATE + THEME_PATHS.size);
   });
 
   it("refuses one more, names the limit, and writes nothing", async () => {

@@ -62,14 +62,14 @@ Rules for the files:
 
 The default theme styles plain HTML, so simple pages need no CSS. It is linked for you, and your own CSS overrides it. If you write a complete design of your own, pass theme "none" instead.
 - Light and dark: every page has both, and follows the device. For your own colors use the variables below, or light-dark(light, dark), so both modes stay readable. Only fix one mode if asked: <html data-theme="dark"> or "light".
-- Style: flat and editorial, like ink on paper. One monospace font, Paper Mono, for all text. It is already loaded, so don't set another. Headings are regular weight, never bold. Corners are 4px, never pills. No gradients, glows, or emoji as icons.
+- Style: flat and editorial, like ink on paper. Aileron, a sans serif, for all text, and Paper Mono for code only. Both are already loaded, so don't set others. Headings are regular weight, never bold. Corners are 4px, never pills. No gradients, glows, or emoji as icons.
 - Color: mostly ink on paper. The orange accent is for links and short emphasized phrases, never for backgrounds or buttons.
 - Width: 800px for reading. <body class="s-wide"> for dashboards and landing pages.
 - Layout: s-section, s-grid (equal columns; set --s-col for their minimum width), s-row, s-nav, s-center
 - Text: s-display (large hero heading), s-lead, s-muted
 - Buttons: s-btn (the one main action), plain <button> (secondary), s-btn-ghost (text only); add s-lg for large
 - Components: s-card (add s-lift for a shadow, for one hero item at most), s-stat (big number), s-tag, s-tag-green, s-tag-red, s-tag-accent (small colored labels), s-badge (filled label). Use <details> for FAQs.
-- Variables for your own CSS: --s-canvas, --s-surface, --s-raised, --s-ink, --s-ink-soft, --s-ink-muted, --s-hairline, --s-accent, --s-green, --s-red, --s-font
+- Variables for your own CSS: --s-canvas, --s-surface, --s-raised, --s-ink, --s-ink-soft, --s-ink-muted, --s-hairline, --s-accent, --s-green, --s-red, --s-font (text), --s-font-mono (code)
 
 Artifacts are private: only the owner can open the link, after signing in.`;
 

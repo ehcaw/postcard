@@ -1,3 +1,9 @@
+Aileron
+
+By Sora Sagano (http://www.dotcolon.net). The font files state: "No Rights Reserved."
+
+----------------------------------------------------------------------
+
 Paper Mono
 
 Copyright 2025 The Paper-Mono.Git Project Authors (https://github.com/paper-design/paper-mono.git)

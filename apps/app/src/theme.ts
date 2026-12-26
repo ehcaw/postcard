@@ -6,8 +6,12 @@
  */
 import { ENTRY_PATH } from "@postcard/shared";
 import type { Issue, PublishFile } from "./publish";
+import aileronItalic from "./theme/aileron-italic.woff2";
+import aileronRegular from "./theme/aileron-regular.woff2";
+import aileronSemiBold from "./theme/aileron-semibold.woff2";
+import aileronSemiBoldItalic from "./theme/aileron-semibolditalic.woff2";
 import licenseText from "./theme/fonts-license.txt";
-import font from "./theme/paper-mono.woff2";
+import paperMono from "./theme/paper-mono.woff2";
 import css from "./theme/theme.css";
 
 export const THEMES = ["default", "none"] as const;
@@ -18,10 +22,20 @@ export const THEME_FOLDER = "_theme/";
 
 const encoder = new TextEncoder();
 
+const FONTS = {
+  "aileron-regular.woff2": aileronRegular,
+  "aileron-italic.woff2": aileronItalic,
+  "aileron-semibold.woff2": aileronSemiBold,
+  "aileron-semibolditalic.woff2": aileronSemiBoldItalic,
+  "paper-mono.woff2": paperMono,
+};
+
 // All as bytes, so the theme doesn't use up the page's own text limit. Built once, not per publish.
 const THEME_FILES: readonly PublishFile[] = [
   { path: `${THEME_FOLDER}theme.css`, content: encoder.encode(css), contentType: "text/css; charset=utf-8" },
-  { path: `${THEME_FOLDER}paper-mono.woff2`, content: new Uint8Array(font), contentType: "font/woff2" },
+  ...Object.entries(FONTS).map(([name, font]) => ({
+    path: `${THEME_FOLDER}${name}`, content: new Uint8Array(font), contentType: "font/woff2",
+  })),
   { path: `${THEME_FOLDER}fonts-license.txt`, content: encoder.encode(licenseText), contentType: "text/plain; charset=utf-8" },
 ];
 

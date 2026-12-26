@@ -6,6 +6,10 @@ import { linkTheme } from "../src/theme";
 import css from "../src/theme/theme.css";
 import { findWarnings, MAX_WARNINGS } from "../src/warnings";
 
+const FONTS = [
+  "aileron-italic.woff2", "aileron-regular.woff2", "aileron-semibold.woff2", "aileron-semibolditalic.woff2",
+  "paper-mono.woff2",
+];
 const LINK = `<link rel="stylesheet" href="_theme/theme.css">`;
 const VIEWPORT = `<meta name="viewport" content="width=device-width, initial-scale=1">`;
 
@@ -38,13 +42,15 @@ describe("theme", () => {
   it("is copied into the version and linked by default", async () => {
     const { files, body } = await published(await create({ files: [{ path: "index.html", content: "<h1>hi</h1>" }] }));
     expect(Object.keys(files).sort()).toEqual([
-      "_theme/fonts-license.txt", "_theme/paper-mono.woff2", "_theme/theme.css", "index.html",
-    ]);
+      ...FONTS.map((name) => `_theme/${name}`), "_theme/fonts-license.txt", "_theme/theme.css", "index.html",
+    ].sort());
     expect(await (await body("index.html")).text()).toContain(LINK);
     expect(await (await body("_theme/theme.css")).text()).toBe(css);
-    const font = new Uint8Array(await (await body("_theme/paper-mono.woff2")).arrayBuffer());
-    expect(new TextDecoder().decode(font.slice(0, 4))).toBe("wOF2");
-    expect(files["_theme/paper-mono.woff2"]!.contentType).toBe("font/woff2");
+    for (const name of FONTS) {
+      const font = new Uint8Array(await (await body(`_theme/${name}`)).arrayBuffer());
+      expect(new TextDecoder().decode(font.slice(0, 4))).toBe("wOF2");
+      expect(files[`_theme/${name}`]!.contentType).toBe("font/woff2");
+    }
   });
 
   it("leaves the page alone with theme none", async () => {
@@ -64,7 +70,7 @@ describe("theme", () => {
 
   it("only refers to files and variables that exist", () => {
     const urls = [...css.matchAll(/url\("(?!data:)([^"]+)"\)/g)].map((m) => m[1]);
-    expect(urls.sort()).toEqual(["paper-mono.woff2"]);
+    expect(urls.sort()).toEqual(FONTS);
     const defined = new Set([...css.matchAll(/(--s-[a-z-]+):/g)].map((m) => m[1]));
     defined.add("--s-col"); // Set by the page. The theme has a fallback.
     for (const [, name] of css.matchAll(/var\((--s-[a-z-]+)/g)) expect(defined).toContain(name);
