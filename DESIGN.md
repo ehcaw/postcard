@@ -172,7 +172,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `rollback` | `id`, `version`, `base_version` | `version`, `url` | 2 |
 | `delete` | `id` | `id`, `title`, `deleted` | 2 |
 | `share`, `revoke` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` | 3 |
-| `set_visibility` | `id`, `visibility` | current visibility, and a confirmation link if access widens | 3 |
+| `set_visibility` | `id`, `visibility` | `url`, `visibility` (what it is now), `confirm_url?`, `note` | 3 |
 | `request_upload` | `filename`, `size`, `content_type` | `upload_id`, presigned URL | 4 |
 
 - Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
@@ -248,7 +248,9 @@ can(user, action, artifact) =
 - Widening means private to unlisted or public, or unlisted to public. `set_visibility` then changes nothing, and returns a link to `/confirm/<request id>`.
 - That page works only for the signed-in creator. It shows the title and the new visibility, and says that later versions will be visible too. Opening it changes nothing; the button does.
 - A request works once and expires after 15 minutes. A newer `set_visibility` call replaces it, and deleting the artifact cancels it.
-- Narrowing happens at once.
+- Someone else's request, and one that expired, was used, or was replaced, all give the same page as one that never existed.
+- Only a web session counts on that page, not the Access login. Until the owner's account is linked to WorkOS (ticket 24), the owner can't confirm anything on the live site.
+- Narrowing happens at once, and cancels a waiting request. So does setting the visibility it already has.
 - Private and unlisted pages send `X-Robots-Tag: noindex`, and so does every content file, because its URL expires. For a public artifact, search engines will therefore find little more than its title.
 
 ## Formats

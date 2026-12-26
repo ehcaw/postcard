@@ -16,7 +16,9 @@ export const ACTIONS = [
 ] as const;
 export type Action = (typeof ACTIONS)[number];
 
-export type Visibility = "private" | "unlisted" | "public";
+/** From narrow to wide. */
+export const VISIBILITIES = ["private", "unlisted", "public"] as const;
+export type Visibility = (typeof VISIBILITIES)[number];
 
 /** What the decision depends on. `hasGrant` is about the user being checked. */
 export type Access = { createdBy: string; visibility: Visibility; hasGrant: boolean };

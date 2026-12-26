@@ -7,6 +7,7 @@ import { ACTIONS, authorize, can, type Access, type Action, type Visibility } fr
 import { publish } from "../src/publish";
 import { revoke, share } from "../src/sharing";
 import { findOwner, type User } from "../src/users";
+import { setVisibility } from "../src/visibility";
 import { listVersions, rollback } from "../src/versions";
 import { grant, newUser, owner } from "./users";
 
@@ -78,6 +79,10 @@ async function expectRefused(user: User, { id, old, live }: Awaited<ReturnType<t
   expect(await share(env.DB, user, id, "x")).toEqual(refusal);
   expect(await revoke(env.DB, user, id, `${user.id}@example.com`)).toEqual(refusal);
   expect(await grants(id)).toEqual(grantsBefore);
+  for (const visibility of VISIBILITIES) {
+    expect(await setVisibility(env.DB, user, id, visibility)).toEqual(refusal);
+  }
+  expect(await env.DB.prepare("SELECT 1 FROM visibility_requests WHERE artifact_id = ?").bind(id).first()).toBeNull();
   expect(await row(id)).toEqual(before);
 }
 
