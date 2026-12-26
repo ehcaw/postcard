@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
-// small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB (DESIGN.md, "CPU time").
+// small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB, or for uploads
+// (DESIGN.md, "CPU time").
 //
-//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown]
+//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|upload]
 //
 // The token file holds an OAuth access token for /mcp, from an account that can
 // create. Access tokens last about 5 minutes, so the file is read again for every call:
@@ -12,13 +13,18 @@
 // call's CPU time from `wrangler tail`, which uses wrangler's login. "edit" publishes one
 // 1 MB page, then changes one line of it once per run. Every publish and edit counts
 // toward the daily limit.
+//
+// "upload" sends 25 MB in five files per run and publishes them, then publishes 20 small
+// uploads next to 30 text files, which makes the most calls to R2 and D1 that a create can.
+// Uploads are limited to 200 MB a day, so use at most 7 runs.
 import { spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const [tokenFile, runs = "6", mode = "create"] = process.argv.slice(2);
-if (!tokenFile || !["create", "edit", "markdown"].includes(mode)) {
-  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown]");
+if (!tokenFile || !["create", "edit", "markdown", "upload"].includes(mode)) {
+  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|upload]");
   process.exit(1);
 }
 const readToken = () => readFileSync(tokenFile, "utf8").trim();
@@ -71,8 +77,8 @@ async function callTool(probe, name, args) {
   const url = /https:\/\/usepostcard\.app\/a\/[a-z0-9]+/.exec(text)?.[0];
   // The result is JSON inside JSON, so its quotes may be escaped.
   const version = /\\?"version\\?":\s*\\?"([a-z0-9]+)/.exec(text)?.[1];
-  if (!url) console.log(`${name}: HTTP ${res.status} ${text.slice(0, 300)}`);
-  return { probe, status: res.status, url, version };
+  if (!url && name !== "request_upload") console.log(`${name}: HTTP ${res.status} ${text.slice(0, 300)}`);
+  return { probe, status: res.status, url, version, text };
 }
 
 const create = (probe, label, bytes) =>
@@ -84,6 +90,24 @@ const createMarkdown = (probe, label, bytes) =>
     format: "markdown",
     files: [{ path: "index.md", content: markdownOf(bytes) }],
   });
+
+/** Requests uploads of these sizes, and sends random files. Returns the IDs, and what to measure. */
+async function upload(run, label, sizes) {
+  const { text } = await callTool(`/mcp?cpu=request-${label.replaceAll(" ", "")}-${run}`, "request_upload", {
+    files: sizes.map((size, i) => ({ filename: `${i}.bin`, size })),
+  });
+  // The answer may be a server-sent event.
+  const line = text.split("\n").find((l) => l.startsWith("data: {"))?.slice(6) ?? text;
+  const uploads = JSON.parse(line).result?.structuredContent?.uploads;
+  if (!uploads) throw new Error(`request_upload failed: ${text.slice(0, 300)}`);
+  const sent = [];
+  for (const [i, { upload_url }] of uploads.entries()) {
+    const res = await fetch(upload_url, { method: "PUT", body: randomBytes(sizes[i]) });
+    if (!res.ok) console.log(`PUT: HTTP ${res.status} ${(await res.text()).slice(0, 300)}`);
+    sent.push({ label, probe: new URL(upload_url).pathname, url: res.ok ? "(upload)" : undefined });
+  }
+  return { ids: uploads.map((u) => u.upload_id), sent };
+}
 
 const tail = spawn("pnpm", ["exec", "wrangler", "tail", "shard-app", "--format", "json"], {
   cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
@@ -108,7 +132,25 @@ try {
     await sleep(1000);
   }
   const sent = [];
-  if (mode !== "edit") {
+  if (mode === "upload") {
+    const page = { path: "index.html", content: "<h1>CPU test</h1>" };
+    const asFiles = (ids) => ids.map((upload_id, i) => ({ path: `${i}.bin`, upload_id }));
+    const MB = 1024 * KB;
+    for (let run = 0; run < Number(runs); run++) {
+      // The last one leaves room for the page under the 25 MB limit.
+      const large = await upload(run, "PUT 5 MB", [5 * MB, 5 * MB, 5 * MB, 5 * MB, 5 * MB - KB]);
+      sent.push(...large.sent);
+      sent.push({ label: "publish 25 MB", ...(await callTool(`/mcp?cpu=publish25-${run}`, "create", {
+        title: "CPU test uploads 25 MB", theme: "none", files: [page, ...asFiles(large.ids)],
+      })) });
+      const small = await upload(run, "PUT 1 KB", Array(20).fill(KB));
+      sent.push(...small.sent);
+      const texts = Array.from({ length: 29 }, (_, i) => ({ path: `t${i}.txt`, content: `${i} ${Math.random()}` }));
+      sent.push({ label: "publish 20+30 files", ...(await callTool(`/mcp?cpu=publish20-${run}`, "create", {
+        title: "CPU test 20 uploads", files: [page, ...texts, ...asFiles(small.ids)],
+      })) });
+    }
+  } else if (mode !== "edit") {
     const [send, sizes] = mode === "markdown" ? [createMarkdown, MARKDOWN_SIZES] : [create, SIZES];
     for (let run = 0; run < Number(runs); run++) {
       for (const [label, bytes] of Object.entries(sizes)) {

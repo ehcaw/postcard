@@ -32,6 +32,12 @@ export const MAX_REPLACEMENTS_PER_EDIT = 50;
 /** Most versions published per UTC day, across all artifacts. */
 export const MAX_VERSIONS_PER_DAY = 100;
 
+/** Most uploaded files in one `request_upload`, `create`, or `edit` call. */
+export const MAX_UPLOADS_PER_CALL = 20;
+
+/** Most upload bytes asked for per UTC day, across all accounts. */
+export const MAX_UPLOAD_BYTES_PER_DAY = 200 * MiB;
+
 /** Longest artifact title, in characters. */
 export const MAX_TITLE_LENGTH = 200;
 

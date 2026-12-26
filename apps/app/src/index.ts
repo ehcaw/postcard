@@ -5,6 +5,7 @@ import { handleMcp } from "./mcp";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
 import { fontResponse, message } from "./page";
+import { handleUpload } from "./uploads";
 import { handleArtifactRoute } from "./wrapper";
 
 export default {
@@ -19,6 +20,7 @@ export default {
     }
 
     if (url.pathname === "/mcp") return handleMcp(request, env);
+    if (url.pathname.startsWith("/upload/")) return handleUpload(request, url, env);
     if (METADATA_PATHS.includes(url.pathname)) return resourceMetadata(env);
 
     // Everything below uses cookies, so another site must not be able to change anything through them.

@@ -14,21 +14,24 @@ import {
   MAX_NOTE_LENGTH,
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
+  MAX_UPLOAD_BYTES_PER_DAY,
+  MAX_UPLOADS_PER_CALL,
   MAX_VERSIONS_PER_DAY,
   type ManifestEntry,
 } from "@postcard/shared";
 import * as z from "zod/v4";
 import { confirmUrl } from "./confirm";
-import { textContentType } from "./content-type";
+import { textContentType, uploadContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { authenticate } from "./mcp-login";
 import { appOrigin } from "./origin";
 import { VISIBILITIES, type Refusal } from "./permissions";
-import { publish, type Issue, type TextFile } from "./publish";
+import { publish, type Issue, type PublishFile, type TextFile } from "./publish";
 import { FORMATS } from "./render";
 import { revoke, share, type Sharing } from "./sharing";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
+import { requestUploads, uploadUrl } from "./uploads";
 import type { User } from "./users";
 import { setVisibility } from "./visibility";
 import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
@@ -64,8 +67,9 @@ Rules for the files:
 - No internet access. Scripts, styles, fonts, images and fetch calls to other sites are blocked, so CDNs and web fonts don't work. Put everything in the files, inline or separate.
 - Use relative paths between files, such as "css/site.css". Paths starting with "/" don't work.
 - Links to other sites work only if they open in a new tab: <a href="..." target="_blank">. Markdown links do this by themselves.
-- Files are text. For images, use SVG or data: URIs.
-- At most ${MAX_FILES_PER_CREATE} files and 1 MB of text in total.
+- Send text files in content. For photos, video, audio, fonts, PDFs and Office files, call request_upload first, then give each one's upload_id instead of content. If you can't run commands to upload a file, use SVG, or a data: URI for a small image.
+- Link to PDFs and Office files as downloads: <a href="report.pdf" download>. They may not show inside the page.
+- At most ${MAX_FILES_PER_CREATE} files, ${MAX_UPLOADS_PER_CALL} of them uploaded, with 1 MB of text and 25 MB in total.
 - If the result has warnings, parts of the page won't work. Fix them with edit.
 - To change an artifact later, use edit. It keeps the same link.
 
@@ -84,7 +88,8 @@ A new artifact is private: only its creator can open the link, after signing in.
 
 const fileInput = z.object({
   path: z.string().describe('Relative path, such as "index.html" or "css/site.css"'),
-  content: z.string().describe("The whole file, as text"),
+  content: z.string().optional().describe("The whole file, as text. Leave out if you give upload_id"),
+  upload_id: z.string().optional().describe("From request_upload, after sending the file. Leave out if you give content"),
 });
 
 const noteInput = z
@@ -121,7 +126,7 @@ Files you don't name stay as they are. All changes apply, or none do: if one fai
 - At most ${MAX_REPLACEMENTS_PER_EDIT} text replacements and ${MAX_CHANGED_FILES_PER_EDIT} added or changed files per call. The changed files, at their full new size, can hold 1 MB of text in total.
 - If the artifact has the default theme, pages in files get it too. The _theme/ folder can't be changed.
 - In a markdown artifact, change the .md files. Their pages are rendered again for you.
-- The rules for files are the same as in create: no internet access, relative paths, text only.
+- The rules for files are the same as in create: no internet access, relative paths, and request_upload for files that aren't text.
 - If the result has warnings, parts of the page won't work. Fix them with another edit.`;
 
 const editInput = z.object({
@@ -142,6 +147,41 @@ const editInput = z.object({
 });
 
 const editOutput = createOutput.omit({ id: true });
+
+const REQUEST_UPLOAD_DESCRIPTION = `Upload files that can't be sent as text, such as photos, video, audio, fonts, PDFs and Office files, to use in an artifact.
+
+1. Call this with each file's name and exact size in bytes. You get an upload_id and an upload_url for each.
+2. Send each file to its upload_url: curl --fail-with-body -T photo.jpg "<upload_url>"
+3. Call create or edit, with the upload_id in place of the file's content. The path you give there decides the file's type, so keep the extension.
+
+- You must be able to run commands and reach the upload_url. If you can't, use SVG, or a data: URI for a small image.
+- Files are published exactly as they are. Photos can contain the place they were taken, so remove that first, for example with exiftool -all= --icc_profile:all -tagsfromfile @ -orientation -o clean.jpg photo.jpg. Make large photos smaller, and convert HEIC to JPEG, because most browsers can't show it.
+- Only upload files that the user wants in the artifact.
+- HTML and Markdown files can't be uploaded. Send them as text.
+- At most ${MAX_UPLOADS_PER_CALL} files per call and 5 MB per file. All accounts together can upload ${MAX_UPLOAD_BYTES_PER_DAY / 1024 / 1024} MB per day.
+- A link works once, for 15 minutes. Keep it secret: whoever has it can send the file. After that, you can use the upload_id for a day, more than once.`;
+
+const requestUploadInput = z.object({
+  files: z
+    .array(
+      z.object({
+        filename: z.string().describe('Such as "photo.jpg"'),
+        size: z.number().describe("Exact size in bytes, for example from wc -c"),
+      }),
+    )
+    .min(1),
+});
+
+const requestUploadOutput = z.object({
+  uploads: z.array(
+    z.object({
+      filename: z.string(),
+      upload_id: z.string().describe("For create or edit, after the file was sent"),
+      upload_url: z.string().describe("Where to send the file with PUT"),
+      expires_at: z.string().describe("When upload_url stops working"),
+    }),
+  ),
+});
 
 const LIST_DESCRIPTION = `List artifacts published to Postcard, newest first, ${LIST_PAGE_SIZE} at a time. Use it to find an artifact made in an earlier session.
 
@@ -316,6 +356,20 @@ function buildServer(env: Env, user: User): McpServer {
       ),
   );
   server.registerTool(
+    "request_upload",
+    {
+      title: "Upload files",
+      description: REQUEST_UPLOAD_DESCRIPTION,
+      inputSchema: requestUploadInput,
+      outputSchema: requestUploadOutput,
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (input) =>
+      guard("request_upload", "Requesting uploads failed because of a server problem. Try again.", () =>
+        requestUpload(env, user, input),
+      ),
+  );
+  server.registerTool(
     "list",
     {
       title: "List artifacts",
@@ -443,13 +497,21 @@ const formatIssue = ({ path, message }: Issue) => (path === undefined ? `- ${mes
 const invalidFailure = (issues: Issue[]) =>
   failure(`Nothing was published. Fix these and try again:\n${issues.map(formatIssue).join("\n")}`);
 
-/** Adds content types. Files that can't be sent as text are left out, and added to `issues`. */
-function withContentTypes(input: TextFile[], issues: Issue[]) {
-  const files: (TextFile & { contentType: string })[] = [];
-  for (const { path, content } of input) {
-    const contentType = textContentType(path);
-    if (contentType) files.push({ path, content, contentType });
-    else issues.push({ path, message: "only text files can be published. For images, use SVG or a data: URI" });
+/** Adds content types. Files that weren't sent the right way are left out, and added to `issues`. */
+function toPublishFiles(input: z.output<typeof fileInput>[], issues: Issue[]): PublishFile[] {
+  const files: PublishFile[] = [];
+  for (const { path, content, upload_id: uploadId } of input) {
+    if (content !== undefined && uploadId !== undefined) {
+      issues.push({ path, message: "has both content and upload_id. Give one of them" });
+    } else if (uploadId !== undefined) {
+      files.push({ path, content: { uploadId }, contentType: uploadContentType(path) });
+    } else if (content === undefined) {
+      issues.push({ path, message: "needs content, or an upload_id from request_upload" });
+    } else {
+      const contentType = textContentType(path);
+      if (contentType) files.push({ path, content, contentType });
+      else issues.push({ path, message: "this kind of file can't be sent as text. Use request_upload, or for images SVG or a data: URI" });
+    }
   }
   return files;
 }
@@ -459,7 +521,7 @@ async function create(env: Env, user: User, input: z.output<typeof createInput>)
   if (input.format !== "html" && input.theme === "none") {
     issues.push({ message: `theme "none" only works with format "html"` });
   }
-  const files = withContentTypes(input.files, issues);
+  const files = toPublishFiles(input.files, issues);
   if (issues.length === 0) {
     const result = await publish(
       { DB: env.DB, FILES: env.FILES },
@@ -492,7 +554,7 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
   const id = parseArtifactId(input.id);
   if (!id) return noArtifact();
   const issues: Issue[] = [];
-  const files = withContentTypes(input.files ?? [], issues);
+  const files = toPublishFiles(input.files ?? [], issues);
   if (issues.length > 0) return invalidFailure(issues);
 
   const result = await publish(
@@ -525,6 +587,33 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
       return failure(
         `Nothing was published, because base_version isn't the live version. The live version is ${result.liveVersionId}. ` +
           "Read it, then base your edit on it.",
+      );
+  }
+}
+
+async function requestUpload(env: Env, user: User, input: z.output<typeof requestUploadInput>) {
+  const result = await requestUploads(env.DB, user, input.files);
+  if (result.ok) {
+    const output = {
+      uploads: result.uploads.map(({ filename, id, expiresAt }) => ({
+        filename,
+        upload_id: id,
+        upload_url: uploadUrl(env, id),
+        expires_at: new Date(expiresAt).toISOString(),
+      })),
+    };
+    return { content: [text(JSON.stringify(output))], structuredContent: output };
+  }
+  switch (result.error) {
+    case "cannot-create":
+      return cannotCreate();
+    case "invalid":
+      return failure(`No uploads were made. Fix these and try again:\n${result.issues.map(formatIssue).join("\n")}`);
+    case "daily-limit":
+      return failure(
+        `No uploads were made. All accounts together can upload ${MAX_UPLOAD_BYTES_PER_DAY} bytes per day, and ` +
+          `${result.bytesLeft} are left. The limit resets at ${new Date(result.resetsAt).toISOString()}. ` +
+          "Until then, use fewer or smaller files.",
       );
   }
 }

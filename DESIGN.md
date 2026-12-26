@@ -149,21 +149,21 @@ Viewers never see a half-published version, because the pointer moves last. A fa
 
 ### Uploads
 
-Agreed for milestone 4, and not built yet. Uploads are for images, video, fonts, PDFs, and Office files, which can't be sent as text in an MCP call.
+Uploads are for images, video, fonts, PDFs, and Office files, which can't be sent as text in an MCP call.
 
 1. The agent calls `request_upload`. The App Worker checks `can_create` and the limits, and returns a link for each file: `usepostcard.app/upload/<upload_id>`.
-2. The agent sends each file with `PUT`, for example with `curl -T`. The App Worker checks the size, hashes the file, and stores it at `uploads/<upload_id>`.
+2. The agent sends each file with `PUT`, for example with `curl -T`. The request needs a `Content-Length`. The App Worker checks the size, hashes the file, and stores it at `uploads/<upload_id>`.
 3. The agent passes the `upload_id` in place of `content` in `create` or `edit`. Publishing copies the file into the artifact, and R2 checks the hash.
 
 - **Why not a presigned R2 URL?** The Worker's R2 binding can't make one. The App Worker would need an R2 access key as another secret, and Cloudflare's docs don't say whether a link can limit the upload's size. Files are at most 5 MB, well under the 100 MB that Cloudflare lets a Worker receive, so going through the Worker costs little.
-- **The link is the secret.** It is random, works for one file, and expires after 15 minutes. The route uses no cookies, so like `/mcp` it is handled before the `Origin` check.
+- **The link is the secret.** It is random, works for one file, and expires after 15 minutes. Only the first file is kept. Sending the same file again can finish an upload that failed halfway, but a different one is refused. The route uses no cookies, so like `/mcp` it is handled before the `Origin` check.
 - **Uploads belong to an account.** Someone else's `upload_id` gives the same error as one that doesn't exist.
 - **Cleanup:** an R2 lifecycle rule deletes everything under `uploads/` after a day. An upload can be used more than once until then.
-- **Types** come from the file extension in the published path, as they do for text. HTML and source files (`.md`, and a sheet's `.csv`) must be sent as text, so that they are rendered and checked for warnings.
+- **Types** come from the file extension in the published path, as they do for text. An unknown one is `application/octet-stream`, so browsers download it. Uploaded CSS, SVG, and scripts work, but aren't checked for warnings. HTML and source files (`.md`, and a sheet's `.csv`) must be sent as text, so that they are rendered and checked for warnings.
 - **Files are published as they are.** Photos can contain the place they were taken, so the tool description tells the agent to remove that first.
 - **Some agents can't upload.** The agent must be able to run a command and reach `usepostcard.app`. Without that, small images still work as `data:` URIs.
 
-Limits: 20 uploads per call, and 200 MB per UTC day across all accounts. At worst, that and the text limit would fill the free 10 GB in about five weeks.
+Limits: 20 uploads per call, and 200 MB per UTC day across all accounts, counted from the sizes asked for. An upload published twice is stored twice but counted once. At worst, that and the text limit would fill the free 10 GB in about five weeks.
 
 ### Iteration results
 
@@ -194,11 +194,11 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `set_visibility` | `id`, `visibility` | `url`, `visibility` (what it is now), `confirm_url?`, `note` | 3 |
 | `request_upload` | `files` (each a `filename` and `size`) | for each: `upload_id`, `upload_url`, `expires_at` | 4 |
 
-- Each file has a `path` and either `content` or, from milestone 4, an `upload_id`.
+- Each file has a `path` and either `content` or an `upload_id`.
 - Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do. Edits apply in order, so each sees the result of the ones before. A file can't be in both `edits` and `files`.
 - `edit` keeps the base version's theme files, so `_theme/` can't be changed. If they are there, pages in `files` get the theme link, unless they already have it. Its `warnings` cover every changed file, including problems that were there before.
 - `note` is a short message about a version, like a commit message. The agent writes it, and nothing checks that it is accurate.
-- `create` takes text files only, and sets content types from file extensions. `format` defaults to `html`. `version` is the version ID.
+- `create` sets content types from file extensions, and refuses binary ones sent as text. `format` defaults to `html`. `version` is the version ID.
 - `theme` is `default` or `none`. The default theme adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS wins. The folder name is reserved, and doesn't count toward the text limit.
 - `warnings` name URLs that won't work: ones on other sites, ones starting with `/`, and links to other sites that don't open a new tab. The page is published anyway. URLs that a script builds while running aren't found, but are still blocked.
 - `read` takes an ID or a share link, and defaults to the live version. A file comes back as its details, then its exact text. `list` returns 50 artifacts at a time, newest first, with a `next_cursor` if there are more.
@@ -330,7 +330,7 @@ This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms 
 ## Limits
 
 - 5 MB per file and 25 MB per version
-- 1 MB of text per `create` or `edit` call. From milestone 4, other files are [uploaded](#uploads).
+- 1 MB of text per `create` or `edit` call. Other files are [uploaded](#uploads).
 
 Milestone 2 adds stricter ones, to stay inside the free tier:
 
