@@ -332,6 +332,7 @@ Depends on: 24
 - [ ] **28.** Add slideshows (after 26, 27)
 - [ ] **29.** Add spreadsheets (after 26)
 - [ ] **30.** Prove the milestone (after 27, 28, 29)
+- [x] **31.** Add `whoami` (after 20)
 
 None of these wait for ticket 25. Tickets 26 and 27 don't depend on each other, but both change `publish.ts` and `mcp.ts`.
 
@@ -407,3 +408,13 @@ Depends on: 27, 28, 29
 - [ ] CPU time for publishing each format at its size limit
 
 **Accept when** the results are in DESIGN.md, and any limit that proves too loose for the free tier is lowered.
+
+### 31. Add `whoami`
+
+Depends on: 20
+
+- [x] `whoami` returns the connected account's email address and whether it can create
+- [x] It explains a missing address, after another account verified it
+- [x] The error for accounts without `can_create` names the account
+
+**Accept when** tests show that two accounts each see only their own address.

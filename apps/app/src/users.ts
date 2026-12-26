@@ -25,6 +25,10 @@ export async function findWorkosUser(db: D1Database, workosUserId: string): Prom
   return row && toUser(row);
 }
 
+/** The account's verified address, or null if another account has verified it since. */
+export const findEmail = (db: D1Database, user: User) =>
+  db.prepare("SELECT email FROM users WHERE id = ?").bind(user.id).first<string | null>("email");
+
 /** Only A to Z change, as in SQLite's lower(), so no other letter can turn into one of them. */
 export const normalizeEmail = (email: string) => email.trim().replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 

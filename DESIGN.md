@@ -192,6 +192,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `delete` | `id` | `id`, `title`, `deleted` | 2 |
 | `share`, `revoke` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` | 3 |
 | `set_visibility` | `id`, `visibility` | `url`, `visibility` (what it is now), `confirm_url?`, `note` | 3 |
+| `whoami` | none | `email`, `can_create`, `note?` | 4 |
 | `request_upload` | `files` (each a `filename` and `size`) | for each: `upload_id`, `upload_url`, `expires_at` | 4 |
 
 - Each file has a `path` and either `content` or an `upload_id`.
@@ -204,6 +205,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - `read` takes an ID or a share link, and defaults to the live version. A file comes back as its details, then its exact text. `list` returns 50 artifacts at a time, newest first, with a `next_cursor` if there are more.
 - `list_versions` pages the same way, and marks the live version with `is_live`. `rollback` can also move forward again, and refuses a version that is already live.
 - The server is stateless: each call carries its credentials and leaves no session behind. It uses the official MCP SDK, and serves both the 2026-07-28 protocol and older clients.
+- `whoami` shows which account the connection uses, because signing in may only show "Allow" and never name the account. `email` is null, with a `note`, if another account has verified the address since. A refused `create` names the account too.
 - `/mcp` refuses requests whose `Origin` is another site, and every request without a valid token (see [MCP login](#mcp-login)).
 
 ## Identity and access
