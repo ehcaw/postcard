@@ -328,7 +328,7 @@ Depends on: 24
 **Done when** I can send each format and it looks good on a phone. See [DESIGN.md](DESIGN.md), "Formats" and "Uploads".
 
 - [x] **26.** Add rendering and the Markdown format
-- [ ] **27.** Add uploads
+- [x] **27.** Add uploads
 - [ ] **28.** Add slideshows (after 26, 27)
 - [ ] **29.** Add spreadsheets (after 26)
 - [ ] **30.** Prove the milestone (after 27, 28, 29)
@@ -357,16 +357,16 @@ Not in this milestone: formulas, several sheets, showing Office files, fullscree
 
 ### 27. Add uploads
 
-- [ ] D1 migration: `uploads`. Apply it before merging, because the deploy stops if it is pending.
+- [x] D1 migration: `uploads`. Apply it before merging, because the deploy stops if it is pending.
 - [x] `request_upload` for up to 20 files, only for accounts with `can_create`
 - [x] `PUT /upload/<upload_id>` stores the file with its hash. It refuses an expired or used link, or a wrong size.
 - [x] `create` and `edit` accept `upload_id` instead of `content`
 - [x] Content types for binary and Office files. HTML and source files are refused.
 - [x] 200 MB of uploads per UTC day, counted from the sizes asked for
-- [ ] R2 lifecycle rule for `uploads/`, added to the setup script and docs. Check that R2 accepts one day.
+- [x] R2 lifecycle rule for `uploads/`, added to the setup script and docs. Check that R2 accepts one day.
 - [x] Tool descriptions explain the steps, photo locations, and `data:` URIs for agents that can't upload
-- [ ] Check on the live site that a `create` with 20 uploads stays under the free plan's limit on calls to R2 and D1. Cloudflare's page lists both 50 and 1,000, and isn't clear about which applies.
-- [ ] CPU time measured for a 5 MB upload, and for publishing 25 MB of uploads
+- [x] Check on the live site that a `create` with 20 uploads stays under the free plan's limit on calls to R2 and D1. Cloudflare's page lists both 50 and 1,000, and isn't clear about which applies. One with more than 70 calls to R2 worked, so 50 isn't the limit.
+- [x] CPU time measured for a 5 MB upload, and for publishing 25 MB of uploads
 
 **Accept when** an agent can publish a page with a photo from disk, and tests show that expired, used, and other people's uploads are refused.
 
