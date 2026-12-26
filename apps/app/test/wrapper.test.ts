@@ -48,7 +48,7 @@ describe("wrapper page /a/<id>", () => {
     });
   });
 
-  it("has a strict policy, and a font that loads without signing in", async () => {
+  it("has a strict policy, and fonts that load without signing in", async () => {
     const res = await open("/a/nope", {});
     expect(res.headers.get("content-security-policy")).toBe(
       "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; frame-src https://*.pointer.ink blob: data:; " +
@@ -56,10 +56,15 @@ describe("wrapper page /a/<id>", () => {
     );
     // Every URL in the page's CSS, so a renamed font in the theme is noticed here.
     const urls = [...(await res.text()).matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]!);
-    expect(urls).toEqual(["/_theme/paper-mono.woff2"]);
-    const font = await open(urls[0]!, {});
-    expect(font.headers.get("content-type")).toBe("font/woff2");
-    expect(new TextDecoder().decode((await font.arrayBuffer()).slice(0, 4))).toBe("wOF2");
+    expect(urls.sort()).toEqual([
+      "/_theme/aileron-italic.woff2", "/_theme/aileron-regular.woff2", "/_theme/aileron-semibold.woff2",
+      "/_theme/aileron-semibolditalic.woff2", "/_theme/paper-mono.woff2",
+    ]);
+    for (const url of urls) {
+      const font = await open(url, {});
+      expect(font.headers.get("content-type")).toBe("font/woff2");
+      expect(new TextDecoder().decode((await font.arrayBuffer()).slice(0, 4))).toBe("wOF2");
+    }
   });
 
   it("escapes the title", async () => {

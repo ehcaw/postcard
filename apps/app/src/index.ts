@@ -3,7 +3,7 @@ import { handleAuthRoute } from "./login";
 import { handleMcp } from "./mcp";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
-import { FONT_PATH, fontResponse, message } from "./page";
+import { fontResponse, message } from "./page";
 import { handleArtifactRoute } from "./wrapper";
 
 export default {
@@ -25,7 +25,8 @@ export default {
       return message(env, 403, "Request refused", "It came from another site.");
     }
 
-    if (url.pathname === FONT_PATH) return fontResponse();
+    const font = fontResponse(url.pathname);
+    if (font) return font;
 
     if (url.pathname.startsWith("/auth/")) return handleAuthRoute(request, url, env);
 

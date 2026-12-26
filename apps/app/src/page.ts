@@ -1,22 +1,26 @@
 /** The HTML shell of our own pages. They have no scripts. The look is the artifacts' theme (docs/theme.md). */
 import { wrapperCsp } from "@postcard/shared";
-import font from "./theme/paper-mono.woff2";
+import { FONTS } from "./theme";
 import css from "./theme/theme.css";
 
-/** Outside /a/, so it loads for everyone while Cloudflare Access guards that. */
-export const FONT_PATH = "/_theme/paper-mono.woff2";
+/** Outside /a/, so the fonts load for everyone while Cloudflare Access guards that. */
+const FONT_FOLDER = "/_theme/";
 
-export const fontResponse = () =>
-  new Response(font, {
+/** The font at this path, or null if there is none. */
+export function fontResponse(path: string): Response | null {
+  const name = path.startsWith(FONT_FOLDER) ? path.slice(FONT_FOLDER.length) : "";
+  if (!Object.hasOwn(FONTS, name)) return null;
+  return new Response(FONTS[name], {
     headers: {
       "content-type": "font/woff2",
       "x-content-type-options": "nosniff",
       "cache-control": "public, max-age=604800",
     },
   });
+}
 
 /** The theme, and then only what our own pages need on top. */
-const STYLE = `${css.replace('url("paper-mono.woff2")', `url("${FONT_PATH}")`)}
+const STYLE = `${css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")`)}
 body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
 header { display: flex; align-items: center; gap: 4px 24px; padding: 8px 16px; border-bottom: 1px solid var(--s-hairline); }
 header h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 32px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
