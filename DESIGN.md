@@ -414,7 +414,18 @@ Later requests take the same as before: about 0.4 ms for a list or delete. Start
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
-**Decision: the free tier is enough for now.** Viewing fits in 10 ms, also with the new login, and so does publishing a normal HTML page. A 1 MB page, Markdown well over 10 KB, and, before the warm-up, many MCP requests after a quiet spell go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
+**Uploads**, on 2026-12-26, with `node scripts/prove/cpu.mjs <token file> 5 upload`:
+
+| Request | Requests measured | CPU time | Median |
+|---|---|---|---|
+| Sending a 5 MB file | 25 | 8–13 ms | 9 ms |
+| Sending a 1 KB file | 42 | 1–2 ms | 1 ms |
+| Publishing 25 MB in 5 uploads | 5 | 7–11 ms | 8 ms |
+| Publishing 20 small uploads and 30 text files | 5 | 22–27 ms | 23 ms |
+
+All 135 requests succeeded. `wrangler tail` showed only 42 of the 100 for 1 KB files. The size of an upload costs almost nothing when publishing, because its bytes only pass through the Worker. The number of files matters more. The last row is the most files that one `create` can have: it makes more than 70 calls to R2, so the free plan's limit of 50 subrequests doesn't apply to R2.
+
+**Decision: the free tier is enough for now.** Viewing fits in 10 ms, also with the new login, and so does publishing a normal HTML page. A 1 MB page, a page with 50 files, Markdown well over 10 KB, and, before the warm-up, many MCP requests after a quiet spell go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
 **Decision: `edit` keeps its 1 MB limit.** A small edit to a 1 MB file costs about as much as publishing one, and all six test edits succeeded. A lower limit on `edit` alone would allow pages that can be published but not edited. If `exceededCpu` errors show up and we stay on the free tier, lower both limits.
 
