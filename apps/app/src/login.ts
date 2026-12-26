@@ -14,7 +14,7 @@ import { authorizeUrl, exchangeCode, logoutUrl } from "./workos";
 const LOGIN_COOKIE = "__Host-login";
 /** Time to finish signing in. */
 const LOGIN_SECONDS = 15 * 60;
-/** The page to return to after switching accounts, kept while WorkOS signs the person out. */
+/** The page to return to after switching accounts, kept until the new sign-in is finished. */
 const SWITCH_COOKIE = "__Host-switch";
 const CLEAR_SWITCH = cookie(SWITCH_COOKIE, "", 0);
 const CLEAR_LOGIN = cookie(LOGIN_COOKIE, "", 0);
@@ -111,7 +111,7 @@ async function callback(request: Request, url: URL, env: Env): Promise<Response>
   // A session that is being replaced must not stay valid.
   await endSession(env.DB, request);
   const session = await startSession(env.DB, user.id, signIn.workosSessionId);
-  return redirect(returnTo, [session, CLEAR_LOGIN]);
+  return redirect(returnTo, [session, CLEAR_LOGIN, CLEAR_SWITCH]);
 }
 
 /** The caller has checked the Origin. */
@@ -143,9 +143,12 @@ async function endBothSessions(request: Request, env: Env, title: string, switch
   return res;
 }
 
-/** Where WorkOS returns to after a sign-out. Goes on to sign in if the person is switching accounts. */
+/**
+ * Where WorkOS returns to after a sign-out. Goes on to sign in if the person is switching accounts.
+ * Keeps the cookie, because clicking "Continue" while the sign-in page loads leads here a second time.
+ */
 function signedOut(request: Request, env: Env): Response {
   const signIn = loginPath(readCookie(request, SWITCH_COOKIE) ?? "");
-  if (signIn) return redirect(`${signIn}&switch=1`, [CLEAR_SWITCH]);
+  if (signIn) return redirect(`${signIn}&switch=1`, []);
   return message(env, 200, "Signed out", "You can close this page.");
 }
