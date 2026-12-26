@@ -270,6 +270,8 @@ describe("a second account", () => {
       ["list_versions", { id }],
       ["rollback", { id, version, base_version: version }],
       ["delete", { id }],
+      ["share", { id, email: "x@example.com" }],
+      ["revoke", { id, email: "x@example.com" }],
     ] as const) {
       const { isError, text } = await call(other, name, args);
       expect(isError, name).toBe(true);

@@ -5,6 +5,7 @@ import { deleteArtifact } from "../src/delete";
 import { listArtifacts, openVersion } from "../src/library";
 import { ACTIONS, authorize, can, type Access, type Action, type Visibility } from "../src/permissions";
 import { publish } from "../src/publish";
+import { revoke, share } from "../src/sharing";
 import { findOwner, type User } from "../src/users";
 import { listVersions, rollback } from "../src/versions";
 import { grant, newUser, owner } from "./users";
@@ -58,17 +59,25 @@ async function artifact(visibility: Visibility = "private") {
   return { id, old: v1.versionId, live: v2.versionId };
 }
 
+const grants = async (id: string) =>
+  (await env.DB.prepare("SELECT * FROM grants WHERE artifact_id = ?").bind(id).all()).results;
 const row = (id: string) => env.DB.prepare("SELECT * FROM artifacts WHERE id = ?").bind(id).first();
 
 /** Tries everything only the creator may do, and checks that nothing changed. */
 async function expectRefused(user: User, { id, old, live }: Awaited<ReturnType<typeof artifact>>, error: string) {
   const before = await row(id);
+  const grantsBefore = await grants(id);
   const refusal = { ok: false, error };
   expect(await openVersion(env, user, id, old)).toEqual(refusal);
   expect(await listVersions(env.DB, user, id)).toEqual(refusal);
   expect(await publish(env, user, { artifactId: id, baseVersionId: live, files: files("bad") })).toEqual(refusal);
   expect(await rollback(env.DB, user, id, old, live)).toEqual(refusal);
   expect(await deleteArtifact(env, user, id)).toEqual(refusal);
+  expect(await share(env.DB, user, id, "x@example.com")).toEqual(refusal);
+  // The answer doesn't depend on the address, not even a bad one.
+  expect(await share(env.DB, user, id, "x")).toEqual(refusal);
+  expect(await revoke(env.DB, user, id, `${user.id}@example.com`)).toEqual(refusal);
+  expect(await grants(id)).toEqual(grantsBefore);
   expect(await row(id)).toEqual(before);
 }
 
