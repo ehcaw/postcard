@@ -129,7 +129,7 @@ The manifest maps each path to a blob hash, size, and content type. An edit writ
 | `grants` | `artifact_id`, `email`, `user_id`, `created_at` | 3 |
 | `visibility_requests` | `id`, `artifact_id`, `requested_by`, `visibility`, `expires_at` | 3 |
 
-Milestones 1 and 2 use one fixed workspace and user ID. In milestone 3 that user becomes the owner's account. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
+Milestones 1 and 2 used one fixed workspace and user ID. That user is now the owner's account, and until ticket 24 the MCP secret and the Access login both stand for it. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
 
 IDs are random, with at least 100 bits, in lowercase letters and numbers. The exception is `content_id`, a friendly name (see "Viewing an artifact").
 
@@ -204,7 +204,9 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - Authorization code flow with PKCE. `state` and the code verifier are kept in a short-lived `__Host-` cookie.
 - The session is a random ID in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). D1 stores only its hash, so sessions can be ended. They last 7 days.
 - After sign-in the browser returns to the page it came from. Only our own `/a/` and `/confirm/` paths are accepted.
-- Every request that changes something must be a `POST` with our own `Origin`.
+- Signing out ends the session here and at WorkOS.
+- While Cloudflare Access is still on, a web session wins over the Access login on `/a`, so that the new login can be tried on the live site.
+- Every request that changes something must be a `POST` with our own `Origin`. Our pages therefore use `Referrer-Policy: same-origin`, because with `no-referrer` browsers send `Origin: null`.
 
 ### MCP login
 
@@ -225,6 +227,7 @@ can(user, action, artifact) =
 ```
 
 - Viewing covers the page, and `read` for the live version. Everything else is only for the creator, including older versions, `list_versions`, and `share`. `list` shows only your own artifacts.
+- A tool the user isn't allowed to use says so only if they can view the artifact. Otherwise it answers as if the artifact doesn't exist.
 - Being in the same workspace gives no access.
 - For a private artifact, a signed-out visitor is asked to sign in. Someone signed in without access sees the same page as for an ID that doesn't exist, so the page doesn't reveal which it is. It names the account in use and offers to switch.
 

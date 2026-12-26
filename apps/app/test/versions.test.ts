@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { publish } from "../src/publish";
 import { listVersions } from "../src/versions";
 import { accessHeaders, mockAccessKeys } from "./access-login";
+import { owner } from "./users";
 
 async function call(name: string, args: Record<string, unknown>) {
   const client = new Client({ name: "test", version: "1" });
@@ -27,7 +28,7 @@ const file = (content: string) => ({ path: "index.html", content, contentType: "
 
 /** Publishes an artifact with `count` versions, whose pages say v1, v2, and so on. */
 async function artifactWith(count: number) {
-  const first = await publish(env, { title: "History", format: "html", files: [file("v1")], note: "First draft" });
+  const first = await publish(env, owner, { title: "History", format: "html", files: [file("v1")], note: "First draft" });
   if (!first.ok) throw new Error(JSON.stringify(first));
   const versions = [first.versionId];
   while (versions.length < count) versions.push((await edit(first.artifactId, versions.at(-1)!, `v${versions.length + 1}`)).versionId);
@@ -35,7 +36,7 @@ async function artifactWith(count: number) {
 }
 
 async function edit(artifactId: string, baseVersionId: string, content: string) {
-  const result = await publish(env, { artifactId, baseVersionId, files: [file(content)] });
+  const result = await publish(env, owner, { artifactId, baseVersionId, files: [file(content)] });
   if (!result.ok) throw new Error(JSON.stringify(result));
   return result;
 }
@@ -79,14 +80,14 @@ describe("list_versions", () => {
     const pages: number[][] = [];
     let cursor: string | undefined;
     do {
-      const result = await listVersions(env.DB, id, cursor, 2);
+      const result = await listVersions(env.DB, owner, id, cursor, 2);
       if (!result.ok) throw new Error(result.error);
       pages.push(result.versions.map((v) => v.number));
       cursor = result.nextCursor ?? undefined;
     } while (cursor);
     expect(pages).toEqual([[5, 4], [3, 2], [1]]);
     // An exactly full last page doesn't promise another.
-    expect(await listVersions(env.DB, id, undefined, 5)).toMatchObject({ nextCursor: null });
+    expect(await listVersions(env.DB, owner, id, undefined, 5)).toMatchObject({ nextCursor: null });
   });
 
   it("accepts a cursor through the tool", async () => {

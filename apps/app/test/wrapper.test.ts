@@ -3,6 +3,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publish } from "../src/publish";
 import { accessHeaders, accessJwt, mockAccessKeys, otherPair } from "./access-login";
+import { owner } from "./users";
 
 const open = (path: string, headers: Record<string, string>, method = "GET") =>
   exports.default.fetch(`https://usepostcard.app${path}`, { headers, method });
@@ -10,6 +11,7 @@ const open = (path: string, headers: Record<string, string>, method = "GET") =>
 async function create(title = "My page") {
   const result = await publish(
     { DB: env.DB, FILES: env.FILES },
+    owner,
     { title, format: "html", files: [{ path: "index.html", content: "<h1>hi</h1>", contentType: "text/html" }] },
   );
   if (!result.ok) throw new Error(JSON.stringify(result));
@@ -63,7 +65,7 @@ describe("wrapper page /a/<id>", () => {
   });
 
   it("refuses writes", async () => {
-    expect((await open("/a/x", await accessHeaders(), "POST")).status).toBe(405);
+    expect((await open("/a/x", { ...(await accessHeaders()), origin: "https://usepostcard.app" }, "POST")).status).toBe(405);
   });
 });
 

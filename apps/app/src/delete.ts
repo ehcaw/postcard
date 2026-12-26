@@ -1,24 +1,25 @@
 /** Deleting artifacts (DESIGN.md, "Publishing"). Rows and files are kept, so a mistake can be undone by hand. */
-import { DEFAULT_WORKSPACE_ID, deletedKey } from "@postcard/shared";
+import { deletedKey } from "@postcard/shared";
+import { authorize, type Refusal } from "./permissions";
 import type { Storage } from "./publish";
+import type { User } from "./users";
+
+export type DeleteResult = { ok: true; title: string } | { ok: false; error: Refusal };
 
 /**
  * Marks an artifact as deleted, first in D1 and then in R2, where the content Worker looks.
- * Returns null if there is no such artifact.
  *
  * Safe to repeat. If the R2 write fails, this throws, and calling it again writes the marker.
  */
-export async function deleteArtifact(storage: Storage, artifactId: string): Promise<{ title: string } | null> {
-  const artifact = await storage.DB.prepare(
-    // Deleting again keeps the first time.
-    `UPDATE artifacts SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ? AND workspace_id = ?
-     RETURNING content_id, title`,
-  )
-    .bind(Date.now(), artifactId, DEFAULT_WORKSPACE_ID)
-    .first<{ content_id: string; title: string }>();
-  if (!artifact) return null;
+export async function deleteArtifact(storage: Storage, user: User, artifactId: string): Promise<DeleteResult> {
+  const found = await authorize(storage.DB, user, "delete", artifactId);
+  if (!found.ok) return found;
 
+  // Deleting again keeps the first time.
+  await storage.DB.prepare("UPDATE artifacts SET deleted_at = COALESCE(deleted_at, ?) WHERE id = ?")
+    .bind(Date.now(), artifactId)
+    .run();
   // Only the key matters, so writing it twice is harmless.
-  await storage.FILES.put(deletedKey(artifact.content_id), "");
-  return { title: artifact.title };
+  await storage.FILES.put(deletedKey(found.artifact.contentId), "");
+  return { ok: true, title: found.artifact.title };
 }

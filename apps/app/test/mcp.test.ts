@@ -7,6 +7,7 @@ import { LIST_PAGE_SIZE, listArtifacts, type ArtifactPage } from "../src/library
 import { handleMcp } from "../src/mcp";
 import { freeContentId, publish } from "../src/publish";
 import { accessHeaders, mockAccessKeys } from "./access-login";
+import { owner } from "./users";
 
 const URL_ = "https://usepostcard.app/mcp";
 const auth = { authorization: `Bearer ${env.MCP_SECRET}` };
@@ -271,7 +272,7 @@ describe("list", () => {
     const sizes = [];
     let cursor: string | undefined;
     do {
-      const result: ArtifactPage = (await listArtifacts(env.DB, cursor, 2))!;
+      const result: ArtifactPage = (await listArtifacts(env.DB, owner, cursor, 2))!;
       seen.push(...result.artifacts.map((a) => a.id));
       sizes.push(result.artifacts.length);
       cursor = result.nextCursor ?? undefined;
@@ -280,7 +281,7 @@ describe("list", () => {
     expect(seen).toEqual(expected);
     expect(sizes).toEqual([2, 2, 1]);
     // An exactly full last page doesn't promise another.
-    expect((await listArtifacts(env.DB, undefined, 5))!.nextCursor).toBeNull();
+    expect((await listArtifacts(env.DB, owner, undefined, 5))!.nextCursor).toBeNull();
   });
 
   it("returns next_cursor through the tool, and accepts it", async () => {
@@ -309,7 +310,7 @@ describe("list", () => {
 describe("read", () => {
   it("reads an older version by ID, but not another artifact's", async () => {
     const made = await create("versions");
-    const edited = await publish(env, {
+    const edited = await publish(env, owner, {
       artifactId: made.id,
       baseVersionId: made.version,
       files: [{ path: "index.html", content: "<h1>new</h1>", contentType: "text/html" }],
@@ -339,7 +340,7 @@ describe("read", () => {
   });
 
   it("refuses binary files", async () => {
-    const result = await publish(env, {
+    const result = await publish(env, owner, {
       title: "binary",
       format: "html",
       files: [
@@ -390,9 +391,9 @@ describe("delete", () => {
     const rollback = { id: made.id, version: made.version, base_version: made.version };
     expect(errorText((await call("rollback", rollback)).result)).toMatch(/No artifact/);
     const files = [{ ...page, contentType: "text/html" }];
-    expect(await publish(env, { artifactId: made.id, baseVersionId: made.version, files })).toEqual({
+    expect(await publish(env, owner, { artifactId: made.id, baseVersionId: made.version, files })).toEqual({
       ok: false,
-      error: "not-found",
+      error: "no-artifact",
     });
     expect(await open()).toBe(404);
 

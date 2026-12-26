@@ -22,7 +22,7 @@ pnpm check          # type check every package, then run every test
 Run the Workers locally. Wrangler keeps local D1 and R2 data in each app's `.wrangler/` folder; nothing touches Cloudflare.
 
 ```sh
-pnpm dev:app        # http://localhost:8787/health
+pnpm dev:app        # http://localhost:8790/health
 pnpm dev:content    # http://localhost:8788/health
 ```
 

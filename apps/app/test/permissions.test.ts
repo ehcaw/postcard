@@ -1,0 +1,166 @@
+import { randomId } from "@postcard/shared";
+import { env } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { deleteArtifact } from "../src/delete";
+import { listArtifacts, openVersion } from "../src/library";
+import { ACTIONS, authorize, can, type Access, type Action, type Visibility } from "../src/permissions";
+import { publish } from "../src/publish";
+import { findOwner, type User } from "../src/users";
+import { listVersions, rollback } from "../src/versions";
+import { grant, newUser, owner } from "./users";
+
+const person = (id: string): User => ({ id, workspaceId: "same-workspace", canCreate: true });
+
+const VISIBILITIES: Visibility[] = ["private", "unlisted", "public"];
+const PEOPLE: [name: string, user: User | null, hasGrant: boolean][] = [
+  ["the creator", person("creator"), false],
+  ["a person with a grant", person("friend"), true],
+  ["another account", person("stranger"), false],
+  ["a signed-out visitor", null, false],
+];
+/** Every action not listed here must be refused. */
+const ALLOWED: Record<string, Record<Visibility, readonly Action[]>> = {
+  "the creator": { private: ACTIONS, unlisted: ACTIONS, public: ACTIONS },
+  "a person with a grant": { private: ["view"], unlisted: ["view"], public: ["view"] },
+  "another account": { private: [], unlisted: ["view"], public: ["view"] },
+  "a signed-out visitor": { private: [], unlisted: ["view"], public: ["view"] },
+};
+
+describe("can", () => {
+  const cases = PEOPLE.flatMap(([name, user, hasGrant]) =>
+    VISIBILITIES.flatMap((visibility) =>
+      ACTIONS.map((action) => {
+        const allowed = ALLOWED[name]![visibility].includes(action);
+        return { name, user, action, visibility, allowed, access: { createdBy: "creator", visibility, hasGrant } as Access };
+      }),
+    ),
+  );
+
+  it.each(cases)("$name, $action, $visibility: $allowed", ({ user, action, access, allowed }) => {
+    expect(can(user, action, access)).toBe(allowed);
+  });
+
+  it("treats an unknown visibility as private", () => {
+    expect(can(person("stranger"), "view", { createdBy: "creator", visibility: "?" as Visibility, hasGrant: false })).toBe(false);
+  });
+});
+
+const files = (content: string) => [{ path: "index.html", content, contentType: "text/html" }];
+
+/** The owner's artifact, with two versions. */
+async function artifact(visibility: Visibility = "private") {
+  const v1 = await publish(env, owner, { title: "Mine", format: "html", files: files("v1") });
+  if (!v1.ok) throw new Error(v1.error);
+  const id = v1.artifactId;
+  const v2 = await publish(env, owner, { artifactId: id, baseVersionId: v1.versionId, files: files("v2") });
+  if (!v2.ok) throw new Error(v2.error);
+  await env.DB.prepare("UPDATE artifacts SET visibility = ? WHERE id = ?").bind(visibility, id).run();
+  return { id, old: v1.versionId, live: v2.versionId };
+}
+
+const row = (id: string) => env.DB.prepare("SELECT * FROM artifacts WHERE id = ?").bind(id).first();
+
+/** Tries everything only the creator may do, and checks that nothing changed. */
+async function expectRefused(user: User, { id, old, live }: Awaited<ReturnType<typeof artifact>>, error: string) {
+  const before = await row(id);
+  const refusal = { ok: false, error };
+  expect(await openVersion(env, user, id, old)).toEqual(refusal);
+  expect(await listVersions(env.DB, user, id)).toEqual(refusal);
+  expect(await publish(env, user, { artifactId: id, baseVersionId: live, files: files("bad") })).toEqual(refusal);
+  expect(await rollback(env.DB, user, id, old, live)).toEqual(refusal);
+  expect(await deleteArtifact(env, user, id)).toEqual(refusal);
+  expect(await row(id)).toEqual(before);
+}
+
+describe("access in storage", () => {
+  it("hides a private artifact from other accounts, as if it didn't exist", async () => {
+    const mine = await artifact();
+    const stranger = await newUser({ canCreate: true });
+    expect(await openVersion(env, stranger, mine.id)).toEqual({ ok: false, error: "no-artifact" });
+    expect(await openVersion(env, stranger, randomId())).toEqual({ ok: false, error: "no-artifact" });
+    expect(await authorize(env.DB, null, "view", mine.id)).toEqual({ ok: false, error: "no-artifact" });
+    await expectRefused(stranger, mine, "no-artifact");
+  });
+
+  it("lets a person with a grant read the live version, and nothing more", async () => {
+    const mine = await artifact();
+    const other = await artifact();
+    const friend = await newUser();
+    await grant(mine.id, friend);
+    expect(await openVersion(env, friend, mine.id)).toMatchObject({ ok: true, version: { versionId: mine.live } });
+    expect(await openVersion(env, friend, mine.id, mine.live)).toMatchObject({ ok: true });
+    // A made-up version ID gets the same answer as a real one.
+    expect(await openVersion(env, friend, mine.id, randomId())).toEqual({ ok: false, error: "not-creator" });
+    await expectRefused(friend, mine, "not-creator");
+    // The grant is for one artifact, and one person.
+    expect(await openVersion(env, friend, other.id)).toEqual({ ok: false, error: "no-artifact" });
+    expect(await openVersion(env, await newUser(), mine.id)).toEqual({ ok: false, error: "no-artifact" });
+  });
+
+  it("ignores a grant that isn't linked to an account", async () => {
+    const mine = await artifact();
+    const user = await newUser();
+    await env.DB.prepare("INSERT INTO grants (artifact_id, email, created_at) VALUES (?, ?, 0)")
+      .bind(mine.id, `${user.id}@example.com`)
+      .run();
+    for (const visitor of [user, null]) {
+      expect(await authorize(env.DB, visitor, "view", mine.id)).toEqual({ ok: false, error: "no-artifact" });
+    }
+  });
+
+  it("opens unlisted and public artifacts to everyone, for viewing only", async () => {
+    for (const visibility of ["unlisted", "public"] as const) {
+      const mine = await artifact(visibility);
+      expect(await authorize(env.DB, null, "view", mine.id)).toMatchObject({ ok: true });
+      const stranger = await newUser();
+      expect(await openVersion(env, stranger, mine.id)).toMatchObject({ ok: true });
+      await expectRefused(stranger, mine, "not-creator");
+    }
+  });
+
+  it("hides a deleted artifact from everyone, and lets only the creator delete it again", async () => {
+    const mine = await artifact("public");
+    expect(await deleteArtifact(env, owner, mine.id)).toMatchObject({ ok: true });
+    const friend = await newUser();
+    await grant(mine.id, friend);
+    for (const user of [owner, friend, null]) {
+      expect(await authorize(env.DB, user, "view", mine.id)).toEqual({ ok: false, error: "no-artifact" });
+    }
+    expect(await deleteArtifact(env, friend, mine.id)).toEqual({ ok: false, error: "no-artifact" });
+    expect(await deleteArtifact(env, owner, mine.id)).toMatchObject({ ok: true });
+  });
+
+  it("creates under the account's own ID and workspace, and lists only its own artifacts", async () => {
+    const mine = await artifact("public");
+    const other = await newUser({ canCreate: true });
+    await grant(mine.id, other);
+    const made = await publish(env, other, { title: "Theirs", format: "html", files: files("x") });
+    if (!made.ok) throw new Error(made.error);
+    expect(await row(made.artifactId)).toMatchObject({ created_by: other.id, workspace_id: other.workspaceId });
+
+    const ids = async (user: User) => (await listArtifacts(env.DB, user))!.artifacts.map((a) => a.id);
+    expect(await ids(other)).toEqual([made.artifactId]);
+    expect(await ids(owner)).toContain(mine.id);
+    expect(await ids(owner)).not.toContain(made.artifactId);
+  });
+});
+
+describe("migration", () => {
+  it("makes the fixed user a normal account that can create, with no email address", async () => {
+    expect(owner).toEqual({ id: "u0000000000000000001", workspaceId: "w0000000000000000001", canCreate: true });
+    expect(await env.DB.prepare("SELECT email, workos_user_id FROM users WHERE id = ?").bind(owner.id).first()).toEqual({
+      email: null,
+      workos_user_id: null,
+    });
+    expect(await findOwner(env.DB)).toEqual(owner);
+  });
+
+  it("refuses emails that aren't lowercase, and requests that would make an artifact private", async () => {
+    const { id } = await artifact();
+    const run = (sql: string, ...values: unknown[]) => env.DB.prepare(sql).bind(...values).run();
+    await expect(run("INSERT INTO grants (artifact_id, email, created_at) VALUES (?, 'A@example.com', 0)", id)).rejects.toThrow(/CHECK/);
+    await expect(
+      run("INSERT INTO visibility_requests VALUES (?, ?, ?, 'private', 0)", randomId(), id, owner.id),
+    ).rejects.toThrow(/CHECK/);
+  });
+});

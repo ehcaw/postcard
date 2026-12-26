@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "types": "wrangler types --include-runtime=false",
+    "types": "wrangler types --include-runtime=false --strict-vars=false --env-file=/dev/null",
     "typecheck": "tsc -p .",
     "test": "vitest run"
   },

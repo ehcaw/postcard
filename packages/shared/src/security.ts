@@ -37,7 +37,7 @@ export function wrapperCsp(contentDomain: string): string {
     "style-src 'unsafe-inline'",
     `frame-src https://*.${contentDomain} blob: data:`,
     "base-uri 'none'",
-    "form-action 'none'",
+    "form-action 'self'",
     "frame-ancestors 'none'",
   ].join("; ");
 }

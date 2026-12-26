@@ -8,7 +8,6 @@
  */
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import {
-  APP_ORIGIN,
   json,
   MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILES_PER_CREATE,
@@ -21,8 +20,11 @@ import * as z from "zod/v4";
 import { textContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
+import { appOrigin } from "./origin";
+import type { Refusal } from "./permissions";
 import { FORMATS, publish, type Issue, type TextFile } from "./publish";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
+import { findOwner, type User } from "./users";
 import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
 import { findWarnings } from "./warnings";
 
@@ -35,7 +37,7 @@ const MAX_BODY_BYTES = 4 * MAX_TEXT_BYTES_PER_CALL;
 export async function handleMcp(request: Request, env: Env): Promise<Response> {
   // MCP clients don't send Origin. A browser page on another site does.
   const origin = request.headers.get("origin");
-  if (origin !== null && origin !== APP_ORIGIN) return json({ error: "origin not allowed" }, { status: 403 });
+  if (origin !== null && origin !== appOrigin(env)) return json({ error: "origin not allowed" }, { status: 403 });
 
   if (!env.MCP_SECRET || env.MCP_SECRET.length < MIN_SECRET_LENGTH) {
     console.error(`MCP_SECRET must be set, with at least ${MIN_SECRET_LENGTH} characters`);
@@ -45,7 +47,16 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
     return json({ error: "missing or wrong bearer secret" }, { status: 401, headers: { "www-authenticate": "Bearer" } });
   }
 
-  const handler = createMcpHandler(() => buildServer(env), {
+  // Only the owner has the secret.
+  let user: User;
+  try {
+    user = await findOwner(env.DB);
+  } catch (err) {
+    console.error("mcp", err);
+    return json({ error: "server problem" }, { status: 503 });
+  }
+
+  const handler = createMcpHandler(() => buildServer(env, user), {
     responseMode: "json",
     maxRequestBodySize: MAX_BODY_BYTES,
     onerror: (err) => console.error("mcp", err),
@@ -235,7 +246,7 @@ const deleteOutput = z.object({
   deleted: z.literal(true),
 });
 
-function buildServer(env: Env): McpServer {
+function buildServer(env: Env, user: User): McpServer {
   const server = new McpServer({ name: "postcard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool(
@@ -249,7 +260,7 @@ function buildServer(env: Env): McpServer {
     },
     (input) =>
       guard("create", "Publishing failed because of a server problem. Nothing was published. Try again.", () =>
-        create(env, input),
+        create(env, user, input),
       ),
   );
   server.registerTool(
@@ -266,7 +277,7 @@ function buildServer(env: Env): McpServer {
       guard(
         "edit",
         "The edit failed because of a server problem. Read the artifact to check its live version before you try again.",
-        () => edit(env, input),
+        () => edit(env, user, input),
       ),
   );
   server.registerTool(
@@ -278,13 +289,13 @@ function buildServer(env: Env): McpServer {
       outputSchema: listOutput,
       annotations: readOnly,
     },
-    (input) => guard("list", "Listing failed because of a server problem. Try again.", () => list(env, input)),
+    (input) => guard("list", "Listing failed because of a server problem. Try again.", () => list(env, user, input)),
   );
   server.registerTool(
     "read",
     // No output schema: a file is returned as plain text, not escaped inside JSON.
     { title: "Read artifact", description: READ_DESCRIPTION, inputSchema: readInput, annotations: readOnly },
-    (input) => guard("read", "Reading failed because of a server problem. Try again.", () => read(env, input)),
+    (input) => guard("read", "Reading failed because of a server problem. Try again.", () => read(env, user, input)),
   );
   server.registerTool(
     "list_versions",
@@ -296,7 +307,7 @@ function buildServer(env: Env): McpServer {
       annotations: readOnly,
     },
     (input) =>
-      guard("list_versions", "Listing failed because of a server problem. Try again.", () => versionList(env, input)),
+      guard("list_versions", "Listing failed because of a server problem. Try again.", () => versionList(env, user, input)),
   );
   server.registerTool(
     "rollback",
@@ -311,7 +322,7 @@ function buildServer(env: Env): McpServer {
       guard(
         "rollback",
         "Rolling back failed because of a server problem. Use list_versions to see which version is live.",
-        () => rollBack(env, input),
+        () => rollBack(env, user, input),
       ),
   );
   server.registerTool(
@@ -326,7 +337,7 @@ function buildServer(env: Env): McpServer {
     },
     (input) =>
       guard("delete", "Deleting may not have finished because of a server problem. Call delete again to finish it.", () =>
-        remove(env, input),
+        remove(env, user, input),
       ),
   );
   return server;
@@ -362,12 +373,13 @@ function withContentTypes(input: TextFile[], issues: Issue[]) {
   return files;
 }
 
-async function create(env: Env, input: z.output<typeof createInput>) {
+async function create(env: Env, user: User, input: z.output<typeof createInput>) {
   const issues: Issue[] = input.theme === "none" ? [] : checkThemePaths(input.files);
   const files = withContentTypes(input.files, issues);
   if (issues.length === 0) {
     const result = await publish(
       { DB: env.DB, FILES: env.FILES },
+      user,
       {
         title: input.title,
         format: input.format,
@@ -391,7 +403,7 @@ async function create(env: Env, input: z.output<typeof createInput>) {
   return invalidFailure(issues);
 }
 
-async function edit(env: Env, input: z.output<typeof editInput>) {
+async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
   const id = parseArtifactId(input.id);
   if (!id) return noArtifact();
   const issues: Issue[] = [];
@@ -400,6 +412,7 @@ async function edit(env: Env, input: z.output<typeof editInput>) {
 
   const result = await publish(
     { DB: env.DB, FILES: env.FILES },
+    user,
     {
       artifactId: id,
       baseVersionId: input.base_version,
@@ -416,8 +429,9 @@ async function edit(env: Env, input: z.output<typeof editInput>) {
   switch (result.error) {
     case "invalid":
       return invalidFailure(result.issues);
-    case "not-found":
-      return noArtifact();
+    case "no-artifact":
+    case "not-creator":
+      return refused(result.error);
     case "daily-limit":
       return dailyLimitFailure(result.resetsAt);
     case "conflict":
@@ -444,8 +458,8 @@ async function warningsFor(files: TextFile[]): Promise<string[]> {
   }
 }
 
-async function list(env: Env, input: z.output<typeof listInput>) {
-  const page = await listArtifacts(env.DB, input.cursor);
+async function list(env: Env, user: User, input: z.output<typeof listInput>) {
+  const page = await listArtifacts(env.DB, user, input.cursor);
   if (!page) return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
   const output = {
     artifacts: page.artifacts.map(({ id, title, versionId, createdAt }) => ({
@@ -460,10 +474,11 @@ async function list(env: Env, input: z.output<typeof listInput>) {
   return { content: [text(JSON.stringify(output))], structuredContent: output };
 }
 
-async function read(env: Env, input: z.output<typeof readInput>) {
+async function read(env: Env, user: User, input: z.output<typeof readInput>) {
   const id = parseArtifactId(input.id);
-  const opened = id ? await openVersion(env, id, input.version) : null;
-  if (!opened || (!opened.ok && opened.error === "no-artifact")) return noArtifact();
+  const opened = id ? await openVersion(env, user, id, input.version) : null;
+  if (!opened) return noArtifact();
+  if (!opened.ok && opened.error !== "no-version") return refused(opened.error);
   if (!opened.ok) return failure("This artifact has no version with that ID. Leave version out to read the live one.");
 
   const { version } = opened;
@@ -489,12 +504,17 @@ async function read(env: Env, input: z.output<typeof readInput>) {
 
 const noArtifact = () => failure("No artifact has that ID. Use list to find it.");
 
-async function versionList(env: Env, input: z.output<typeof listVersionsInput>) {
+const refused = (error: Refusal) =>
+  error === "no-artifact"
+    ? noArtifact()
+    : failure("Only the person who created this artifact can do that. You can read its live version.");
+
+async function versionList(env: Env, user: User, input: z.output<typeof listVersionsInput>) {
   const id = parseArtifactId(input.id);
   if (!id) return noArtifact();
-  const page = await listVersions(env.DB, id, input.cursor);
+  const page = await listVersions(env.DB, user, id, input.cursor);
   if (!page.ok) {
-    if (page.error === "no-artifact") return noArtifact();
+    if (page.error !== "bad-cursor") return refused(page.error);
     return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
   }
   const output = {
@@ -510,17 +530,18 @@ async function versionList(env: Env, input: z.output<typeof listVersionsInput>) 
   return { content: [text(JSON.stringify(output))], structuredContent: output };
 }
 
-async function rollBack(env: Env, input: z.output<typeof rollbackInput>) {
+async function rollBack(env: Env, user: User, input: z.output<typeof rollbackInput>) {
   const id = parseArtifactId(input.id);
   if (!id) return noArtifact();
-  const result = await rollback(env.DB, id, input.version, input.base_version);
+  const result = await rollback(env.DB, user, id, input.version, input.base_version);
   if (result.ok) {
     const output = { version: input.version, url: shareUrl(id) };
     return { content: [text(JSON.stringify(output))], structuredContent: output };
   }
   switch (result.error) {
     case "no-artifact":
-      return noArtifact();
+    case "not-creator":
+      return refused(result.error);
     case "no-version":
       return failure("Nothing changed. This artifact has no version with that ID. Use list_versions to find it.");
     case "already-live":
@@ -533,10 +554,11 @@ async function rollBack(env: Env, input: z.output<typeof rollbackInput>) {
   }
 }
 
-async function remove(env: Env, input: z.output<typeof deleteInput>) {
+async function remove(env: Env, user: User, input: z.output<typeof deleteInput>) {
   const id = parseArtifactId(input.id);
-  const deleted = id ? await deleteArtifact(env, id) : null;
+  const deleted = id ? await deleteArtifact(env, user, id) : null;
   if (!id || !deleted) return noArtifact();
+  if (!deleted.ok) return refused(deleted.error);
   const output = { id, title: deleted.title, deleted: true as const };
   return { content: [text(JSON.stringify(output))], structuredContent: output };
 }

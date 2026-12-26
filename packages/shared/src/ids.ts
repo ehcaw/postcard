@@ -21,7 +21,3 @@ export function randomId(): string {
   }
   return id;
 }
-
-/** Milestone 1 has one workspace and one user. Milestone 3 replaces these with real rows. */
-export const DEFAULT_WORKSPACE_ID = "w0000000000000000001";
-export const DEFAULT_USER_ID = "u0000000000000000001";

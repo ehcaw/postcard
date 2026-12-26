@@ -4,88 +4,54 @@
  * It signs a fresh token on every load and shows the artifact in a sandboxed
  * iframe on the artifact's own subdomain. It has no scripts.
  */
-import { ENTRY_PATH, ID_PATTERN, IFRAME_SANDBOX, importTokenPrivateKey, signToken, wrapperCsp } from "@postcard/shared";
+import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
 import { hasAccessLogin } from "./access";
-import { findArtifact } from "./library";
+import { accountForm, signInLink } from "./login";
+import { escapeHtml, message, page } from "./page";
+import { authorize } from "./permissions";
+import { findSession } from "./sessions";
+import { findOwner, type User } from "./users";
 
-const STYLE = `
-  :root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --line: #ddd; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #161616; --fg: #eee; --muted: #999; --line: #333; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
-         background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
-  header { padding: 8px 16px; border-bottom: 1px solid var(--line); }
-  header h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
-  main { margin: auto; padding: 24px; max-width: 420px; text-align: center; }
-  main h1 { margin: 0 0 8px; font-size: 20px; }
-  main p { margin: 0; color: var(--muted); }`;
-
-const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
-
-/** `title` is text; `body` is HTML. */
-function page(env: Env, status: number, title: string, body: string): Response {
-  const html = `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title>
-<style>${STYLE}
-</style>
-</head>
-<body>
-${body}
-</body>
-</html>`;
-  return new Response(html, {
-    status,
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "content-security-policy": wrapperCsp(env.CONTENT_DOMAIN),
-      "referrer-policy": "no-referrer",
-      "x-content-type-options": "nosniff",
-      // The page holds a one-hour token.
-      "cache-control": "no-store",
-    },
-  });
-}
-
-const message = (env: Env, status: number, title: string, text: string) =>
-  page(env, status, title, `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p></main>`);
-
-async function artifactPage(env: Env, id: string): Promise<Response> {
-  const artifact = ID_PATTERN.test(id) ? await findArtifact(env.DB, id) : null;
-  if (!artifact?.current_version_id) {
-    return message(env, 404, "Artifact not found", "It may have been deleted, or the link may be incomplete.");
+/** `account` is HTML that shows who is signed in. */
+async function artifactPage(env: Env, user: User, account: string, id: string): Promise<Response> {
+  const found = await authorize(env.DB, user, "view", id);
+  // Someone without access gets the same page as for an ID that doesn't exist.
+  if (!found.ok || !found.artifact.liveVersionId) {
+    return message(env, 404, "Artifact not found", "It may have been deleted, or the link may be incomplete.", account);
   }
 
+  const { artifact } = found;
   const key = await importTokenPrivateKey(env.TOKEN_PRIVATE_KEY);
-  const token = await signToken(key, artifact.content_id, artifact.current_version_id);
-  const src = `https://${artifact.content_id}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
+  const token = await signToken(key, artifact.contentId, found.artifact.liveVersionId);
+  const src = `https://${artifact.contentId}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
   const title = escapeHtml(artifact.title);
   return page(
     env,
     200,
     artifact.title,
-    `<header><h1>${title}</h1></header>
+    `<header><h1>${title}</h1>${account}</header>
 <iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"></iframe>`,
   );
 }
 
-/** Handles /a and everything under it. Nothing here runs without an Access login. */
+/** Handles /a and everything under it. Nothing here runs without a login. */
 export async function handleArtifactRoute(request: Request, url: URL, env: Env): Promise<Response> {
   try {
-    if (!(await hasAccessLogin(request, env))) {
-      return message(env, 403, "Sign-in needed", "Reload the page to sign in again.");
+    // A web login wins, so that it can be tried while Access is still on (ticket 24). Access only lets the owner in.
+    const session = await findSession(env.DB, request);
+    if (!session && !(await hasAccessLogin(request, env))) {
+      return message(
+        env, 403, "Sign-in needed", "You need to sign in to open this page.", signInLink(url.pathname, "Sign in"),
+      );
     }
     if (request.method !== "GET" && request.method !== "HEAD") {
       const res = message(env, 405, "Method not allowed", "This page can only be viewed.");
       res.headers.set("allow", "GET, HEAD");
       return res;
     }
-    return await artifactPage(env, url.pathname.slice("/a/".length).replace(/\/$/, ""));
+    const user = session?.user ?? (await findOwner(env.DB));
+    const account = session ? accountForm(session.email) : "";
+    return await artifactPage(env, user, account, url.pathname.slice("/a/".length).replace(/\/$/, ""));
   } catch (err) {
     console.error("wrapper page failed", err);
     return message(env, 503, "Something went wrong", "Try again in a moment.");
