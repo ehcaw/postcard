@@ -327,7 +327,7 @@ Depends on: 24
 
 **Done when** I can send each format and it looks good on a phone. See [DESIGN.md](DESIGN.md), "Formats" and "Uploads".
 
-- [ ] **26.** Add rendering and the Markdown format
+- [x] **26.** Add rendering and the Markdown format
 - [ ] **27.** Add uploads
 - [ ] **28.** Add slideshows (after 26, 27)
 - [ ] **29.** Add spreadsheets (after 26)
@@ -351,7 +351,7 @@ Not in this milestone: formulas, several sheets, showing Office files, fullscree
 - [x] Rendered files count toward the version size, but not toward the text or file count limits
 - [x] At most 100 KB of Markdown per call (first 256 KB, lowered after measuring)
 - [x] CPU time measured on Cloudflare at 10, 100, and 256 KB, and the limit lowered to 100 KB
-- [ ] CPU time measured on Cloudflare again, with the WebAssembly parser
+- [x] CPU time measured on Cloudflare again, with the WebAssembly parser
 
 **Accept when** an agent can publish a Markdown file and change one line of it at the same link, and existing `html` artifacts, including ones with `.md` files, behave as before.
 

@@ -359,11 +359,14 @@ Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove
 | Publish 100 KB | 6 ms | 5–10 ms |
 | Publish 1 MB | 18 ms | 14–20 ms |
 | Edit one line of a 1 MB file | 20.5 ms | 14–54 ms |
-| Publish 10 KB of Markdown | 8 ms | 7–44 ms |
-| Publish 100 KB of Markdown | 42 ms | 31–79 ms |
-| Publish 256 KB of Markdown (no longer accepted) | 103.5 ms | 65–141 ms |
+| Publish 10 KB of Markdown | 14 ms | 13–75 ms |
+| Publish 50 KB of Markdown | 24.5 ms | 20–29 ms |
+| Publish 100 KB of Markdown | 30.5 ms | 23–38 ms |
+| Delete an artifact | 9 ms | 5–21 ms |
 
-The Markdown rows are from 2026-12-26: six publishes of each size, with one reading missing at 10 KB and at 100 KB. All 18 publishes succeeded. They used `marked`, which has since been replaced (see [Rendering cost](#rendering-cost)). The new parser hasn't been measured on Cloudflare yet.
+The Markdown rows are from 2026-12-26: six publishes of each size, minutes after a deploy. All 18 succeeded. With `marked`, a few hours earlier, the medians were 8 ms at 10 KB, 42 ms at 100 KB, and 103.5 ms at 256 KB. So 100 KB got faster, but by less than on a Mac (see [Rendering cost](#rendering-cost)), and 10 KB didn't. Runs hours apart can differ for other reasons, so the change at 10 KB may not be real.
+
+The delete row is from 20 calls right after that, and shows what a tool call costs without any publishing work. It is most of the 10 ms, so it is the next thing to make faster.
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
