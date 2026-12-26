@@ -217,6 +217,24 @@ Reviewed on 2026-12-25, before Access was removed: the web and MCP logins, sessi
 - Someone deleted or blocked in WorkOS keeps their web session for up to 7 days. To end it sooner, delete their rows in `sessions`.
 - There are no rate limits on sign-in or `/mcp` yet. The daily publishing limit still applies. More limits come in milestone 5.
 
+### Sharing results
+
+Tested on the live site on 2026-12-26 (UTC), with one artifact and three accounts.
+
+| Test | Result |
+| --- | --- |
+| Private, signed out | Refused, with the same page as an ID that doesn't exist |
+| Private, signed in without access | Refused |
+| Shared with an existing account | Opens |
+| Shared with an address that had no account | Opens right after signing up |
+| Reload after `revoke` (6 seconds later) | Refused |
+| Unlisted, signed out | Opens, with `noindex` |
+| Public, signed out | Opens, without `noindex` |
+| Unlisted or public, then private again | Refused signed out, checked within seconds |
+| A copy that was already open when the artifact went private | Its files kept loading for one hour after it was opened, then were refused (checked every 10 seconds) |
+
+The test also found that "Switch account" could end on a "Signed out" page with no way on. That is fixed.
+
 ### Accounts
 
 - An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so on an account's first call the App Worker asks the WorkOS API for it. Later calls don't need the API.
@@ -368,6 +386,18 @@ The Markdown rows are from 2026-12-26: six publishes of each size, minutes after
 
 The delete row is from 20 calls right after that, and shows what a tool call costs without any publishing work. It is most of the 10 ms.
 
+With the new login, measured on the live site on 2026-12-26 (UTC):
+
+| Request | Median | Range | Samples |
+| --- | --- | --- | --- |
+| View: wrapper page, signed in | 3.5 ms | 1–7 ms | 6 |
+| View: wrapper page, signed out | 3 ms | 1–8 ms | 9 |
+| View: refused | 2 ms | 0–3 ms | 12 |
+| Sign-in: start and return | 2 ms | 0–4 ms | 6 |
+| MCP request, without publishing | 8 ms | 3–42 ms | 27 |
+
+11 of the 27 MCP requests took more than 10 ms, mostly the first few after a quiet spell. This was before the warm-up below, which targets the cost of a new instance's first call. Cloudflare stopped none of them: there were no `exceededCpu` errors.
+
 **The Worker now warms up when it starts** (`warm-up.ts`). Almost all of a tool call's cost is in the first one that an instance handles, because the code runs for the first time: mostly the MCP SDK checking messages, not our tools or the login. So at startup the Worker lists its tools, answers a made-up tool call, and renders a short Markdown document. Startup has its own limit of 1 second, and the SDK's authors say that it isn't billed to requests. Cloudflare's docs don't say.
 
 Measured on 2026-12-26 on a Mac with `workerd`, as the median of 15 fresh processes, for the first request:
@@ -384,7 +414,7 @@ Later requests take the same as before: about 0.4 ms for a list or delete. Start
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
-**Decision: the free tier is enough for now.** Viewing and normal pages fit in 10 ms. A 1 MB page, Markdown well over 10 KB, and sometimes the first call to a new Worker instance, go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
+**Decision: the free tier is enough for now.** Viewing fits in 10 ms, also with the new login, and so does publishing a normal HTML page. A 1 MB page, Markdown well over 10 KB, and, before the warm-up, many MCP requests after a quiet spell go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
 **Decision: `edit` keeps its 1 MB limit.** A small edit to a 1 MB file costs about as much as publishing one, and all six test edits succeeded. A lower limit on `edit` alone would allow pages that can be published but not edited. If `exceededCpu` errors show up and we stay on the free tier, lower both limits.
 
