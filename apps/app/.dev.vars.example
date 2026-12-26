@@ -1,0 +1,7 @@
+# Local development only. Copy to .dev.vars, which git ignores, and fill in from WorkOS staging.
+# These override the production vars in wrangler.jsonc when running `pnpm dev:app`.
+DEV_ORIGIN=http://localhost:8787
+WORKOS_API_KEY=
+WORKOS_CLIENT_ID=
+# Without https://
+AUTHKIT_DOMAIN=

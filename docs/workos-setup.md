@@ -1,0 +1,84 @@
+# WorkOS setup (ticket 17)
+
+This runbook covers [ticket 17](../ISSUES.md#17-set-up-workos). Everything is done by hand in the [WorkOS dashboard](https://dashboard.workos.com). Menu names were checked against workos.com/docs in December 2026, except where a step says otherwise.
+
+WorkOS gives you two separate environments, and nothing carries over between them. Do steps 2 to 6 in staging first, which is free. Do step 1 and repeat the rest in production before going live.
+
+| | Staging | Production |
+|---|---|---|
+| Used for | `pnpm dev:app` on your own machine | `usepostcard.app` |
+| Redirect URI | `http://localhost:8787/auth/callback` | `https://usepostcard.app/auth/callback` |
+| Sign-out URI | `http://localhost:8787/auth/signed-out` | `https://usepostcard.app/auth/signed-out` |
+| Resource indicator | `http://localhost:8787/mcp` | `https://usepostcard.app/mcp` |
+
+## 1. Unlock production (not needed for staging)
+
+Add a payment method on the **Billing** page. Production stays locked without one, but sign-in is free up to 1 million users a month.
+
+**Don't buy the custom domain** ($99 a month). Without it, the login page is on a generated domain such as `youthful-ginger-43.authkit.app`. The docs describe the custom domain as something that *can* be configured in production, but don't promise that production works without it. The [checks](#6-check-it) below settle that.
+
+## 2. Sign-in settings
+
+1. Find the AuthKit domain on the **Domains** page, and note it.
+2. Under the authentication settings, turn on the ways to sign in that you want. An emailed code (Magic Auth) is enough, and needs no password.
+3. Leave sign-up open, so that people without an account can view what was sent to them. The docs don't name this setting's place in the menu.
+
+Email verification is always on, so there is nothing to set.
+
+## 3. Redirects
+
+**Applications** > the application > **Redirects**: add the redirect URI and the sign-out URI from the table, and make each the default. The match is exact. Without a sign-out URI, people see an error when they sign out.
+
+Note the application's **client ID**, which starts with `client_`.
+
+## 4. MCP
+
+1. Add the resource indicator from the table. It must match exactly, because it becomes the token's audience. If there is none, tokens carry the client ID as their audience, and we refuse them.
+2. **Connect** > **Configuration**: turn on **Client ID Metadata Document**. It is off by default.
+3. Leave **Dynamic Client Registration** off, unless a client we use can't connect without it (ticket 20 tests this).
+
+## 5. API key
+
+The key can do anything in its environment. Never commit it or paste it into a chat.
+
+**Staging:** copy `apps/app/.dev.vars.example` to `apps/app/.dev.vars`, which git ignores, and fill in the staging key, client ID and AuthKit domain. Then create the local database tables:
+
+```sh
+pnpm --filter @postcard/app exec wrangler d1 migrations apply shard --local
+```
+
+**Production:** the key is shown only once, so save it in your password manager. Store it on the app Worker only, pasting it when asked:
+
+```sh
+pnpm --filter @postcard/app exec wrangler secret put WORKOS_API_KEY
+```
+
+The production client ID and AuthKit domain aren't secret. They become plain vars in `apps/app/wrangler.jsonc`. Web login stays off in production until `WORKOS_CLIENT_ID` is filled in there.
+
+**Try it locally:** run `pnpm dev:app` and open `http://localhost:8787/a/xxxxxxxxxxxxxxxxxxxx` in Chrome or Firefox. Safari refuses secure cookies on `localhost`. After signing in, "Artifact not found" with your email address on it is the expected result.
+
+## 6. Check it
+
+```sh
+AUTHKIT=<name>.authkit.app
+CLIENT_ID=client_...
+
+curl -sSf "https://$AUTHKIT/.well-known/oauth-authorization-server" | jq '{issuer, jwks_uri, client_id_metadata_document_supported, registration_endpoint}'
+curl -sSf "https://$AUTHKIT/oauth2/jwks" | jq '.keys | length'
+curl -sSf "https://api.workos.com/sso/jwks/$CLIENT_ID" | jq '.keys | length'
+
+# Open this in a private window and sign in with a test address.
+# For staging, use redirect_uri=http%3A%2F%2Flocalhost%3A8787%2Fauth%2Fcallback and have `pnpm dev:app` running.
+echo "https://api.workos.com/user_management/authorize?response_type=code&provider=authkit&client_id=$CLIENT_ID&redirect_uri=https%3A%2F%2Fusepostcard.app%2Fauth%2Fcallback"
+```
+
+Expected: `issuer` is `https://<name>.authkit.app`, both key sets have at least one key, and signing in ends at `/auth/callback` with a `code` in the address. The page itself says "Sign-in expired", because the sign-in didn't start at Postcard. The test account then shows up under **Users**.
+
+## Current setup
+
+Not done yet. Fill in when the checks pass.
+
+| Thing | Staging | Production |
+|---|---|---|
+| Client ID | | |
+| AuthKit domain | | |

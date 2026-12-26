@@ -1,14 +1,15 @@
 /** Finding and reading published artifacts. Reads only. */
 import {
   APP_ORIGIN,
-  DEFAULT_WORKSPACE_ID,
   ID_PATTERN,
   blobKey,
   manifestKey,
   type Manifest,
   type ManifestEntry,
 } from "@postcard/shared";
+import { authorize, can, type Refusal } from "./permissions";
 import type { Storage } from "./publish";
+import type { User } from "./users";
 
 export const LIST_PAGE_SIZE = 50;
 
@@ -20,22 +21,6 @@ export function parseArtifactId(idOrUrl: string): string | null {
   const prefix = shareUrl("");
   const id = text.startsWith(prefix) ? text.slice(prefix.length).replace(/[/?#].*$/, "") : text;
   return ID_PATTERN.test(id) ? id : null;
-}
-
-/** The columns that callers need to find an artifact's files. */
-export type ArtifactRow = {
-  content_id: string;
-  workspace_id: string;
-  title: string;
-  current_version_id: string | null;
-};
-
-/** Loads an artifact by ID, or null if there is none or it was deleted. Doesn't check access. */
-export function findArtifact(db: D1Database, id: string): Promise<ArtifactRow | null> {
-  return db
-    .prepare("SELECT content_id, workspace_id, title, current_version_id FROM artifacts WHERE id = ? AND deleted_at IS NULL")
-    .bind(id)
-    .first<ArtifactRow>();
 }
 
 /**
@@ -61,9 +46,10 @@ export type ArtifactPage = { artifacts: ListedArtifact[]; nextCursor: string | n
 // Names the last artifact of the page before. The ID separates artifacts made in the same millisecond.
 const CURSOR = /^(\d{1,15})_([a-z0-9]{20})$/;
 
-/** One page of artifacts, newest first. Returns null if the cursor isn't one of ours. */
+/** One page of the user's own artifacts, newest first. Returns null if the cursor isn't one of ours. */
 export async function listArtifacts(
   db: D1Database,
+  user: User,
   cursor?: string,
   pageSize = LIST_PAGE_SIZE,
 ): Promise<ArtifactPage | null> {
@@ -74,11 +60,11 @@ export async function listArtifacts(
   const { results } = await db
     .prepare(
       `SELECT id, title, current_version_id AS versionId, created_at AS createdAt FROM artifacts
-       WHERE workspace_id = ? AND deleted_at IS NULL AND current_version_id IS NOT NULL
+       WHERE created_by = ? AND deleted_at IS NULL AND current_version_id IS NOT NULL
          ${after ? "AND (created_at, id) < (?, ?)" : ""}
        ORDER BY created_at DESC, id DESC LIMIT ?`,
     )
-    .bind(DEFAULT_WORKSPACE_ID, ...(after ? [Number(after[1]), after[2]] : []), pageSize + 1)
+    .bind(user.id, ...(after ? [Number(after[1]), after[2]] : []), pageSize + 1)
     .all<ListedArtifact>();
 
   const artifacts = results.slice(0, pageSize);
@@ -97,17 +83,24 @@ export type OpenVersion = {
   files: Map<string, ManifestEntry>;
 };
 
-export type OpenResult = { ok: true; version: OpenVersion } | { ok: false; error: "no-artifact" | "no-version" };
+export type OpenResult = { ok: true; version: OpenVersion } | { ok: false; error: Refusal | "no-version" };
 
-/** Loads an artifact's file list: the live version, or an older one by ID. */
-export async function openVersion(storage: Storage, artifactId: string, versionId?: string): Promise<OpenResult> {
-  const artifact = await findArtifact(storage.DB, artifactId);
-  if (!artifact?.current_version_id || artifact.workspace_id !== DEFAULT_WORKSPACE_ID) {
-    return { ok: false, error: "no-artifact" };
-  }
+/** Loads an artifact's file list: the live version, or for its creator, an older one by ID. */
+export async function openVersion(
+  storage: Storage,
+  user: User,
+  artifactId: string,
+  versionId?: string,
+): Promise<OpenResult> {
+  const found = await authorize(storage.DB, user, "view", artifactId);
+  if (!found.ok) return found;
+  const { artifact } = found;
+  if (!artifact.liveVersionId) return { ok: false, error: "no-artifact" };
 
-  const wanted = versionId ?? artifact.current_version_id;
-  if (wanted !== artifact.current_version_id) {
+  const wanted = versionId ?? artifact.liveVersionId;
+  if (wanted !== artifact.liveVersionId) {
+    // Before the lookup, so other people can't find out which versions exist.
+    if (!can(user, "read_old_version", artifact)) return { ok: false, error: "not-creator" };
     const known = await storage.DB.prepare("SELECT 1 FROM versions WHERE id = ? AND artifact_id = ?")
       .bind(wanted, artifactId)
       .first();
@@ -118,11 +111,11 @@ export async function openVersion(storage: Storage, artifactId: string, versionI
     ok: true,
     version: {
       id: artifactId,
-      contentId: artifact.content_id,
+      contentId: artifact.contentId,
       title: artifact.title,
       versionId: wanted,
-      liveVersionId: artifact.current_version_id,
-      files: await loadFiles(storage.FILES, artifact.content_id, wanted),
+      liveVersionId: artifact.liveVersionId,
+      files: await loadFiles(storage.FILES, artifact.contentId, wanted),
     },
   };
 }

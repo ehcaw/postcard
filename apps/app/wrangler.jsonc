@@ -16,9 +16,12 @@
     "CONTENT_DOMAIN": "pointer.ink",
     // Cloudflare Access application guarding /a/*. The Worker checks its logins too (src/access.ts). Neither is secret.
     "ACCESS_TEAM_DOMAIN": "wispy-fire-c761.cloudflareaccess.com",
-    "ACCESS_AUD": "957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66"
+    "ACCESS_AUD": "957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66",
+    // WorkOS production client ID (docs/workos-setup.md). Not secret. Web login is off while it is empty.
+    "WORKOS_CLIENT_ID": ""
   },
-  "dev": { "port": 8787, "inspector_port": 9229 },
+  // Without "host", wrangler dev rewrites the URL and Origin to usepostcard.app, and signing out is refused.
+  "dev": { "port": 8787, "inspector_port": 9229, "host": "localhost:8787" },
   // A custom domain binds exactly this hostname, so it can't catch subdomains added later.
   "routes": [{ "pattern": "usepostcard.app", "custom_domain": true }],
   "d1_databases": [

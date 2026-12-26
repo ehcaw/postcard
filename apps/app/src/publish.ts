@@ -12,10 +12,7 @@
  * returned as typed results. R2 or D1 failures throw; the pointer hasn't moved by then.
  */
 import {
-  DEFAULT_USER_ID,
-  DEFAULT_WORKSPACE_ID,
   ENTRY_PATH,
-  ID_PATTERN,
   MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILE_BYTES,
   MAX_FILES_PER_CREATE,
@@ -34,8 +31,10 @@ import {
   type Manifest,
   type ManifestEntry,
 } from "@postcard/shared";
-import { findArtifact, loadFiles, readText } from "./library";
+import { loadFiles, readText } from "./library";
+import { authorize, type Refusal } from "./permissions";
 import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
+import type { User } from "./users";
 
 /** Milestone 1 only has HTML. Markdown and others come in milestone 4. */
 export const FORMATS = ["html"] as const;
@@ -93,18 +92,18 @@ export type PublishResult =
       changed: TextFile[];
     }
   | { ok: false; error: "invalid"; issues: Issue[] }
-  | { ok: false; error: "not-found" }
+  | { ok: false; error: Refusal }
   | { ok: false; error: "conflict"; liveVersionId: string | null }
   /** `resetsAt` is in milliseconds since the epoch. */
   | { ok: false; error: "daily-limit"; resetsAt: number };
 
 export type Storage = { DB: D1Database; FILES: R2Bucket };
 
-export function publish(storage: Storage, input: CreateInput | EditInput): Promise<PublishResult> {
-  return "artifactId" in input ? edit(storage, input) : create(storage, input);
+export function publish(storage: Storage, user: User, input: CreateInput | EditInput): Promise<PublishResult> {
+  return "artifactId" in input ? edit(storage, user, input) : create(storage, user, input);
 }
 
-async function create(storage: Storage, input: CreateInput): Promise<PublishResult> {
+async function create(storage: Storage, user: User, input: CreateInput): Promise<PublishResult> {
   const note = input.note?.trim() || null;
   const issues = [...checkTitle(input.title), ...checkFormat(input.format), ...checkNote(note)];
   const tooMany = checkFileCount(input.files.map((file) => file.path), MAX_FILES_PER_CREATE);
@@ -131,10 +130,10 @@ async function create(storage: Storage, input: CreateInput): Promise<PublishResu
         storage.DB.prepare(
           `INSERT INTO artifacts (id, content_id, workspace_id, created_by, title, format, current_version_id, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(artifactId, contentId, DEFAULT_WORKSPACE_ID, DEFAULT_USER_ID, input.title.trim(), input.format, versionId, now),
+        ).bind(artifactId, contentId, user.workspaceId, user.id, input.title.trim(), input.format, versionId, now),
         storage.DB.prepare(
           `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note) VALUES (?, ?, 1, ?, ?, ?)`,
-        ).bind(versionId, artifactId, DEFAULT_USER_ID, now, note),
+        ).bind(versionId, artifactId, user.id, now, note),
       ]);
     } catch (err) {
       // Another create took the same name between our check and our insert. Our files
@@ -178,24 +177,24 @@ export function isContentIdTaken(err: unknown): boolean {
   return err instanceof Error && /UNIQUE constraint failed: artifacts\.content_id/.test(err.message);
 }
 
-async function edit(storage: Storage, input: EditInput): Promise<PublishResult> {
-  if (!ID_PATTERN.test(input.artifactId)) return { ok: false, error: "not-found" };
+async function edit(storage: Storage, user: User, input: EditInput): Promise<PublishResult> {
   const { edits = [], files = [], deletePaths = [] } = input;
   const note = input.note?.trim() || null;
   const issues = [...checkNote(note), ...checkChanges(edits, files, deletePaths)];
   if (issues.length > 0) return invalid(issues);
 
-  const artifact = await findArtifact(storage.DB, input.artifactId);
-  if (!artifact) return { ok: false, error: "not-found" };
+  const found = await authorize(storage.DB, user, "edit", input.artifactId);
+  if (!found.ok) return found;
+  const { artifact } = found;
   // Cheap early check. The D1 batch below checks again, which is what makes it safe.
-  if (artifact.current_version_id !== input.baseVersionId) {
-    return { ok: false, error: "conflict", liveVersionId: artifact.current_version_id };
+  if (artifact.liveVersionId !== input.baseVersionId) {
+    return { ok: false, error: "conflict", liveVersionId: artifact.liveVersionId };
   }
 
-  const merged = await loadFiles(storage.FILES, artifact.content_id, input.baseVersionId);
+  const merged = await loadFiles(storage.FILES, artifact.contentId, input.baseVersionId);
   const storedHashes = new Set(Array.from(merged.values(), (entry) => entry.hash));
   const changed = [
-    ...(await applyReplacements(storage.FILES, artifact.content_id, merged, edits, issues)),
+    ...(await applyReplacements(storage.FILES, artifact.contentId, merged, edits, issues)),
     // The theme's files are kept from the base version, so only new pages need linking.
     ...(merged.has(THEME_CSS_PATH) ? linkPages(files) : files),
   ];
@@ -215,7 +214,7 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   if (limited) return limited;
 
   const versionId = randomId();
-  await writeFiles(storage.FILES, artifact.content_id, versionId, blobs, manifest);
+  await writeFiles(storage.FILES, artifact.contentId, versionId, blobs, manifest);
 
   const [inserted, moved] = await storage.DB.batch<{ number: number }>([
     storage.DB.prepare(
@@ -223,7 +222,7 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
        SELECT ?1, id, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = ?2), ?3, ?4, ?6
        FROM artifacts WHERE id = ?2 AND current_version_id = ?5 AND deleted_at IS NULL
        RETURNING number`,
-    ).bind(versionId, input.artifactId, DEFAULT_USER_ID, Date.now(), input.baseVersionId, note),
+    ).bind(versionId, input.artifactId, user.id, Date.now(), input.baseVersionId, note),
     storage.DB.prepare(
       `UPDATE artifacts SET current_version_id = ?1
        WHERE id = ?2 AND current_version_id = ?3 AND deleted_at IS NULL`,
@@ -233,14 +232,14 @@ async function edit(storage: Storage, input: EditInput): Promise<PublishResult> 
   const number = inserted?.results[0]?.number;
   if (moved?.meta.changes !== 1 || number === undefined) {
     // Someone else published (or deleted) first. Our R2 files stay unused.
-    const live = await findArtifact(storage.DB, input.artifactId);
-    if (!live) return { ok: false, error: "not-found" };
-    return { ok: false, error: "conflict", liveVersionId: live.current_version_id };
+    const now = await authorize(storage.DB, user, "edit", input.artifactId);
+    if (!now.ok) return now;
+    return { ok: false, error: "conflict", liveVersionId: now.artifact.liveVersionId };
   }
   return {
     ok: true,
     artifactId: input.artifactId,
-    contentId: artifact.content_id,
+    contentId: artifact.contentId,
     versionId,
     number,
     changed: textFiles(changed),

@@ -202,8 +202,8 @@ Depends on: 13, 14, 15
 **Done when** someone without an account can sign in and open what I sent them, nobody else can, and revoking access works. See [DESIGN.md](DESIGN.md), "Identity and access".
 
 - [ ] **17.** Set up WorkOS
-- [ ] **18.** Add accounts and access checks (after 13, 14, 15)
-- [ ] **19.** Add web login (after 17, 18)
+- [x] **18.** Add accounts and access checks (after 13, 14, 15)
+- [x] **19.** Add web login (after 17, 18)
 - [ ] **20.** Add MCP login (after 17, 18)
 - [ ] **21.** Finish the viewer and access-denied pages (after 19)
 - [ ] **22.** Add `share` and `revoke` (after 20, 21)
@@ -223,7 +223,7 @@ Not in this milestone: editing in the browser, a dashboard, an editor role, shar
 - [ ] Redirect and sign-out URLs, for production and local development
 - [ ] The `/mcp` URL as a resource indicator, and client registration for MCP clients: Client ID Metadata Documents, plus Dynamic Client Registration if a client we use needs it
 - [ ] API key stored as a Worker secret. IDs and domains are plain vars.
-- [ ] Steps written in `docs/workos-setup.md`
+- [x] Steps written in `docs/workos-setup.md`
 
 **Accept when** a test account can sign in on the hosted login page, and the OAuth metadata and signing keys load from their public URLs.
 
@@ -231,10 +231,10 @@ Not in this milestone: editing in the browser, a dashboard, an editor role, shar
 
 Depends on: 13, 14, 15
 
-- [ ] D1 migration: `users`, `sessions`, `grants`, and `visibility_requests`
-- [ ] The fixed user becomes a normal row with `can_create`. Existing artifacts stay with it. No email address goes into the repo.
-- [ ] One `can(user, action, artifact)` function, used by the wrapper page and every MCP tool
-- [ ] The user is passed in everywhere, and no query uses the fixed workspace or user ID
+- [x] D1 migration: `users`, `sessions`, `grants`, and `visibility_requests`
+- [x] The fixed user becomes a normal row with `can_create`. Existing artifacts stay with it. No email address goes into the repo.
+- [x] One `can(user, action, artifact)` function, used by the wrapper page and every MCP tool
+- [x] The user is passed in everywhere, and no query uses the fixed workspace or user ID
 
 **Accept when** a table of tests covers every action for the creator, a person with a grant, another account, and a signed-out visitor, at each visibility. Today's behavior is unchanged.
 
@@ -242,11 +242,11 @@ Depends on: 13, 14, 15
 
 Depends on: 17, 18
 
-- [ ] Sign in with PKCE and `state`, then return to the original link
-- [ ] Create the account, or find it, from the verified email address and WorkOS user ID
-- [ ] `__Host-` session cookie, with only a hash of its ID in D1
-- [ ] Sign out here and at WorkOS
-- [ ] `Origin` check on every request that changes something
+- [x] Sign in with PKCE and `state`, then return to the original link
+- [x] Create the account, or find it, from the verified email address and WorkOS user ID
+- [x] `__Host-` session cookie, with only a hash of its ID in D1
+- [x] Sign out here and at WorkOS
+- [x] `Origin` check on every request that changes something
 
 **Accept when** signing in from an artifact link returns to it, and tests show that a wrong `state`, an outside return address, an unverified email, an expired session, and a request from another origin are all refused.
 

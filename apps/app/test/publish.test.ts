@@ -2,8 +2,6 @@ import {
   ADJECTIVES,
   CONTENT_ID_PATTERN,
   NOUNS,
-  DEFAULT_USER_ID,
-  DEFAULT_WORKSPACE_ID,
   ID_LENGTH,
   ID_PATTERN,
   MAX_CHANGED_FILES_PER_EDIT,
@@ -25,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openVersion } from "../src/library";
 import { freeContentId, isContentIdTaken, publish, type EditInput, type PublishFile, type PublishResult, type Storage } from "../src/publish";
 import { applyTheme } from "../src/theme";
+import { owner } from "./users";
 
 const storage: Storage = { DB: env.DB, FILES: env.FILES };
 const MiB = 1024 * 1024;
@@ -44,7 +43,7 @@ function expectOk(result: PublishResult): Ok {
 }
 
 async function create(files: PublishFile[] = [page("v1")]): Promise<Ok> {
-  return expectOk(await publish(storage, { title: "Test", format: "html", files }));
+  return expectOk(await publish(storage, owner, { title: "Test", format: "html", files }));
 }
 
 async function liveVersion(artifactId: string): Promise<string | null | undefined> {
@@ -84,11 +83,6 @@ describe("randomId", () => {
     // 20,000 characters: every one of the 36 should show up.
     expect(new Set(ids.join("")).size).toBe(36);
   });
-
-  it("fixed milestone 1 IDs use the same format", () => {
-    expect(DEFAULT_WORKSPACE_ID).toMatch(ID_PATTERN);
-    expect(DEFAULT_USER_ID).toMatch(ID_PATTERN);
-  });
 });
 
 describe("content names", () => {
@@ -123,7 +117,7 @@ describe("content names", () => {
     await env.DB.prepare(
       `INSERT INTO artifacts (id, content_id, workspace_id, created_by, title, format, created_at, deleted_at)
        VALUES (?, ?, ?, ?, 'T', 'html', 0, ?)`,
-    ).bind(randomId(), contentId, DEFAULT_WORKSPACE_ID, DEFAULT_USER_ID, deleted ? 1 : null).run();
+    ).bind(randomId(), contentId, owner.workspaceId, owner.id, deleted ? 1 : null).run();
   }
 
   it("never reuses a name, even one from a deleted artifact", async () => {
@@ -159,8 +153,8 @@ describe("create", () => {
     const artifact = await env.DB.prepare("SELECT * FROM artifacts WHERE id = ?").bind(result.artifactId).first();
     expect(artifact).toMatchObject({
       content_id: result.contentId,
-      workspace_id: DEFAULT_WORKSPACE_ID,
-      created_by: DEFAULT_USER_ID,
+      workspace_id: owner.workspaceId,
+      created_by: owner.id,
       title: "Test",
       format: "html",
       visibility: "private",
@@ -168,7 +162,7 @@ describe("create", () => {
       deleted_at: null,
     });
     const version = await env.DB.prepare("SELECT * FROM versions WHERE id = ?").bind(result.versionId).first();
-    expect(version).toMatchObject({ artifact_id: result.artifactId, number: 1, created_by: DEFAULT_USER_ID });
+    expect(version).toMatchObject({ artifact_id: result.artifactId, number: 1, created_by: owner.id });
 
     const manifest = await manifestOf(result);
     expect(Object.keys(manifest.files).sort()).toEqual(["css/site.css", "index.html"]);
@@ -180,13 +174,13 @@ describe("create", () => {
   });
 
   it("requires index.html", async () => {
-    const result = await publish(storage, { title: "T", format: "html", files: [file("about.html", "x")] });
+    const result = await publish(storage, owner, { title: "T", format: "html", files: [file("about.html", "x")] });
     expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path: "index.html" }] });
     expect(await count("artifacts")).toBe(0);
   });
 
   it("checks the title, format, and content type", async () => {
-    const result = await publish(storage, {
+    const result = await publish(storage, owner, {
       title: "  ",
       format: "pdf",
       files: [file("index.html", "x", "html")],
@@ -197,7 +191,7 @@ describe("create", () => {
   });
 
   it("refuses the same path twice", async () => {
-    const result = await publish(storage, { title: "T", format: "html", files: [page("a"), page("b")] });
+    const result = await publish(storage, owner, { title: "T", format: "html", files: [page("a"), page("b")] });
     expect(result).toMatchObject({ ok: false, error: "invalid" });
   });
 });
@@ -223,7 +217,7 @@ describe("paths", () => {
   ];
 
   it.each(invalid)("refuses %j and writes nothing", async (path) => {
-    const result = await publish(storage, { title: "T", format: "html", files: [page("x"), file(path, "x")] });
+    const result = await publish(storage, owner, { title: "T", format: "html", files: [page("x"), file(path, "x")] });
     expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path }] });
     expect(await count("artifacts")).toBe(0);
     expect((await env.FILES.list()).objects).toHaveLength(0);
@@ -236,7 +230,7 @@ describe("paths", () => {
 
   it("refuses invalid paths to delete", async () => {
     const v1 = await create();
-    const result = await publish(storage, {
+    const result = await publish(storage, owner, {
       artifactId: v1.artifactId,
       baseVersionId: v1.versionId,
       files: [],
@@ -248,7 +242,7 @@ describe("paths", () => {
 
 describe("limits", () => {
   it("refuses a file over 5 MB", async () => {
-    const result = await publish(storage, {
+    const result = await publish(storage, owner, {
       title: "T",
       format: "html",
       files: [page("x"), file("big.bin", new Uint8Array(MAX_FILE_BYTES + 1), "application/octet-stream")],
@@ -262,7 +256,7 @@ describe("limits", () => {
 
   it("refuses more than 1 MB of text in one call", async () => {
     const half = "a".repeat(MAX_TEXT_BYTES_PER_CALL / 2);
-    const result = await publish(storage, {
+    const result = await publish(storage, owner, {
       title: "T",
       format: "html",
       files: [page("x"), file("a.txt", half), file("b.txt", half)],
@@ -274,7 +268,7 @@ describe("limits", () => {
 
   it("counts text as UTF-8 bytes", async () => {
     // 350,000 three-byte characters: under 1 MB in characters, over it in bytes.
-    const result = await publish(storage, { title: "T", format: "html", files: [page("€".repeat(350_000))] });
+    const result = await publish(storage, owner, { title: "T", format: "html", files: [page("€".repeat(350_000))] });
     expect(result).toMatchObject({ ok: false, error: "invalid" });
   });
 
@@ -282,7 +276,7 @@ describe("limits", () => {
     const chunk = (n: number) => file(`part${n}.bin`, new Uint8Array(4.5 * MiB).fill(n), "application/octet-stream");
     const v1 = await create([page("x"), chunk(1), chunk(2), chunk(3), chunk(4), chunk(5)]);
 
-    const result = await publish(storage, {
+    const result = await publish(storage, owner, {
       artifactId: v1.artifactId,
       baseVersionId: v1.versionId,
       files: [chunk(6)],
@@ -315,7 +309,7 @@ describe("file count limits", () => {
 
   it("refuses one more, names the limit, and writes nothing", async () => {
     const before = await snapshot();
-    const result = await publish(storage, { title: "T", format: "html", files: themed(MAX_FILES_PER_CREATE + 1) });
+    const result = await publish(storage, owner, { title: "T", format: "html", files: themed(MAX_FILES_PER_CREATE + 1) });
     expect(result).toEqual({
       ok: false,
       error: "invalid",
@@ -327,7 +321,7 @@ describe("file count limits", () => {
   it("limits a version's files, counting ones kept from the base", async () => {
     const v1 = await create(themed(MAX_FILES_PER_CREATE));
     const edit = (base: Ok, files: PublishFile[]) =>
-      publish(storage, { artifactId: v1.artifactId, baseVersionId: base.versionId, files });
+      publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: base.versionId, files });
     const added = manyFiles(MAX_FILES_PER_VERSION - MAX_FILES_PER_CREATE, "g");
     let full = v1;
     for (let i = 0; i < added.length; i += MAX_CHANGED_FILES_PER_EDIT) {
@@ -352,10 +346,10 @@ describe("file count limits", () => {
     for (let i = 0; i < 150; i++) manifest.files[`old${i}.txt`] = entry;
     await env.FILES.put(manifestKey(v1.contentId, v1.versionId), JSON.stringify(manifest));
 
-    const opened = await openVersion(storage, v1.artifactId);
+    const opened = await openVersion(storage, owner, v1.artifactId);
     expect(opened.ok && opened.version.files.size).toBe(151);
     expectOk(
-      await publish(storage, {
+      await publish(storage, owner, {
         artifactId: v1.artifactId,
         baseVersionId: v1.versionId,
         files: [],
@@ -377,7 +371,7 @@ describe("daily limit", () => {
     await env.DB.batch(
       Array.from({ length: count }, (_, i) =>
         env.DB.prepare("INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
-          .bind(randomId(), artifactId, 100 + i, DEFAULT_USER_ID, time),
+          .bind(randomId(), artifactId, 100 + i, owner.id, time),
       ),
     );
   }
@@ -393,13 +387,13 @@ describe("daily limit", () => {
 
     const before = await snapshot();
     const refused = { ok: false, error: "daily-limit", resetsAt: midnight };
-    expect(await publish(storage, { title: "T", format: "html", files: [page("new")] })).toEqual(refused);
-    expect(await publish(storage, edit)).toEqual(refused);
+    expect(await publish(storage, owner, { title: "T", format: "html", files: [page("new")] })).toEqual(refused);
+    expect(await publish(storage, owner, edit)).toEqual(refused);
     expect(await snapshot()).toEqual(before);
-    expect((await openVersion(storage, v1.artifactId)).ok).toBe(true);
+    expect((await openVersion(storage, owner, v1.artifactId)).ok).toBe(true);
 
     at(midnight);
-    expectOk(await publish(storage, edit));
+    expectOk(await publish(storage, owner, edit));
   });
 
   it("doesn't count earlier days", async () => {
@@ -412,7 +406,7 @@ describe("daily limit", () => {
 
 describe("notes", () => {
   const noteOf = async (note?: string) => {
-    const { versionId } = expectOk(await publish(storage, { title: "T", format: "html", files: [page("x")], note }));
+    const { versionId } = expectOk(await publish(storage, owner, { title: "T", format: "html", files: [page("x")], note }));
     return (await env.DB.prepare("SELECT note FROM versions WHERE id = ?").bind(versionId).first<{ note: string | null }>())!.note;
   };
 
@@ -428,7 +422,7 @@ describe("notes", () => {
     ["a\nb", "note has a line break or another control character"],
   ])("refuses a bad note and writes nothing", async (note, message) => {
     const before = await snapshot();
-    const result = await publish(storage, { title: "T", format: "html", files: [page("x")], note });
+    const result = await publish(storage, owner, { title: "T", format: "html", files: [page("x")], note });
     expect(result).toEqual({ ok: false, error: "invalid", issues: [{ message }] });
     expect(await snapshot()).toEqual(before);
   });
@@ -440,7 +434,7 @@ describe("edit", () => {
     const before = await manifestOf(v1);
 
     const v2 = expectOk(
-      await publish(storage, {
+      await publish(storage, owner, {
         artifactId: v1.artifactId,
         baseVersionId: v1.versionId,
         files: [file("a.css", "a2", "text/css"), file("c.txt", "c")],
@@ -462,7 +456,7 @@ describe("edit", () => {
   it("refuses to delete a missing file or index.html", async () => {
     const v1 = await create();
     for (const deletePaths of [["nope.txt"], ["index.html"]]) {
-      const result = await publish(storage, {
+      const result = await publish(storage, owner, {
         artifactId: v1.artifactId,
         baseVersionId: v1.versionId,
         files: [],
@@ -473,9 +467,9 @@ describe("edit", () => {
     expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
   });
 
-  it("returns not-found for an unknown artifact", async () => {
-    const result = await publish(storage, { artifactId: randomId(), baseVersionId: randomId(), files: [page("x")] });
-    expect(result).toEqual({ ok: false, error: "not-found" });
+  it("returns no-artifact for an unknown artifact", async () => {
+    const result = await publish(storage, owner, { artifactId: randomId(), baseVersionId: randomId(), files: [page("x")] });
+    expect(result).toEqual({ ok: false, error: "no-artifact" });
   });
 
   it("numbers versions one more than the highest, even after a rollback", async () => {
@@ -483,7 +477,7 @@ describe("edit", () => {
     let base = v1.versionId;
     for (const expected of [2, 3]) {
       const next = expectOk(
-        await publish(storage, { artifactId: v1.artifactId, baseVersionId: base, files: [page(`v${expected}`)] }),
+        await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: base, files: [page(`v${expected}`)] }),
       );
       expect(next.number).toBe(expected);
       base = next.versionId;
@@ -493,7 +487,7 @@ describe("edit", () => {
       .bind(v1.versionId, v1.artifactId)
       .run();
     const v4 = expectOk(
-      await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v4")] }),
+      await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v4")] }),
     );
     expect(v4.number).toBe(4);
   });
@@ -501,7 +495,7 @@ describe("edit", () => {
 
 describe("text replacements", () => {
   const change = (base: Ok, input: Omit<EditInput, "artifactId" | "baseVersionId">) =>
-    publish(storage, { artifactId: base.artifactId, baseVersionId: base.versionId, ...input });
+    publish(storage, owner, { artifactId: base.artifactId, baseVersionId: base.versionId, ...input });
   const replace = (path: string, oldText: string, newText: string) => ({ path, oldText, newText });
   const textOf = async (result: Ok, path: string) =>
     (await env.FILES.get(blobKey(result.contentId, (await manifestOf(result)).files[path]!.hash)))!.text();
@@ -616,7 +610,7 @@ describe("editing a themed version", () => {
   it("links the theme from pages in files, once, and keeps the theme's files", async () => {
     const v1 = await create(applyTheme([html("index.html")]));
     const input = { artifactId: v1.artifactId, baseVersionId: v1.versionId };
-    const v2 = expectOk(await publish(storage, { ...input, files: [html("index.html"), html("sub/more.html")] }));
+    const v2 = expectOk(await publish(storage, owner, { ...input, files: [html("index.html"), html("sub/more.html")] }));
     expect(contents(v2)["index.html"]).toContain(LINK);
     expect(contents(v2)["sub/more.html"]).toContain(`href="../_theme/theme.css"`);
     const theme = ({ files }: Manifest) => Object.entries(files).filter(([path]) => path.startsWith("_theme/"));
@@ -625,7 +619,7 @@ describe("editing a themed version", () => {
     // A page that was read, changed, and sent back whole has the link already.
     const sentBack = contents(v2)["index.html"]!.replace("<p>x", "<p>y");
     const v3 = expectOk(
-      await publish(storage, { ...input, baseVersionId: v2.versionId, files: [file("index.html", sentBack, "text/html")] }),
+      await publish(storage, owner, { ...input, baseVersionId: v2.versionId, files: [file("index.html", sentBack, "text/html")] }),
     );
     expect(contents(v3)["index.html"]).toBe(sentBack);
   });
@@ -633,7 +627,7 @@ describe("editing a themed version", () => {
   it("leaves pages alone if the base version has no theme", async () => {
     const v1 = await create();
     const v2 = expectOk(
-      await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [html("more.html")] }),
+      await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [html("more.html")] }),
     );
     expect(contents(v2)["more.html"]).toBe(html("more.html").content);
   });
@@ -646,7 +640,7 @@ describe("editing a themed version", () => {
       { files: [file(path, "x", "text/css")] },
       { deletePaths: [path] },
     ]) {
-      const result = await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, ...change });
+      const result = await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, ...change });
       expect(result).toMatchObject({ ok: false, error: "invalid", issues: [{ path, message: expect.stringMatching(/reserved/) }] });
     }
     expect(await liveVersion(v1.artifactId)).toBe(v1.versionId);
@@ -657,9 +651,9 @@ describe("conflicts", () => {
   it("rejects a stale base version and names the live one", async () => {
     const v1 = await create();
     const v2 = expectOk(
-      await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] }),
+      await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] }),
     );
-    const stale = await publish(storage, {
+    const stale = await publish(storage, owner, {
       artifactId: v1.artifactId,
       baseVersionId: v1.versionId,
       files: [page("v3")],
@@ -678,7 +672,7 @@ describe("conflicts", () => {
       put: async (key: string, value: string | Uint8Array, options?: R2PutOptions) => {
         if (key.endsWith("manifest.json") && !rival) {
           rival = expectOk(
-            await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("rival")] }),
+            await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("rival")] }),
           );
         }
         return env.FILES.put(key, value, options);
@@ -687,6 +681,7 @@ describe("conflicts", () => {
 
     const result = await publish(
       { DB: env.DB, FILES: racingFiles },
+      owner,
       { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("mine")] },
     );
     expect(result).toEqual({ ok: false, error: "conflict", liveVersionId: rival?.versionId });
@@ -710,7 +705,7 @@ describe("R2 calls", () => {
   it("create writes each blob once, without looking for it first", async () => {
     const { calls, storage } = recorded();
     const files = [page("x"), file("a.txt", "same"), file("b.txt", "same")];
-    expectOk(await publish(storage, { title: "T", format: "html", files }));
+    expectOk(await publish(storage, owner, { title: "T", format: "html", files }));
     expect(calls).toEqual(["put blob", "put blob", "put manifest"]);
   });
 
@@ -718,7 +713,7 @@ describe("R2 calls", () => {
     const v1 = await create([page("x"), file("a.txt", "a")]);
     const { calls, storage } = recorded();
     const files = [page("x"), file("copy-of-a.txt", "a"), file("new.txt", "new")];
-    expectOk(await publish(storage, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files }));
+    expectOk(await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files }));
     expect(calls).toEqual(["get manifest", "put blob", "put manifest"]);
   });
 });
@@ -735,6 +730,7 @@ describe("failed publishes leave the live version unchanged", () => {
     await expect(
       publish(
         { DB: env.DB, FILES: failingFiles },
+        owner,
         { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] },
       ),
     ).rejects.toThrow("injected R2 failure");
@@ -754,6 +750,7 @@ describe("failed publishes leave the live version unchanged", () => {
     await expect(
       publish(
         { DB: failingDb, FILES: env.FILES },
+        owner,
         { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] },
       ),
     ).rejects.toThrow();
@@ -763,7 +760,7 @@ describe("failed publishes leave the live version unchanged", () => {
 
   it("when validation fails", async () => {
     const v1 = await create();
-    const result = await publish(storage, {
+    const result = await publish(storage, owner, {
       artifactId: v1.artifactId,
       baseVersionId: v1.versionId,
       files: [page("v2"), file("../x", "x")],
