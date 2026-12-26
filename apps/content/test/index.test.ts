@@ -8,6 +8,7 @@ function expectSecurityHeaders(res: Response) {
   expect(res.headers.get("content-security-policy")).toBe(CONTENT_CSP);
   expect(res.headers.get("referrer-policy")).toBe("no-referrer");
   expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  expect(res.headers.get("x-robots-tag")).toBe("noindex");
 }
 
 describe("content Worker", () => {

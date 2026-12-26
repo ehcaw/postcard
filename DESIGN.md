@@ -51,7 +51,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     frame-ancestors https://usepostcard.app
   ```
 
-- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy.
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
 ### No internet access
@@ -189,7 +189,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 
 ## Identity and access
 
-**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) on everything under `/a`, so a mistake in the Access rules doesn't expose artifacts. Who may log in is decided only by the Access policy.
+**Milestones 1 and 2:** MCP uses a bearer secret. The wrapper page sits behind Cloudflare Access, limited to my email. This works in MCP clients that allow custom headers. The App Worker also verifies the Access login itself (signature, issuer, audience, expiry) before it counts as the owner's login, so a mistake in the Access rules doesn't expose private artifacts. Who may log in is decided only by the Access policy.
 
 **Milestone 3:** WorkOS handles sign-in for both the web and MCP. Cloudflare Access and the bearer secret stay until both logins work, and are then removed together.
 
@@ -205,6 +205,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 - The session is a random ID in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). D1 stores only its hash, so sessions can be ended. They last 7 days.
 - After sign-in the browser returns to the page it came from. Only our own `/a/` and `/confirm/` paths are accepted.
 - Signing out ends the session here and at WorkOS.
+- Switching accounts signs out the same way, and then asks for a new sign-in (`max_age=0`) and returns to the page. Without the sign-out, WorkOS could sign the same person straight back in. The return path waits in a short-lived `__Host-` cookie, because WorkOS only returns to registered addresses.
 - While Cloudflare Access is still on, a web session wins over the Access login on `/a`, so that the new login can be tried on the live site.
 - Every request that changes something must be a `POST` with our own `Origin`. Our pages therefore use `Referrer-Policy: same-origin`, because with `no-referrer` browsers send `Origin: null`.
 

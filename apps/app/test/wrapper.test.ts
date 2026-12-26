@@ -2,8 +2,9 @@ import { importTokenPublicKey, verifyToken } from "@postcard/shared";
 import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { publish } from "../src/publish";
+import { startSession } from "../src/sessions";
 import { accessHeaders, accessJwt, mockAccessKeys, otherPair } from "./access-login";
-import { owner } from "./users";
+import { grant, newUser, owner } from "./users";
 
 const open = (path: string, headers: Record<string, string>, method = "GET") =>
   exports.default.fetch(`https://usepostcard.app${path}`, { headers, method });
@@ -47,6 +48,20 @@ describe("wrapper page /a/<id>", () => {
     });
   });
 
+  it("has a strict policy, and a font that loads without signing in", async () => {
+    const res = await open("/a/nope", {});
+    expect(res.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; frame-src https://*.pointer.ink blob: data:; " +
+        "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    );
+    // Every URL in the page's CSS, so a renamed font in the theme is noticed here.
+    const urls = [...(await res.text()).matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]!);
+    expect(urls).toEqual(["/_theme/paper-mono.woff2"]);
+    const font = await open(urls[0]!, {});
+    expect(font.headers.get("content-type")).toBe("font/woff2");
+    expect(new TextDecoder().decode((await font.arrayBuffer()).slice(0, 4))).toBe("wOF2");
+  });
+
   it("escapes the title", async () => {
     const { artifactId } = await create(`</title><script>alert("x")</script>`);
     const html = await (await open(`/a/${artifactId}`, await accessHeaders())).text();
@@ -69,10 +84,93 @@ describe("wrapper page /a/<id>", () => {
   });
 });
 
+describe("visibility", () => {
+  const setVisibility = (id: string, visibility: string) =>
+    env.DB.prepare("UPDATE artifacts SET visibility = ? WHERE id = ?").bind(visibility, id).run();
+  const signedIn = async (user: { id: string }) => ({
+    cookie: (await startSession(env.DB, user.id, "session_x")).split(";")[0]!,
+  });
+  /** Everything a visitor can see, without the ID they asked for. */
+  const seen = async (id: string, headers: Record<string, string>) => {
+    const res = await open(`/a/${id}`, headers);
+    return { status: res.status, headers: [...res.headers], body: (await res.text()).replaceAll(id, "ID") };
+  };
+
+  it.each<[string, () => Promise<Record<string, string>>, number]>([
+    ["signed out", async () => ({}), 403],
+    ["signed in without access", async () => signedIn(await newUser()), 404],
+  ])("hides whether a private artifact exists: %s", async (_name, login, status) => {
+    const headers = await login();
+    const missing = await seen("z".repeat(20), headers);
+    expect(missing.status).toBe(status);
+    expect(missing.headers).toContainEqual(["x-robots-tag", "noindex"]);
+
+    const [secret, deleted, deletedPublic, empty] = [await create(), await create(), await create(), await create()];
+    await setVisibility(deletedPublic.artifactId, "public");
+    await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id IN (?, ?)")
+      .bind(deleted.artifactId, deletedPublic.artifactId).run();
+    await setVisibility(empty.artifactId, "public");
+    await env.DB.prepare("UPDATE artifacts SET current_version_id = NULL WHERE id = ?").bind(empty.artifactId).run();
+    for (const { artifactId } of [secret, deleted, deletedPublic, empty]) {
+      expect(await seen(artifactId, headers)).toEqual(missing);
+    }
+
+    // A malformed ID differs only in having no way back to it after signing in.
+    const malformed = await seen("nope", headers);
+    expect({ ...malformed, body: "" }).toEqual({ ...missing, body: "" });
+    expect(malformed.body).not.toContain("return_to");
+  });
+
+  it.each(["unlisted", "public"])("opens %s artifacts signed out", async (visibility) => {
+    const { artifactId } = await create();
+    await setVisibility(artifactId, visibility);
+    const res = await open(`/a/${artifactId}`, {});
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain("<iframe");
+    expect(html).not.toContain("<form");
+  });
+
+  it("keeps all but public artifacts out of search engines", async () => {
+    const { artifactId } = await create();
+    for (const [visibility, robots] of [["private", "noindex"], ["unlisted", "noindex"], ["public", null]] as const) {
+      await setVisibility(artifactId, visibility);
+      const res = await open(`/a/${artifactId}`, await signedIn(owner));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-robots-tag"), visibility).toBe(robots);
+    }
+  });
+
+  it("shows the account and a way to sign out", async () => {
+    const { artifactId } = await create();
+    const user = await newUser();
+    await grant(artifactId, user);
+    const html = await (await open(`/a/${artifactId}`, await signedIn(user))).text();
+    expect(html).toContain("<iframe");
+    expect(html).toContain(`${user.id}@example.com`);
+    expect(html).toContain('<form method="post" action="/auth/logout">');
+  });
+
+  it("never opens a private artifact when a lookup fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { artifactId } = await create();
+    const headers = await signedIn(await newUser());
+    vi.spyOn(env.DB, "prepare").mockImplementation(() => {
+      throw new Error("D1 is down");
+    });
+    const { handleArtifactRoute } = await import("../src/wrapper");
+    const url = new URL(`https://usepostcard.app/a/${artifactId}`);
+    const res = await handleArtifactRoute(new Request(url, { headers }), url, env);
+    vi.restoreAllMocks();
+    expect(res.status).toBe(503);
+    expect(await res.text()).not.toContain("<iframe");
+  });
+});
+
 describe("Access login check", () => {
   const now = Math.floor(Date.now() / 1000);
 
-  it("refuses a request with no login, before looking anything up", async () => {
+  it("refuses a private artifact with no login", async () => {
     const { artifactId } = await create();
     const res = await open(`/a/${artifactId}`, {});
     expect(res.status).toBe(403);

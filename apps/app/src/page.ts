@@ -1,27 +1,43 @@
-/** The HTML shell of our own pages. They have no scripts. */
+/** The HTML shell of our own pages. They have no scripts. The look is the artifacts' theme (docs/theme.md). */
 import { wrapperCsp } from "@postcard/shared";
+import font from "./theme/paper-mono.woff2";
+import css from "./theme/theme.css";
 
-const STYLE = `
-  :root { color-scheme: light dark; --bg: #fafafa; --fg: #1a1a1a; --muted: #666; --line: #ddd; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #161616; --fg: #eee; --muted: #999; --line: #333; } }
-  * { box-sizing: border-box; }
-  body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
-         background: var(--bg); color: var(--fg); font: 14px/1.4 system-ui, sans-serif; }
-  header { padding: 8px 16px; border-bottom: 1px solid var(--line); display: flex; gap: 16px; align-items: center; }
-  header h1 { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: #fff; }
-  main { margin: auto; padding: 24px; max-width: 420px; text-align: center; }
-  main h1 { margin: 0 0 8px; font-size: 20px; }
-  main p { margin: 0; color: var(--muted); }
-  main p + p, main form { margin-top: 16px; }
-  a { color: inherit; }
-  form { margin: 0; color: var(--muted); }
-  button { font: inherit; color: var(--fg); background: none; border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }`;
+/** Outside /a/, so it loads for everyone while Cloudflare Access guards that. */
+export const FONT_PATH = "/_theme/paper-mono.woff2";
+
+export const fontResponse = () =>
+  new Response(font, {
+    headers: {
+      "content-type": "font/woff2",
+      "x-content-type-options": "nosniff",
+      "cache-control": "public, max-age=604800",
+    },
+  });
+
+/** The theme, and then only what our own pages need on top. */
+const STYLE = `${css.replace('url("paper-mono.woff2")', `url("${FONT_PATH}")`)}
+body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
+header { display: flex; align-items: center; gap: 4px 24px; padding: 8px 16px; border-bottom: 1px solid var(--s-hairline); }
+header h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 32px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header form { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 50%; color: var(--s-ink-muted); }
+header form span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+header button { flex: none; min-height: 32px; padding: 4px 12px; }
+iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: light-dark(#fff, var(--s-canvas)); }
+main { margin: auto; padding: 24px; width: 100%; max-width: 520px; overflow-wrap: anywhere; }
+main h1 { font-size: 26px; }
+main p { margin: 0 0 16px; color: var(--s-ink-soft); }
+main form { margin-top: 24px; }
+@media (max-width: 600px) {
+  header { flex-wrap: wrap; }
+  header h1 { flex-basis: 100%; line-height: 24px; }
+  header form { flex: 1; max-width: 100%; justify-content: space-between; }
+}`;
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 
-/** `title` is text; `body` is HTML. */
+/** `title` is text; `body` is HTML. Search engines are kept out unless the caller removes X-Robots-Tag. */
 export function page(env: Env, status: number, title: string, body: string): Response {
   const html = `<!doctype html>
 <html lang="en">
@@ -29,7 +45,8 @@ export function page(env: Env, status: number, title: string, body: string): Res
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
-<style>${STYLE}
+<style>
+${STYLE}
 </style>
 </head>
 <body>
@@ -46,10 +63,11 @@ ${body}
       "x-content-type-options": "nosniff",
       // Pages can hold a one-hour token or an email address.
       "cache-control": "no-store",
+      "x-robots-tag": "noindex",
     },
   });
 }
 
 /** A page with only a message. `title` and `text` are text; `extra` is HTML. */
 export const message = (env: Env, status: number, title: string, text: string, extra = "") =>
-  page(env, status, title, `<main><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p>${extra}</main>`);
+  page(env, status, title, `<main class="s-center"><h1>${escapeHtml(title)}</h1><p>${escapeHtml(text)}</p>${extra}</main>`);
