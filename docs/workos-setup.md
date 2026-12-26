@@ -15,7 +15,7 @@ WorkOS gives you two separate environments, and nothing carries over between the
 
 Add a payment method on the **Billing** page. Production stays locked without one, but sign-in is free up to 1 million users a month.
 
-**Don't buy the custom domain** ($99 a month). Without it, the login page is on a generated domain such as `youthful-ginger-43.authkit.app`. The docs describe the custom domain as something that *can* be configured in production, but don't promise that production works without it. The [checks](#6-check-it) below settle that.
+**Don't buy the custom domain** ($99 a month). Without it, the login page is on a generated domain such as `youthful-ginger-43.authkit.app`. Production works without it.
 
 ## 2. Sign-in settings
 
@@ -76,9 +76,11 @@ Expected: `issuer` is `https://<name>.authkit.app`, both key sets have at least 
 
 ## Current setup
 
-Not done yet. Fill in when the checks pass.
+Checked on 2026-12-25. Production works without the custom domain, and a test account signed in there with an emailed code.
+
+**Still to do:** production doesn't list `client_id_metadata_document_supported` in its OAuth metadata, so step 4.2 has to be done there. Staging has it.
 
 | Thing | Staging | Production |
 |---|---|---|
-| Client ID | | |
-| AuthKit domain | | |
+| Client ID | `client_01MAP3M2H05SKQE34213PGCJNA` | `client_01MAP3M2RRVMTR2P7X6374AS9X` |
+| AuthKit domain | `zealous-cello-54-staging.authkit.app` | `trustworthy-menagerie-31.authkit.app` |

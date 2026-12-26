@@ -218,11 +218,11 @@ Not in this milestone: editing in the browser, a dashboard, an editor role, shar
 ### 17. Set up WorkOS
 
 - [x] Choose the hostname, because the redirect and MCP URLs depend on it: `usepostcard.app`
-- [ ] Check that production works without WorkOS's paid custom domain ($99 a month)
-- [ ] AuthKit with sign-up open and email verification on
-- [ ] Redirect and sign-out URLs, for production and local development
+- [x] Check that production works without WorkOS's paid custom domain ($99 a month)
+- [x] AuthKit with sign-up open and email verification on
+- [x] Redirect and sign-out URLs, for production and local development
 - [ ] The `/mcp` URL as a resource indicator, and client registration for MCP clients: Client ID Metadata Documents, plus Dynamic Client Registration if a client we use needs it
-- [ ] API key stored as a Worker secret. IDs and domains are plain vars.
+- [x] API key stored as a Worker secret. IDs and domains are plain vars.
 - [x] Steps written in `docs/workos-setup.md`
 
 **Accept when** a test account can sign in on the hosted login page, and the OAuth metadata and signing keys load from their public URLs.
