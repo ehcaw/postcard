@@ -204,7 +204,7 @@ Depends on: 13, 14, 15
 - [x] **17.** Set up WorkOS
 - [x] **18.** Add accounts and access checks (after 13, 14, 15)
 - [x] **19.** Add web login (after 17, 18)
-- [ ] **20.** Add MCP login (after 17, 18)
+- [x] **20.** Add MCP login (after 17, 18)
 - [x] **21.** Finish the viewer and access-denied pages (after 19)
 - [ ] **22.** Add `share` and `revoke` (after 20, 21)
 - [ ] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
