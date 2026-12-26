@@ -217,6 +217,24 @@ Reviewed on 2026-12-25, before Access was removed: the web and MCP logins, sessi
 - Someone deleted or blocked in WorkOS keeps their web session for up to 7 days. To end it sooner, delete their rows in `sessions`.
 - There are no rate limits on sign-in or `/mcp` yet. The daily publishing limit still applies. More limits come in milestone 5.
 
+### Sharing results
+
+Tested on the live site on 2026-12-26 (UTC), with one artifact and three accounts.
+
+| Test | Result |
+| --- | --- |
+| Private, signed out | Refused, with the same page as an ID that doesn't exist |
+| Private, signed in without access | Refused |
+| Shared with an existing account | Opens |
+| Shared with an address that had no account | Opens right after signing up |
+| Reload after `revoke` (6 seconds later) | Refused |
+| Unlisted, signed out | Opens, with `noindex` |
+| Public, signed out | Opens, without `noindex` |
+| Unlisted or public, then private again | Refused signed out, checked within seconds |
+| A copy that was already open when the artifact went private | Its files kept loading for one hour after it was opened, then were refused (checked every 10 seconds) |
+
+The test also found that "Switch account" could end on a "Signed out" page with no way on. That is fixed.
+
 ### Accounts
 
 - An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so on an account's first call the App Worker asks the WorkOS API for it. Later calls don't need the API.
@@ -359,15 +377,44 @@ Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove
 | Publish 100 KB | 6 ms | 5–10 ms |
 | Publish 1 MB | 18 ms | 14–20 ms |
 | Edit one line of a 1 MB file | 20.5 ms | 14–54 ms |
-| Publish 10 KB of Markdown | 8 ms | 7–44 ms |
-| Publish 100 KB of Markdown | 42 ms | 31–79 ms |
-| Publish 256 KB of Markdown (no longer accepted) | 103.5 ms | 65–141 ms |
+| Publish 10 KB of Markdown | 14 ms | 13–75 ms |
+| Publish 50 KB of Markdown | 24.5 ms | 20–29 ms |
+| Publish 100 KB of Markdown | 30.5 ms | 23–38 ms |
+| Delete an artifact | 9 ms | 5–21 ms |
 
-The Markdown rows are from 2026-12-26: six publishes of each size, with one reading missing at 10 KB and at 100 KB. All 18 publishes succeeded. They used `marked`, which has since been replaced (see [Rendering cost](#rendering-cost)). The new parser hasn't been measured on Cloudflare yet.
+The Markdown rows are from 2026-12-26: six publishes of each size, minutes after a deploy. All 18 succeeded. With `marked`, a few hours earlier, the medians were 8 ms at 10 KB, 42 ms at 100 KB, and 103.5 ms at 256 KB. So 100 KB got faster, but by less than on a Mac (see [Rendering cost](#rendering-cost)), and 10 KB didn't. Runs hours apart can differ for other reasons, so the change at 10 KB may not be real.
+
+The delete row is from 20 calls right after that, and shows what a tool call costs without any publishing work. It is most of the 10 ms.
+
+With the new login, measured on the live site on 2026-12-26 (UTC):
+
+| Request | Median | Range | Samples |
+| --- | --- | --- | --- |
+| View: wrapper page, signed in | 3.5 ms | 1–7 ms | 6 |
+| View: wrapper page, signed out | 3 ms | 1–8 ms | 9 |
+| View: refused | 2 ms | 0–3 ms | 12 |
+| Sign-in: start and return | 2 ms | 0–4 ms | 6 |
+| MCP request, without publishing | 8 ms | 3–42 ms | 27 |
+
+11 of the 27 MCP requests took more than 10 ms, mostly the first few after a quiet spell. This was before the warm-up below, which targets the cost of a new instance's first call. Cloudflare stopped none of them: there were no `exceededCpu` errors.
+
+**The Worker now warms up when it starts** (`warm-up.ts`). Almost all of a tool call's cost is in the first one that an instance handles, because the code runs for the first time: mostly the MCP SDK checking messages, not our tools or the login. So at startup the Worker lists its tools, answers a made-up tool call, and renders a short Markdown document. Startup has its own limit of 1 second, and the SDK's authors say that it isn't billed to requests. Cloudflare's docs don't say.
+
+Measured on 2026-12-26 on a Mac with `workerd`, as the median of 15 fresh processes, for the first request:
+
+| Request | Before | With the warm-up |
+| --- | --- | --- |
+| List or delete | 6–7 ms | 2.5–3.6 ms |
+| List the tools | 6.2–6.8 ms | 3.5–3.8 ms |
+| Publish 10 KB of HTML | 6.8 ms | 4.4 ms |
+| Publish 10 KB of Markdown | 10.9 ms | 5.4 ms |
+| Publish 100 KB of Markdown | 16.2 ms | 10.6 ms |
+
+Later requests take the same as before: about 0.4 ms for a list or delete. Starting takes about 9 ms longer, also when the first request is for a page. This hasn't been measured on Cloudflare yet.
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
-**Decision: the free tier is enough for now.** Viewing and normal pages fit in 10 ms. A 1 MB page, Markdown well over 10 KB, and sometimes the first call to a new Worker instance, go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
+**Decision: the free tier is enough for now.** Viewing fits in 10 ms, also with the new login, and so does publishing a normal HTML page. A 1 MB page, Markdown well over 10 KB, and, before the warm-up, many MCP requests after a quiet spell go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
 **Decision: `edit` keeps its 1 MB limit.** A small edit to a 1 MB file costs about as much as publishing one, and all six test edits succeeded. A lower limit on `edit` alone would allow pages that can be published but not edited. If `exceededCpu` errors show up and we stay on the free tier, lower both limits.
 

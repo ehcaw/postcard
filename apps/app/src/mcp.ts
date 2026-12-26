@@ -321,7 +321,7 @@ const setVisibilityOutput = z.object({
   note: z.string().describe("What happened, and what to do next. Tell the user"),
 });
 
-function buildServer(env: Env, user: User): McpServer {
+export function buildServer(env: Env, user: User): McpServer {
   const server = new McpServer({ name: "postcard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool(

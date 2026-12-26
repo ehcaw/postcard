@@ -73,7 +73,6 @@ let parserReady = false;
  * the Worker has run them for a while, and most publishes don't get that far (DESIGN.md, "Rendering cost").
  */
 function toHtml(markdown: Uint8Array): string | null {
-  // Started on first use, so that requests that don't publish Markdown don't pay for it.
   // In Workers this isn't async, whatever its type says.
   if (!parserReady) init();
   parserReady = true;

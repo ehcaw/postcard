@@ -71,7 +71,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - [x] Grants by email for people without an account yet
 - [x] Confirmation page for going unlisted or public
 - [x] Viewer page and a clear access-denied page
-- [ ] Prove it on the live site ([ticket 25](ISSUES.md#25-prove-the-milestone))
+- [x] Prove it on the live site ([ticket 25](ISSUES.md#25-prove-the-milestone))
 
 **Done when** someone without an account can sign in and open what I sent them, nobody else can, and revoking access works.
 

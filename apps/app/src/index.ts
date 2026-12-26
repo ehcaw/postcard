@@ -6,7 +6,11 @@ import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
 import { fontResponse, message } from "./page";
 import { handleUpload } from "./uploads";
+import { warmUp } from "./warm-up";
 import { handleArtifactRoute } from "./wrapper";
+
+// Not awaited, so that a warm-up that hangs can't stop the Worker from starting.
+void warmUp();
 
 export default {
   async fetch(request, env): Promise<Response> {
