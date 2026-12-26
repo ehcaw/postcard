@@ -209,7 +209,7 @@ Depends on: 13, 14, 15
 - [x] **22.** Add `share` and `revoke` (after 20, 21)
 - [x] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
 - [x] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
-- [ ] **25.** Prove the milestone (after 24)
+- [x] **25.** Prove the milestone (after 24)
 
 Not in this milestone: editing in the browser, a dashboard, an editor role, shared workspaces, and sending email.
 
@@ -315,10 +315,10 @@ Depends on: 19, 20, 21, 22, 23
 
 Depends on: 24
 
-- [ ] A person without an account signs in and opens an artifact shared with their email
-- [ ] A different account, and a signed-out browser, can't open it
-- [ ] After `revoke`, a refresh is refused, and the time until an open page stops working is measured
-- [ ] Unlisted and public links open signed out, and stop after going back to private
-- [ ] CPU time measured for a page view and an MCP call with the new login
+- [x] A person without an account signs in and opens an artifact shared with their email
+- [x] A different account, and a signed-out browser, can't open it
+- [x] After `revoke`, a refresh is refused, and the time until an open page stops working is measured
+- [x] Unlisted and public links open signed out, and stop after going back to private
+- [x] CPU time measured for a page view and an MCP call with the new login
 
 **Accept when** the results are in DESIGN.md, with a decision on whether the free tier is still enough.
