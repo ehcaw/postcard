@@ -272,6 +272,7 @@ describe("a second account", () => {
       ["delete", { id }],
       ["share", { id, email: "x@example.com" }],
       ["revoke", { id, email: "x@example.com" }],
+      ["set_visibility", { id, visibility: "public" }],
     ] as const) {
       const { isError, text } = await call(other, name, args);
       expect(isError, name).toBe(true);

@@ -207,7 +207,7 @@ Depends on: 13, 14, 15
 - [x] **20.** Add MCP login (after 17, 18)
 - [x] **21.** Finish the viewer and access-denied pages (after 19)
 - [x] **22.** Add `share` and `revoke` (after 20, 21)
-- [ ] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
+- [x] **23.** Add `set_visibility` and the confirmation page (after 20, 21)
 - [ ] **24.** Go live without Cloudflare Access (after 19, 20, 21, 22, 23)
 - [ ] **25.** Prove the milestone (after 24)
 
@@ -291,10 +291,10 @@ Depends on: 20, 21
 
 Depends on: 20, 21
 
-- [ ] Narrowing takes effect at once. Widening returns a confirmation link and changes nothing.
-- [ ] The page shows the title and new visibility, and changes it only when the creator presses the button
-- [ ] A request works once, expires after 15 minutes, and is replaced by a newer one
-- [ ] `list` and `read` show the visibility, and the text in `create` no longer says that only the owner can open links
+- [x] Narrowing takes effect at once. Widening returns a confirmation link and changes nothing.
+- [x] The page shows the title and new visibility, and changes it only when the creator presses the button
+- [x] A request works once, expires after 15 minutes, and is replaced by a newer one
+- [x] `list` and `read` show the visibility, and the text in `create` no longer says that only the owner can open links
 
 **Accept when** tests show that MCP calls alone can't widen access, and that expired, used, replaced, and other people's requests are refused.
 

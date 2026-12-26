@@ -64,9 +64,9 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - [ ] `__Host-` session cookie, plus an `Origin` check on every request that changes something
 - [ ] Accounts, each with a personal workspace, and view-only grants
 - [ ] Only accounts on an allowlist can create. Anyone can sign in to view.
-- [ ] `share`, `revoke`, and `set_visibility`
-- [ ] Grants by email for people without an account yet
-- [ ] Confirmation page for going unlisted or public
+- [x] `share`, `revoke`, and `set_visibility`
+- [x] Grants by email for people without an account yet
+- [x] Confirmation page for going unlisted or public
 - [ ] Viewer page and a clear access-denied page
 
 **Done when** someone without an account can sign in and open what I sent them, nobody else can, and revoking access works.

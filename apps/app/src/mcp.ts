@@ -17,16 +17,18 @@ import {
   MAX_VERSIONS_PER_DAY,
 } from "@postcard/shared";
 import * as z from "zod/v4";
+import { confirmUrl } from "./confirm";
 import { textContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { authenticate } from "./mcp-login";
 import { appOrigin } from "./origin";
-import type { Refusal } from "./permissions";
+import { VISIBILITIES, type Refusal } from "./permissions";
 import { FORMATS, publish, type Issue, type TextFile } from "./publish";
 import { revoke, share, type Sharing } from "./sharing";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
 import type { User } from "./users";
+import { setVisibility } from "./visibility";
 import { listVersions, rollback, VERSIONS_PAGE_SIZE } from "./versions";
 import { findWarnings } from "./warnings";
 
@@ -72,7 +74,7 @@ The default theme styles plain HTML, so simple pages need no CSS. It is linked f
 - Components: s-card (add s-lift for a shadow, for one hero item at most), s-stat (big number), s-tag, s-tag-green, s-tag-red, s-tag-accent (small colored labels), s-badge (filled label). Use <details> for FAQs.
 - Variables for your own CSS: --s-canvas, --s-surface, --s-raised, --s-ink, --s-ink-soft, --s-ink-muted, --s-hairline, --s-accent, --s-green, --s-red, --s-font (text), --s-font-mono (code)
 
-Artifacts are private: only their creator can open the link, after signing in. To let someone else open it, use share.`;
+A new artifact is private: only its creator can open the link, after signing in. To let certain people open it, use share. To let anyone with the link open it, use set_visibility.`;
 
 const fileInput = z.object({
   path: z.string().describe('Relative path, such as "index.html" or "css/site.css"'),
@@ -148,6 +150,7 @@ const listOutput = z.object({
       id: z.string(),
       title: z.string(),
       url: z.string(),
+      visibility: z.enum(VISIBILITIES),
       version: z.string().describe("ID of the live version"),
       created_at: z.string(),
     }),
@@ -157,7 +160,7 @@ const listOutput = z.object({
 
 const READ_DESCRIPTION = `Read a published artifact's source.
 
-- Without path: returns the title, the version, and the list of files.
+- Without path: returns the title, who can open it, the version, and the list of files.
 - With path: returns that file's details, then its exact text.
 
 Reads the live version unless you give a version ID.`;
@@ -238,7 +241,7 @@ const shareInput = z.object({
 
 const shareOutput = z.object({
   url: z.string(),
-  visibility: z.enum(["private", "unlisted", "public"]),
+  visibility: z.enum(VISIBILITIES),
   shared_with: z.array(z.string()).describe("Every email address that has been given access"),
   note: z.string().describe("What this means for the person. Tell the user"),
 });
@@ -246,6 +249,29 @@ const shareOutput = z.object({
 const REVOKE_DESCRIPTION = `Stop sharing an artifact with an email address. Returns everyone it is still shared with.
 
 A page that is already open can keep working for up to an hour. After that, or when it is reloaded, it is refused. Revoking again is harmless.`;
+
+const SET_VISIBILITY_DESCRIPTION = `Change who can open an artifact:
+- private: its creator, and people added with share, after signing in.
+- unlisted: anyone with the link, without signing in. Search engines are asked not to list it.
+- public: the same, and search engines may list it.
+
+Opening an artifact to more people changes nothing yet. It returns a confirm_url, where the user confirms the change in their browser. Give them that link: you can't confirm it for them. It works once, for 15 minutes, and only until the next set_visibility call for this artifact.
+
+Going back to fewer people happens at once. A page that is already open can keep working for up to an hour.
+
+Only do this if the user asked for it. To let one person in, use share instead.`;
+
+const setVisibilityInput = z.object({
+  id: z.string().describe("Artifact ID, or its share link"),
+  visibility: z.enum(VISIBILITIES),
+});
+
+const setVisibilityOutput = z.object({
+  url: z.string(),
+  visibility: z.enum(VISIBILITIES).describe("What it is now. Unchanged if there is a confirm_url"),
+  confirm_url: z.string().optional().describe("Where the user must confirm the change"),
+  note: z.string().describe("What happened, and what to do next. Tell the user"),
+});
 
 function buildServer(env: Env, user: User): McpServer {
   const server = new McpServer({ name: "postcard", version: "0.1.0" });
@@ -368,6 +394,23 @@ function buildServer(env: Env, user: User): McpServer {
     (input) =>
       guard("revoke", "Revoking may not have finished because of a server problem. Call revoke again to finish it.", () =>
         revokeFrom(env, user, input),
+      ),
+  );
+  server.registerTool(
+    "set_visibility",
+    {
+      title: "Set who can open artifact",
+      description: SET_VISIBILITY_DESCRIPTION,
+      inputSchema: setVisibilityInput,
+      outputSchema: setVisibilityOutput,
+      // Not idempotent: each call replaces the last confirmation link.
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    (input) =>
+      guard(
+        "set_visibility",
+        "Changing the visibility may not have finished because of a server problem. Read the artifact to check it.",
+        () => changeVisibility(env, user, input),
       ),
   );
   return server;
@@ -501,10 +544,11 @@ async function list(env: Env, user: User, input: z.output<typeof listInput>) {
   const page = await listArtifacts(env.DB, user, input.cursor);
   if (!page) return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
   const output = {
-    artifacts: page.artifacts.map(({ id, title, versionId, createdAt }) => ({
+    artifacts: page.artifacts.map(({ id, title, visibility, versionId, createdAt }) => ({
       id,
       title,
       url: shareUrl(id),
+      visibility,
       version: versionId,
       created_at: new Date(createdAt).toISOString(),
     })),
@@ -525,6 +569,7 @@ async function read(env: Env, user: User, input: z.output<typeof readInput>) {
     id: version.id,
     title: version.title,
     url: shareUrl(version.id),
+    visibility: version.visibility,
     version: version.versionId,
     is_live: version.versionId === version.liveVersionId,
   };
@@ -631,4 +676,24 @@ async function revokeFrom(env: Env, user: User, input: z.output<typeof shareInpu
     notes.push(`The artifact is ${result.visibility}, so anyone with the link can still open it.`);
   }
   return sharingResult(id, result, notes.join(" "));
+}
+
+async function changeVisibility(env: Env, user: User, input: z.output<typeof setVisibilityInput>) {
+  const id = parseArtifactId(input.id);
+  if (!id) return noArtifact();
+  const result = await setVisibility(env.DB, user, id, input.visibility);
+  if (!result.ok) return refused(result.error);
+  const { visibility, requestId } = result;
+  const output = {
+    url: shareUrl(id),
+    visibility,
+    ...(requestId ? { confirm_url: confirmUrl(env, requestId) } : {}),
+    note: requestId
+      ? `Nothing has changed yet: it is still ${visibility}. To make it ${input.visibility}, the user must open ` +
+        "confirm_url within 15 minutes, signed in as the artifact's creator, and press the button."
+      : visibility === "private"
+        ? "It is private. People it is shared with can still open it. Pages opened before can keep working for up to an hour."
+        : `It is ${visibility}. Anyone with the link can open it.`,
+  };
+  return { content: [text(JSON.stringify(output))], structuredContent: output };
 }

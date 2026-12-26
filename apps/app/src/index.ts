@@ -1,4 +1,5 @@
 import { json, type HealthBody } from "@postcard/shared";
+import { handleConfirmRoute } from "./confirm";
 import { handleAuthRoute } from "./login";
 import { handleMcp } from "./mcp";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
@@ -31,6 +32,8 @@ export default {
     if (url.pathname.startsWith("/auth/")) return handleAuthRoute(request, url, env);
 
     if (url.pathname === "/a" || url.pathname.startsWith("/a/")) return handleArtifactRoute(request, url, env);
+
+    if (url.pathname.startsWith("/confirm/")) return handleConfirmRoute(request, url, env);
 
     return json({ error: "not found" }, { status: 404 });
   },

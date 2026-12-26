@@ -84,7 +84,7 @@ describe.each<[string, "legacy" | { pin: string }]>([
   it("is listed, and explains the rules", async () => {
     const { tools } = await (await connect(mode)).listTools();
     expect(tools.map((t) => t.name)).toEqual([
-      "create", "edit", "list", "read", "list_versions", "rollback", "delete", "share", "revoke",
+      "create", "edit", "list", "read", "list_versions", "rollback", "delete", "share", "revoke", "set_visibility",
     ]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
@@ -191,11 +191,11 @@ describe.each<[string, "legacy" | { pin: string }]>([
     const { result } = await call("list", {}, mode);
     const { artifacts } = result.structuredContent as { artifacts: (Created & { title: string; created_at: string })[] };
     const found = artifacts.find((a) => a.title === "Find me" && a.id === made.id)!;
-    expect(found).toMatchObject({ url: made.url, version: made.version });
+    expect(found).toMatchObject({ url: made.url, version: made.version, visibility: "private" });
     expect(Date.parse(found.created_at)).not.toBeNaN();
 
     const files = JSON.parse((await call("read", { id: found.id }, mode)).blocks[0]!);
-    expect(files).toMatchObject({ title: "Find me", version: made.version, is_live: true });
+    expect(files).toMatchObject({ title: "Find me", version: made.version, is_live: true, visibility: "private" });
     expect(files.files).toEqual([
       { path: "index.html", size: page.content.length, content_type: "text/html; charset=utf-8" },
       { path: "css/site.css", size: new TextEncoder().encode(css).length, content_type: "text/css; charset=utf-8" },
