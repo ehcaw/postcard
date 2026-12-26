@@ -14,6 +14,9 @@ import { authorizeUrl, exchangeCode, logoutUrl } from "./workos";
 const LOGIN_COOKIE = "__Host-login";
 /** Time to finish signing in. */
 const LOGIN_SECONDS = 15 * 60;
+/** The page to return to after switching accounts, kept while WorkOS signs the person out. */
+const SWITCH_COOKIE = "__Host-switch";
+const CLEAR_SWITCH = cookie(SWITCH_COOKIE, "", 0);
 const CLEAR_LOGIN = cookie(LOGIN_COOKIE, "", 0);
 
 /** The only pages to return to after signing in. Nothing else, so a link can't use us to send people elsewhere. */
@@ -26,12 +29,21 @@ export const loginPath = (path: string) =>
 /** HTML: a link to sign in, or nothing if `path` isn't a page of ours. */
 export function signInLink(path: string, label: string): string {
   const href = loginPath(path);
-  return href ? `<p><a href="${escapeHtml(href)}">${escapeHtml(label)}</a></p>` : "";
+  return href ? `<p><a class="s-btn" href="${escapeHtml(href)}">${escapeHtml(label)}</a></p>` : "";
 }
 
 /** HTML: who is signed in, and a button to sign out. */
 export const accountForm = (email: string) =>
-  `<form method="post" action="/auth/logout">${escapeHtml(email)} <button>Sign out</button></form>`;
+  `<form method="post" action="/auth/logout"><span>${escapeHtml(email)}</span> <button>Sign out</button></form>`;
+
+/** HTML: who is signed in, and buttons to switch account and return to `path`, or to sign out. */
+export function switchForm(email: string, path: string): string {
+  const switchButton = RETURN_PATH.test(path)
+    ? `<button class="s-btn" formaction="${escapeHtml(`/auth/switch?return_to=${encodeURIComponent(path)}`)}">Switch account</button>`
+    : "";
+  return `<p>Signed in as ${escapeHtml(email)}</p>
+<form class="s-row" method="post" action="/auth/logout">${switchButton}<button>Sign out</button></form>`;
+}
 
 const redirect = (location: string, cookies: string[]) => {
   const headers = new Headers({ location, "cache-control": "no-store", "referrer-policy": "no-referrer" });
@@ -46,7 +58,8 @@ export async function handleAuthRoute(request: Request, url: URL, env: Env): Pro
     if (route === "GET /auth/login") return await login(url, env);
     if (route === "GET /auth/callback") return await callback(request, url, env);
     if (route === "POST /auth/logout") return await logout(request, env);
-    if (route === "GET /auth/signed-out") return message(env, 200, "Signed out", "You can close this page.");
+    if (route === "POST /auth/switch") return await switchAccount(request, url, env);
+    if (route === "GET /auth/signed-out") return signedOut(request, env);
     return message(env, 404, "Page not found", "The link may be incomplete.");
   } catch (err) {
     console.error("login failed", err);
@@ -54,15 +67,21 @@ export async function handleAuthRoute(request: Request, url: URL, env: Env): Pro
   }
 }
 
+const badReturnPath = (env: Env) =>
+  message(env, 400, "Can't sign in from here", "Open the link you were sent, and sign in from there.");
+
 async function login(url: URL, env: Env): Promise<Response> {
   const returnTo = url.searchParams.get("return_to") ?? "";
-  if (!RETURN_PATH.test(returnTo)) {
-    return message(env, 400, "Can't sign in from here", "Open the link you were sent, and sign in from there.");
-  }
+  if (!RETURN_PATH.test(returnTo)) return badReturnPath(env);
   const state = randomSecret();
   const verifier = randomSecret();
-  return redirect(
+  const to = new URL(
     authorizeUrl(env.WORKOS_CLIENT_ID, `${appOrigin(env)}/auth/callback`, state, await sha256(verifier)),
+  );
+  // Asks for a sign-in even if WorkOS still has a session, for example one from an MCP login.
+  if (url.searchParams.has("switch")) to.searchParams.set("max_age", "0");
+  return redirect(
+    to.href,
     [cookie(LOGIN_COOKIE, `${state}.${verifier}.${returnTo}`, LOGIN_SECONDS)],
   );
 }
@@ -97,18 +116,36 @@ async function callback(request: Request, url: URL, env: Env): Promise<Response>
 
 /** The caller has checked the Origin. */
 async function logout(request: Request, env: Env): Promise<Response> {
+  // A switch that was never finished must not turn this into a sign-in.
+  return endBothSessions(request, env, "Signing out", CLEAR_SWITCH);
+}
+
+/**
+ * Signs out here and at WorkOS, then goes on to sign in. Without the sign-out, WorkOS could sign the
+ * same person back in. The return path is in a cookie, because WorkOS only returns to exact addresses.
+ * The caller has checked the Origin.
+ */
+async function switchAccount(request: Request, url: URL, env: Env): Promise<Response> {
+  const returnTo = url.searchParams.get("return_to") ?? "";
+  if (!RETURN_PATH.test(returnTo)) return badReturnPath(env);
+  return endBothSessions(request, env, "Switching account", cookie(SWITCH_COOKIE, returnTo, LOGIN_SECONDS));
+}
+
+async function endBothSessions(request: Request, env: Env, title: string, switchCookie: string): Promise<Response> {
   const { workosSessionId, clearCookie } = await endSession(env.DB, request);
-  const signedOut = `${appOrigin(env)}/auth/signed-out`;
-  const next = workosSessionId ? logoutUrl(workosSessionId, signedOut) : signedOut;
+  const returnTo = `${appOrigin(env)}/auth/signed-out`;
+  const next = workosSessionId ? logoutUrl(workosSessionId, returnTo) : returnTo;
   // Not a redirect, because Chrome applies the page's form-action policy to those too.
-  const res = message(
-    env,
-    200,
-    "Signing out",
-    "One moment.",
-    `<p><a href="${escapeHtml(next)}">Continue</a></p>`,
-  );
+  const res = message(env, 200, title, "One moment.", `<p><a href="${escapeHtml(next)}">Continue</a></p>`);
   res.headers.set("refresh", `0; url=${next}`);
   res.headers.append("set-cookie", clearCookie);
+  res.headers.append("set-cookie", switchCookie);
   return res;
+}
+
+/** Where WorkOS returns to after a sign-out. Goes on to sign in if the person is switching accounts. */
+function signedOut(request: Request, env: Env): Response {
+  const signIn = loginPath(readCookie(request, SWITCH_COOKIE) ?? "");
+  if (signIn) return redirect(`${signIn}&switch=1`, [CLEAR_SWITCH]);
+  return message(env, 200, "Signed out", "You can close this page.");
 }

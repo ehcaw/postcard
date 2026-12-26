@@ -1,6 +1,6 @@
 # The default theme
 
-`create` applies this theme unless the call says `theme: "none"`. It makes plain HTML look good with no CSS, and gives agents a few classes for bigger pages.
+`create` applies this theme unless the call says `theme: "none"`. It makes plain HTML look good with no CSS, and gives agents a few classes for bigger pages. Our own pages (viewer, sign-in, access denied) use it too, with a few additions in `apps/app/src/page.ts`.
 
 Files: `apps/app/src/theme/`. The agent's cheat sheet is in the `create` description in `apps/app/src/mcp.ts`. Update it when a class changes.
 

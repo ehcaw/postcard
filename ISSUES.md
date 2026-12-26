@@ -267,12 +267,12 @@ Depends on: 17, 18
 
 Depends on: 19
 
-- [ ] A private link asks signed-out visitors to sign in
-- [ ] The access-denied page is the same for private and missing artifacts, names the signed-in account, and offers to switch
-- [ ] The viewer page shows the account and a way to sign out
-- [ ] Unlisted and public artifacts open without signing in
-- [ ] `X-Robots-Tag: noindex` on private and unlisted pages, and on all content files
-- [ ] Both pages work on a phone
+- [x] A private link asks signed-out visitors to sign in
+- [x] The access-denied page is the same for private and missing artifacts, names the signed-in account, and offers to switch
+- [x] The viewer page shows the account and a way to sign out
+- [x] Unlisted and public artifacts open without signing in
+- [x] `X-Robots-Tag: noindex` on private and unlisted pages, and on all content files
+- [x] Both pages work on a phone
 
 **Accept when** tests show that a private and a missing artifact give the same status and page.
 

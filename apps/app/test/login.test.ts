@@ -242,3 +242,55 @@ describe("signing out", () => {
     expect((await go(PATH, { cookie })).status).toBe(404);
   });
 });
+
+describe("switching account", () => {
+  const SWITCH = `/auth/switch?return_to=${encodeURIComponent(PATH)}`;
+
+  it("signs out at WorkOS, asks for a sign-in, and returns to the link as the new account", async () => {
+    const old = sessionCookie(await signIn());
+    const denied = await (await go(PATH, { cookie: old })).text();
+    expect(denied).toContain("Signed in as ada@example.com");
+    expect(denied).toContain(`formaction="${SWITCH}"`);
+
+    const res = await go(SWITCH, { cookie: old, origin: ORIGIN }, "POST");
+    expect(res.status).toBe(200);
+    const next = new URL(res.headers.get("refresh")!.replace("0; url=", ""));
+    expect(next.pathname).toBe("/user_management/sessions/logout");
+    // The registered address, exactly.
+    expect(next.searchParams.get("return_to")).toBe(`${ORIGIN}/auth/signed-out`);
+    expect((await go(PATH, { cookie: old })).status).toBe(403);
+
+    const back = await go("/auth/signed-out", { cookie: cookies(res) });
+    expect(back.status).toBe(302);
+    expect(back.headers.get("set-cookie")).toMatch(/^__Host-switch=;.*Max-Age=0/);
+    const login = await go(back.headers.get("location")!);
+    const to = new URL(login.headers.get("location")!);
+    expect(to.searchParams.get("max_age")).toBe("0");
+
+    workosUser("user_bob", "bob@example.com");
+    const done = await go(`/auth/callback?code=c1&state=${to.searchParams.get("state")}`, { cookie: cookies(login) });
+    expect(done.headers.get("location")).toBe(PATH);
+    expect(await (await go(PATH, { cookie: sessionCookie(done) })).text()).toContain("bob@example.com");
+  });
+
+  it("still asks for a sign-in if our session is already gone", async () => {
+    const res = await go(SWITCH, { origin: ORIGIN }, "POST");
+    expect(res.headers.get("refresh")).toBe(`0; url=${ORIGIN}/auth/signed-out`);
+    const back = await go("/auth/signed-out", { cookie: cookies(res) });
+    expect(new URL(back.headers.get("location")!, ORIGIN).searchParams.has("switch")).toBe(true);
+  });
+
+  it("is refused from another site, as a link, or with an outside return address", async () => {
+    const cookie = sessionCookie(await signIn());
+    expect((await go(SWITCH, { cookie, origin: "https://evil.example" }, "POST")).status).toBe(403);
+    expect((await go(SWITCH, { cookie })).status).toBe(404);
+    expect((await go("/auth/switch?return_to=//evil.example", { cookie, origin: ORIGIN }, "POST")).status).toBe(400);
+    expect((await go(PATH, { cookie })).status).toBe(404);
+    expect((await go("/auth/signed-out", { cookie: "__Host-switch=//evil.example" })).status).toBe(200);
+  });
+
+  it("is forgotten by a plain sign-out", async () => {
+    const res = await go("/auth/logout", { cookie: sessionCookie(await signIn()), origin: ORIGIN }, "POST");
+    expect(res.headers.getSetCookie()).toContainEqual(expect.stringMatching(/^__Host-switch=;.*Max-Age=0/));
+  });
+});
