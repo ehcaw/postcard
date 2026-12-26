@@ -366,7 +366,21 @@ Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove
 
 The Markdown rows are from 2026-12-26: six publishes of each size, minutes after a deploy. All 18 succeeded. With `marked`, a few hours earlier, the medians were 8 ms at 10 KB, 42 ms at 100 KB, and 103.5 ms at 256 KB. So 100 KB got faster, but by less than on a Mac (see [Rendering cost](#rendering-cost)), and 10 KB didn't. Runs hours apart can differ for other reasons, so the change at 10 KB may not be real.
 
-The delete row is from 20 calls right after that, and shows what a tool call costs without any publishing work. It is most of the 10 ms, so it is the next thing to make faster.
+The delete row is from 20 calls right after that, and shows what a tool call costs without any publishing work. It is most of the 10 ms.
+
+**The Worker now warms up when it starts** (`warm-up.ts`). Almost all of a tool call's cost is in the first one that an instance handles, because the code runs for the first time: mostly the MCP SDK checking messages, not our tools or the login. So at startup the Worker lists its tools, answers a made-up tool call, and renders a short Markdown document. Startup has its own limit of 1 second, and the SDK's authors say that it isn't billed to requests. Cloudflare's docs don't say.
+
+Measured on 2026-12-26 on a Mac with `workerd`, as the median of 15 fresh processes, for the first request:
+
+| Request | Before | With the warm-up |
+| --- | --- | --- |
+| List or delete | 6–7 ms | 2.5–3.6 ms |
+| List the tools | 6.2–6.8 ms | 3.5–3.8 ms |
+| Publish 10 KB of HTML | 6.8 ms | 4.4 ms |
+| Publish 10 KB of Markdown | 10.9 ms | 5.4 ms |
+| Publish 100 KB of Markdown | 16.2 ms | 10.6 ms |
+
+Later requests take the same as before: about 0.4 ms for a list or delete. Starting takes about 9 ms longer, also when the first request is for a page. This hasn't been measured on Cloudflare yet.
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
