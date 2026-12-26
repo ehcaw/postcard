@@ -121,6 +121,8 @@ describe("warnings", () => {
     ["a root-relative script", `<script src="/app.js"></script>`, "/app.js won't work"],
     ["a root-relative link", `<a href="/about.html">x</a>`, "/about.html won't work"],
     ["a root-relative fetch", `<script>fetch('/data.json')</script>`, "/data.json won't work"],
+    ["an attribute without quotes", `<img src=//x.test/a.png>`, "//x.test/a.png is blocked"],
+    ["an attribute that starts with a space", `<a href = " /about.html">x</a>`, "/about.html won't work"],
     ["a link in the same tab", `<a href="https://x.test">x</a>`, "the link to https://x.test won't open"],
   ])("find %s", async (_name, html, expected) => {
     expect(await warn(html)).toEqual([expect.stringContaining(`index.html: ${expected}`)]);
@@ -145,6 +147,13 @@ describe("warnings", () => {
     ["the theme's own CSS", css, "theme.css"],
   ])("don't mention %s", async (_name, content, path) => {
     expect(await warn(content, path)).toEqual([]);
+  });
+
+  it("are quick to look for in a large page", async () => {
+    const started = performance.now();
+    await warn(`=${" ".repeat(500_000)}x`);
+    await warn("= '".repeat(150_000));
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it("are listed once, and capped", async () => {

@@ -6,8 +6,8 @@
  * These are hints for the agent, not a security check. A URL that a script
  * builds while running isn't found, and is still blocked.
  */
+import type { TextFile } from "./publish";
 
-type TextFile = { path: string; content: string };
 type Report = (kind: "blocked" | "root" | "link", url: string) => void;
 
 export const MAX_WARNINGS = 20;
@@ -26,15 +26,25 @@ const JS_URL = new RegExp(
 );
 const LOADING_RELS = /\b(?:stylesheet|icon|apple-touch-icon|preload|modulepreload|prefetch|manifest)\b/i;
 
+/**
+ * Anything in HTML that could lead to a warning. Most rendered pages have nothing, and this
+ * finds that out for much less CPU than parsing them. It must match all that scanHtml reports:
+ * each URL starts its attribute, except in srcset and code. Links written by render.ts are fine.
+ */
+const WORTH_SCANNING =
+  /(?<!<a target="_blank" rel="noopener" href)=\s*(?:["']\s*)?(?:(?:https?|wss?):)?\/|srcset|url\(|<style|<script/i;
+
 export async function findWarnings(files: TextFile[]): Promise<string[]> {
   const warnings = new Set<string>();
-  for (const { path, content } of files) {
+  for (const { path, content, source } of files) {
     const report: Report = (kind, url) => {
       const short = url.length > MAX_URL_LENGTH ? `${url.slice(0, MAX_URL_LENGTH)}…` : url;
-      warnings.add(`${path}: ${EXPLAIN[kind](short)}`);
+      warnings.add(`${source ?? path}: ${EXPLAIN[kind](short)}`);
     };
     const extension = path.slice(path.lastIndexOf(".") + 1).toLowerCase();
-    if (["html", "htm", "svg"].includes(extension)) await scanHtml(content, report);
+    if (["html", "htm", "svg"].includes(extension)) {
+      if (WORTH_SCANNING.test(content)) await scanHtml(content, report);
+    }
     else if (extension === "css") scanCss(content, report);
     else if (["js", "mjs"].includes(extension)) scanJs(content, report);
   }
@@ -102,7 +112,7 @@ async function scanHtml(html: string, report: Report): Promise<void> {
     .on("image, use", {
       element: (el) => check(el.getAttribute("href") ?? el.getAttribute("xlink:href"), report),
     })
-    .on('a[href^="/"], a[href^=" "], a[href*="//"], area[href^="/"], area[href*="//"]', {
+    .on('a[href^="/"], a[href^=" "], a[href*="//"]:not([target="_blank" i]), area[href^="/"], area[href*="//"]', {
       element(el) {
         const url = el.getAttribute("href")!.trim();
         if (isRoot(url)) report("root", url);

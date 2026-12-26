@@ -322,3 +322,88 @@ Depends on: 24
 - [x] CPU time measured for a page view and an MCP call with the new login
 
 **Accept when** the results are in DESIGN.md, with a decision on whether the free tier is still enough.
+
+## Milestone 4: More formats
+
+**Done when** I can send each format and it looks good on a phone. See [DESIGN.md](DESIGN.md), "Formats" and "Uploads".
+
+- [x] **26.** Add rendering and the Markdown format
+- [ ] **27.** Add uploads
+- [ ] **28.** Add slideshows (after 26, 27)
+- [ ] **29.** Add spreadsheets (after 26)
+- [ ] **30.** Prove the milestone (after 27, 28, 29)
+
+None of these wait for ticket 25. Tickets 26 and 27 don't depend on each other, but both change `publish.ts` and `mcp.ts`.
+
+Not in this milestone: formulas, several sheets, showing Office files, fullscreen slides, speaker notes, code highlighting, resizing images, and a choice of themes.
+
+## Milestone 4 details
+
+### 26. Add rendering and the Markdown format
+
+- [x] `create` accepts `format: "markdown"`, which needs `index.md` instead of `index.html`
+- [x] Each `.md` file is rendered to an `.html` file at publish, and its manifest entry names the source
+- [x] `edit` renders changed sources again, removes the output of deleted ones, and refuses changes to rendered files
+- [x] `edit` takes the format from D1. `list` and `read` show the format, and `read` marks rendered files.
+- [x] External links open in a new tab, and links between `.md` files work
+- [x] Warnings name the source file
+- [x] Hand-written `.html` files and `theme: "none"` are refused in this format
+- [x] Rendered files count toward the version size, but not toward the text or file count limits
+- [x] At most 100 KB of Markdown per call (first 256 KB, lowered after measuring)
+- [x] CPU time measured on Cloudflare at 10, 100, and 256 KB, and the limit lowered to 100 KB
+- [x] CPU time measured on Cloudflare again, with the WebAssembly parser
+
+**Accept when** an agent can publish a Markdown file and change one line of it at the same link, and existing `html` artifacts, including ones with `.md` files, behave as before.
+
+### 27. Add uploads
+
+- [ ] D1 migration: `uploads`. Apply it before merging, because the deploy stops if it is pending.
+- [ ] `request_upload` for up to 20 files, only for accounts with `can_create`
+- [ ] `PUT /upload/<upload_id>` stores the file with its hash. It refuses an expired or used link, or a wrong size.
+- [ ] `create` and `edit` accept `upload_id` instead of `content`
+- [ ] Content types for binary and Office files. HTML and source files are refused.
+- [ ] 200 MB of uploads per UTC day, counted from the sizes asked for
+- [ ] R2 lifecycle rule for `uploads/`, added to the setup script and docs. Check that R2 accepts one day.
+- [ ] Tool descriptions explain the steps, photo locations, and `data:` URIs for agents that can't upload
+- [ ] Check on the live site that a `create` with 20 uploads stays under the free plan's limit on calls to R2 and D1. Cloudflare's page lists both 50 and 1,000, and isn't clear about which applies.
+- [ ] CPU time measured for a 5 MB upload, and for publishing 25 MB of uploads
+
+**Accept when** an agent can publish a page with a photo from disk, and tests show that expired, used, and other people's uploads are refused.
+
+### 28. Add slideshows
+
+Depends on: 26, 27
+
+- [ ] `format: "slides"`, with one `index.md`. A `---` inside a code block doesn't start a slide.
+- [ ] One slide at a time on a computer, with arrow keys, buttons, and a slide number. One scrolling column on a phone.
+- [ ] Arrow keys work inside the wrapper's iframe, or the page shows that it needs a click first
+- [ ] Images fit their slide, and slides with too much text scroll instead of being cut off
+- [ ] Light, dark, and printing one slide per page
+- [ ] Every slide shows if the script doesn't run
+
+**Accept when** an agent can turn an outline into a deck with images that reads well on a computer and a phone.
+
+### 29. Add spreadsheets
+
+Depends on: 26
+
+- [ ] `format: "sheet"`, with one `index.csv`. Quotes, commas and line breaks inside cells, and a byte order mark all work.
+- [ ] An error names the row if the CSV is broken or a row has the wrong number of cells
+- [ ] Cell text is escaped, because a CSV cell should never become HTML
+- [ ] The header stays in view, and wide tables scroll sideways, also on a phone
+- [ ] Sorting by column, both ways, usable with a keyboard. Numbers sort as numbers, and `2026-01-31` dates in order.
+- [ ] A link that downloads the CSV
+- [ ] At most 5,000 rows, changed if a phone can't handle that or can handle more
+
+**Accept when** an agent can publish a CSV and change one cell, and a 5,000-row sheet scrolls and sorts smoothly on a phone.
+
+### 30. Prove the milestone
+
+Depends on: 27, 28, 29
+
+- [ ] Each format sent as a private link and opened on a real iPhone, and an Android phone if there is one
+- [ ] Each format revised and rolled back on one link
+- [ ] An Office file and a PDF downloaded from a page, on a computer and a phone. Browsers may refuse to show a PDF inside the sandboxed iframe, so pages should link to it as a download.
+- [ ] CPU time for publishing each format at its size limit
+
+**Accept when** the results are in DESIGN.md, and any limit that proves too loose for the free tier is lowered.

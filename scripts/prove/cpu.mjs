@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
-// small edits to a 1 MB page (DESIGN.md, "CPU time").
+// small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB (DESIGN.md, "CPU time").
 //
-//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit]
+//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown]
 //
 // The token file holds an OAuth access token for /mcp, from an account that can
 // create. Access tokens last about 5 minutes, so the file is read again for every call:
@@ -17,8 +17,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const [tokenFile, runs = "6", mode = "create"] = process.argv.slice(2);
-if (!tokenFile || !["create", "edit"].includes(mode)) {
-  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit]");
+if (!tokenFile || !["create", "edit", "markdown"].includes(mode)) {
+  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown]");
   process.exit(1);
 }
 const readToken = () => readFileSync(tokenFile, "utf8").trim();
@@ -27,6 +27,7 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const KB = 1024;
 // The limit is 1 MiB of text per call, so the largest page leaves room for the theme link.
 const SIZES = { "10 KB": 10 * KB, "100 KB": 100 * KB, "1 MB": 1023 * KB };
+const MARKDOWN_SIZES = { "10 KB": 10 * KB, "50 KB": 50 * KB, "100 KB": 100 * KB };
 
 /** A plausible page: markup, prose, inline styles, and links, all different so nothing is reused. */
 function pageOf(bytes) {
@@ -39,6 +40,19 @@ function pageOf(bytes) {
     size += row.length;
   }
   return parts.join("") + "</body></html>";
+}
+
+/** The same for Markdown: headings, prose, links, lists, a table, and code. */
+function markdownOf(bytes) {
+  const parts = ["# CPU test\n\n"];
+  let size = parts[0].length;
+  for (let i = 0; ; i++) {
+    const part = `## Part ${i}\n\nSome text ${Math.random()} with a [link](https://example.com/${i}), **bold**, and \`code\`.\n\n- one ${i}\n- [ ] two\n\n| a | b |\n|---|--:|\n| ${i} | ${i * 2} |\n\n\`\`\`js\nconst x = ${i} < 2;\n\`\`\`\n\n`;
+    if (size + part.length > bytes) break;
+    parts.push(part);
+    size += part.length;
+  }
+  return parts.join("");
 }
 
 /** Calls one MCP tool. `probe` is a query string that finds the call again in the tail. */
@@ -64,6 +78,13 @@ async function callTool(probe, name, args) {
 const create = (probe, label, bytes) =>
   callTool(probe, "create", { title: `CPU test ${label}`, files: [{ path: "index.html", content: pageOf(bytes) }] });
 
+const createMarkdown = (probe, label, bytes) =>
+  callTool(probe, "create", {
+    title: `CPU test Markdown ${label}`,
+    format: "markdown",
+    files: [{ path: "index.md", content: markdownOf(bytes) }],
+  });
+
 const tail = spawn("pnpm", ["exec", "wrangler", "tail", "shard-app", "--format", "json"], {
   cwd: fileURLToPath(new URL("../../apps/app", import.meta.url)),
   stdio: ["ignore", "pipe", "inherit"],
@@ -87,10 +108,11 @@ try {
     await sleep(1000);
   }
   const sent = [];
-  if (mode === "create") {
+  if (mode !== "edit") {
+    const [send, sizes] = mode === "markdown" ? [createMarkdown, MARKDOWN_SIZES] : [create, SIZES];
     for (let run = 0; run < Number(runs); run++) {
-      for (const [label, bytes] of Object.entries(SIZES)) {
-        sent.push({ label, ...(await create(`/mcp?cpu=${label.replace(" ", "")}-${run}`, label, bytes)) });
+      for (const [label, bytes] of Object.entries(sizes)) {
+        sent.push({ label, ...(await send(`/mcp?cpu=${label.replace(" ", "")}-${run}`, label, bytes)) });
       }
     }
   } else {

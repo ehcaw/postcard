@@ -1,0 +1,189 @@
+/**
+ * Rendering source files to HTML at publish time (DESIGN.md, "Formats").
+ *
+ * The output is stored next to its source, and its manifest entry names the source.
+ * Agents only ever change the source.
+ */
+import { ENTRY_PATH, type ManifestEntry } from "@postcard/shared";
+import { init, mdToHtml, type ParseFlags } from "md4w";
+import { escapeHtml } from "./page";
+import type { Issue } from "./publish";
+import { THEME_CSS_PATH } from "./theme";
+
+export const FORMATS = ["html", "markdown"] as const;
+export type Format = (typeof FORMATS)[number];
+
+/** The file that an artifact of this format must have. */
+export const sourceEntry = (format: Format) => (format === "markdown" ? "index.md" : ENTRY_PATH);
+
+const isSource = (path: string) => path.endsWith(".md");
+const outputPath = (source: string) => source.replace(/\.md$/, ".html");
+
+/**
+ * Checks the paths a call names, so that a rendered file is never written by hand.
+ * `base` has the files of the version being edited.
+ */
+export function checkSourcePaths(
+  format: Format,
+  paths: Iterable<string>,
+  base: ReadonlyMap<string, ManifestEntry> = new Map(),
+): Issue[] {
+  if (format !== "markdown") return [];
+  const issues: Issue[] = [];
+  for (const path of new Set(paths)) {
+    const source = base.get(path)?.source;
+    if (source) issues.push({ path, message: `this file is rendered from ${source}. Change that file instead` });
+    else if (/\.html?$/i.test(path)) {
+      issues.push({ path, message: "a markdown artifact can't have its own HTML files. Send a .md file, which can contain HTML" });
+    } else if (/\.md$/i.test(path) && !isSource(path)) {
+      // Otherwise a.md and a.MD would render to the same file.
+      issues.push({ path, message: "the extension must be .md, in lowercase" });
+    }
+  }
+  return issues;
+}
+
+export type RenderedFile = { path: string; content: string; contentType: string; source: string };
+
+/** Renders the sources among these files. Adds an issue for each one that can't be rendered. */
+export function renderFiles(format: Format, files: { path: string; bytes: Uint8Array }[], issues: Issue[]): RenderedFile[] {
+  if (format !== "markdown") return [];
+  const rendered: RenderedFile[] = [];
+  for (const { path, bytes } of files) {
+    if (!isSource(path)) continue;
+    const body = toHtml(bytes);
+    if (body === null) issues.push({ path, message: "this Markdown can't be rendered" });
+    else {
+      const content = finishPage(path, body);
+      rendered.push({ path: outputPath(path), content, contentType: "text/html; charset=utf-8", source: path });
+    }
+  }
+  return rendered;
+}
+
+/** GitHub's Markdown, without the parser's other extras, such as "#heading" without a space. */
+const PARSE_FLAGS: (keyof typeof ParseFlags)[] = [
+  "TABLES", "STRIKETHROUGH", "TASKLISTS",
+  "PERMISSIVE_URL_AUTO_LINKS", "PERMISSIVE_WWW_AUTO_LINKS", "PERMISSIVE_EMAIL_AUTO_LINKS",
+];
+let parserReady = false;
+
+/**
+ * The parser is C compiled to WebAssembly. JavaScript ones take several times longer until
+ * the Worker has run them for a while, and most publishes don't get that far (DESIGN.md, "Rendering cost").
+ */
+function toHtml(markdown: Uint8Array): string | null {
+  // In Workers this isn't async, whatever its type says.
+  if (!parserReady) init();
+  parserReady = true;
+  const hasBom = markdown[0] === 0xef && markdown[1] === 0xbb && markdown[2] === 0xbf;
+  try {
+    const html = mdToHtml(hasBom ? markdown.subarray(3) : markdown, { parseFlags: PARSE_FLAGS });
+    if (!html.includes("\\|")) return html;
+    // The parser leaves the backslash in code in a table, where "|" can't be written without one.
+    return html.replace(/<t[hd]\b.*?<\/t[hd]>/g, (cell) => cell.replaceAll("\\|", "|"));
+  } catch (err) {
+    if (!(err instanceof WebAssembly.RuntimeError || err instanceof RangeError)) throw err;
+    parserReady = false; // It stopped halfway, so its memory can't be trusted.
+    return null;
+  }
+}
+
+/**
+ * The tags that finishPage looks at. Scripts, styles and comments match whole, so that nothing
+ * inside them does. One that never ends matches to the end, so that many of them can't make this slow.
+ */
+const TAGS = new RegExp(
+  `<(?:${[
+    String.raw`(script|style)(?=[\s/>])[^]*?(?:</\1|$)`,
+    String.raw`!--[^]*?(?:-->|$)`,
+    String.raw`h([1-6])>`,
+    String.raw`(t[hd]) align="(\w+)"`,
+    String.raw`a href="([^"]*)"([^>]*)`,
+    String.raw`li class="task-list-item"><input type="checkbox" class="task-list-item-checkbox"([^>]*)>(<p>)?`,
+    String.raw`(a) class="anchor" aria-hidden="true" id="[^"]*" href="[^"]*"></a>`,
+  ].join("|")})`,
+  "gi",
+);
+
+/**
+ * Turns the parser's HTML into a page. HTML in the source is kept, scripts included: an html
+ * artifact can run the same ones.
+ *
+ * The output must stay plain elements. `edit` keeps a version's old theme files, so it
+ * can't rely on a class that the theme got later.
+ */
+function finishPage(path: string, html: string): string {
+  let title = "";
+  /** The page's body in pieces, and how much of `html` is in them. */
+  const body: string[] = [];
+  let done = 0;
+  /** The last heading: its level, the piece with its tag, and where its contents start in `html`. */
+  let heading: { level: string; piece: number; start: number } | null = null;
+  /** Heading IDs in use, each with the last number added to it. */
+  const ids = new Map<string, number>();
+
+  for (const match of html.matchAll(TAGS)) {
+    const [tag, , level, cell, align, href, attributes, checkbox, p = "", anchor] = match;
+    let replacement: string;
+    if (level) replacement = tag;
+    else if (cell) replacement = `<${cell} style="text-align:${align}"`; // The theme's CSS would win over align.
+    else if (href !== undefined) replacement = linkTag(href, attributes!);
+    else if (checkbox !== undefined) replacement = `<li>${p}<input type="checkbox"${checkbox}> `;
+    else if (anchor && heading) replacement = "";
+    else continue;
+
+    // The parser puts a space before its anchor.
+    body.push(html.slice(done, anchor ? match.index - 1 : match.index), replacement);
+    done = match.index + tag.length;
+    if (level) heading = { level, piece: body.length - 1, start: done };
+    else if (anchor && heading) {
+      // The parser ends each Markdown heading with this anchor. Its IDs repeat, so the heading gets ours.
+      const text = html.slice(heading.start, match.index).replace(/<[^>]*>/g, "").trim();
+      const id = uniqueId(text, ids);
+      if (id) body[heading.piece] = `<h${heading.level} id="${id}">`;
+      title ||= text;
+      heading = null;
+    }
+  }
+  body.push(html.slice(done));
+
+  const up = "../".repeat(path.split("/").length - 1);
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="${up}${THEME_CSS_PATH}">
+<title>${title || escapeHtml(path)}</title>
+</head>
+<body>
+${body.join("")}</body>
+</html>
+`;
+}
+
+/** An ID like GitHub's, so that a table of contents works. `text` is HTML without tags. */
+function uniqueId(text: string, ids: Map<string, number>): string {
+  const slug = text
+    .replace(/&[#\w]+;/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}_ -]/gu, "")
+    .replaceAll(" ", "-");
+  let id = slug;
+  let n = ids.get(slug) ?? 0;
+  while (ids.has(id)) id = `${slug}-${++n}`;
+  ids.set(slug, n).set(id, ids.get(id) ?? 0);
+  return id;
+}
+
+/** Opens other sites in a new tab, and points links to Markdown files at their pages. */
+function linkTag(href: string, attributes: string): string {
+  if (/^(?:https?:)?\/\//i.test(href)) {
+    // HTML in the source may have its own target.
+    const newTab = /\starget\s*=/i.test(attributes) ? "" : `target="_blank" rel="noopener" `;
+    return `<a ${newTab}href="${href}"${attributes}`;
+  }
+  const isRelative = !/^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(href);
+  return `<a href="${isRelative ? href.replace(/\.md(?=$|[?#])/, ".html") : href}"${attributes}`;
+}

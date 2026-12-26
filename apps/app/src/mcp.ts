@@ -10,10 +10,12 @@ import {
   json,
   MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILES_PER_CREATE,
+  MAX_MARKDOWN_BYTES_PER_CALL,
   MAX_NOTE_LENGTH,
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_VERSIONS_PER_DAY,
+  type ManifestEntry,
 } from "@postcard/shared";
 import * as z from "zod/v4";
 import { confirmUrl } from "./confirm";
@@ -23,7 +25,8 @@ import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, 
 import { authenticate } from "./mcp-login";
 import { appOrigin } from "./origin";
 import { VISIBILITIES, type Refusal } from "./permissions";
-import { FORMATS, publish, type Issue, type TextFile } from "./publish";
+import { publish, type Issue, type TextFile } from "./publish";
+import { FORMATS } from "./render";
 import { revoke, share, type Sharing } from "./sharing";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
 import type { User } from "./users";
@@ -50,13 +53,17 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
   return handler.fetch(request);
 }
 
-const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, or a small multi-file site. Returns a link to it.
+const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, or a Markdown document. Returns a link to it.
+
+Formats:
+- "html" (the default): you write the pages. index.html is required, and is the page that opens.
+- "markdown": for documents that are mostly text, such as notes, reports, and guides. index.md is required, and opens as a styled page. Other .md files become pages too, and can link to each other as "other.md". GitHub-style tables, task lists and heading links (#my-heading) work. HTML inside is kept. Leave out front matter. At most ${MAX_MARKDOWN_BYTES_PER_CALL / 1024} KB of Markdown per call. It always uses the default theme.
+The format can't be changed later.
 
 Rules for the files:
-- index.html is required. It is the page that opens.
 - No internet access. Scripts, styles, fonts, images and fetch calls to other sites are blocked, so CDNs and web fonts don't work. Put everything in the files, inline or separate.
 - Use relative paths between files, such as "css/site.css". Paths starting with "/" don't work.
-- Links to other sites work only if they open in a new tab: <a href="..." target="_blank">.
+- Links to other sites work only if they open in a new tab: <a href="..." target="_blank">. Markdown links do this by themselves.
 - Files are text. For images, use SVG or data: URIs.
 - At most ${MAX_FILES_PER_CREATE} files and 1 MB of text in total.
 - If the result has warnings, parts of the page won't work. Fix them with edit.
@@ -87,7 +94,7 @@ const noteInput = z
 
 const createInput = z.object({
   title: z.string().describe("Shown above the page and in the browser tab"),
-  format: z.enum(FORMATS).default("html"),
+  format: z.enum(FORMATS).default("html").describe('"markdown" needs index.md, "html" needs index.html'),
   theme: z.enum(THEMES).default("default").describe('"none" for a page with its own complete design'),
   files: z.array(fileInput).min(1),
   note: noteInput,
@@ -113,6 +120,7 @@ Files you don't name stay as they are. All changes apply, or none do: if one fai
 - old_text must match the file exactly, and only once. Include enough of the text around it to make it unique. Edits apply in order, so a later one sees the result of earlier ones.
 - At most ${MAX_REPLACEMENTS_PER_EDIT} text replacements and ${MAX_CHANGED_FILES_PER_EDIT} added or changed files per call. The changed files, at their full new size, can hold 1 MB of text in total.
 - If the artifact has the default theme, pages in files get it too. The _theme/ folder can't be changed.
+- In a markdown artifact, change the .md files. Their pages are rendered again for you.
 - The rules for files are the same as in create: no internet access, relative paths, text only.
 - If the result has warnings, parts of the page won't work. Fix them with another edit.`;
 
@@ -149,6 +157,7 @@ const listOutput = z.object({
       id: z.string(),
       title: z.string(),
       url: z.string(),
+      format: z.enum(FORMATS),
       visibility: z.enum(VISIBILITIES),
       version: z.string().describe("ID of the live version"),
       created_at: z.string(),
@@ -159,7 +168,7 @@ const listOutput = z.object({
 
 const READ_DESCRIPTION = `Read a published artifact's source.
 
-- Without path: returns the title, who can open it, the version, and the list of files.
+- Without path: returns the title, format, who can open it, the version, and the list of files. One with rendered_from was made from that file, so read and edit that one instead.
 - With path: returns that file's details, then its exact text.
 
 Reads the live version unless you give a version ID.`;
@@ -272,7 +281,7 @@ const setVisibilityOutput = z.object({
   note: z.string().describe("What happened, and what to do next. Tell the user"),
 });
 
-function buildServer(env: Env, user: User): McpServer {
+export function buildServer(env: Env, user: User): McpServer {
   const server = new McpServer({ name: "postcard", version: "0.1.0" });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool(
@@ -447,6 +456,9 @@ function withContentTypes(input: TextFile[], issues: Issue[]) {
 
 async function create(env: Env, user: User, input: z.output<typeof createInput>) {
   const issues: Issue[] = input.theme === "none" ? [] : checkThemePaths(input.files);
+  if (input.format !== "html" && input.theme === "none") {
+    issues.push({ message: `theme "none" only works with format "html"` });
+  }
   const files = withContentTypes(input.files, issues);
   if (issues.length === 0) {
     const result = await publish(
@@ -543,10 +555,11 @@ async function list(env: Env, user: User, input: z.output<typeof listInput>) {
   const page = await listArtifacts(env.DB, user, input.cursor);
   if (!page) return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
   const output = {
-    artifacts: page.artifacts.map(({ id, title, visibility, versionId, createdAt }) => ({
+    artifacts: page.artifacts.map(({ id, title, format, visibility, versionId, createdAt }) => ({
       id,
       title,
       url: shareUrl(id),
+      format,
       visibility,
       version: versionId,
       created_at: new Date(createdAt).toISOString(),
@@ -568,12 +581,13 @@ async function read(env: Env, user: User, input: z.output<typeof readInput>) {
     id: version.id,
     title: version.title,
     url: shareUrl(version.id),
+    format: version.format,
     visibility: version.visibility,
     version: version.versionId,
     is_live: version.versionId === version.liveVersionId,
   };
   if (input.path === undefined) {
-    const files = Array.from(version.files, ([path, { size, contentType }]) => ({ path, size, content_type: contentType }));
+    const files = Array.from(version.files, ([path, entry]) => fileDetails(path, entry));
     return { content: [text(JSON.stringify({ ...details, files }))] };
   }
 
@@ -581,9 +595,16 @@ async function read(env: Env, user: User, input: z.output<typeof readInput>) {
   if (!entry) return failure("This version has no file at that path. Call read without path to see its files.");
   const content = await readText(env.FILES, version.contentId, entry);
   if (content === null) return failure(`That file isn't text (${entry.contentType}), so it can't be read here.`);
-  const file = { path: input.path, size: entry.size, content_type: entry.contentType };
+  const file = fileDetails(input.path, entry);
   return { content: [text(JSON.stringify({ ...details, file })), text(content)] };
 }
+
+const fileDetails = (path: string, { size, contentType, source }: ManifestEntry) => ({
+  path,
+  size,
+  content_type: contentType,
+  ...(source ? { rendered_from: source } : {}),
+});
 
 const noArtifact = () => failure("No artifact has that ID. Use list to find it.");
 

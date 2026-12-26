@@ -9,6 +9,7 @@ import {
 } from "@postcard/shared";
 import { authorize, can, type Refusal, type Visibility } from "./permissions";
 import type { Storage } from "./publish";
+import type { Format } from "./render";
 import type { User } from "./users";
 
 export const LIST_PAGE_SIZE = 50;
@@ -40,7 +41,14 @@ export async function loadFiles(
 
 // --- list ---
 
-export type ListedArtifact = { id: string; title: string; visibility: Visibility; versionId: string; createdAt: number };
+export type ListedArtifact = {
+  id: string;
+  title: string;
+  format: Format;
+  visibility: Visibility;
+  versionId: string;
+  createdAt: number;
+};
 export type ArtifactPage = { artifacts: ListedArtifact[]; nextCursor: string | null };
 
 // Names the last artifact of the page before. The ID separates artifacts made in the same millisecond.
@@ -59,7 +67,7 @@ export async function listArtifacts(
   // One extra row shows whether there is another page.
   const { results } = await db
     .prepare(
-      `SELECT id, title, visibility, current_version_id AS versionId, created_at AS createdAt FROM artifacts
+      `SELECT id, title, format, visibility, current_version_id AS versionId, created_at AS createdAt FROM artifacts
        WHERE created_by = ? AND deleted_at IS NULL AND current_version_id IS NOT NULL
          ${after ? "AND (created_at, id) < (?, ?)" : ""}
        ORDER BY created_at DESC, id DESC LIMIT ?`,
@@ -78,6 +86,7 @@ export type OpenVersion = {
   id: string;
   contentId: string;
   title: string;
+  format: Format;
   visibility: Visibility;
   versionId: string;
   liveVersionId: string;
@@ -114,6 +123,7 @@ export async function openVersion(
       id: artifactId,
       contentId: artifact.contentId,
       title: artifact.title,
+      format: artifact.format,
       visibility: artifact.visibility,
       versionId: wanted,
       liveVersionId: artifact.liveVersionId,

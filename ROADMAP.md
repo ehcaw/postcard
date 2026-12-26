@@ -10,7 +10,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **Static content only.** Artifacts have no backend of their own.
 - **Multiple formats.** HTML/CSS, Markdown, slideshows, and spreadsheets.
 - **Immutable versions.** Every publish or edit creates a new version, so rollback is just moving a pointer.
-- **Edits, not resends.** Agents send text replacements against a base version. Binary assets use presigned uploads.
+- **Edits, not resends.** Agents send text replacements against a base version. Binary assets are uploaded separately.
 - **Three visibility levels.** Public, unlisted link, and private. Private recipients must sign in. Anyone with the link can open an unlisted or public artifact, but unlisted ones ask search engines not to index them.
 - **Private means the creator and people with a grant.** Being in the same workspace gives no access. Grants are view-only until there is editing for other people.
 - **Owned by a person,** through a personal workspace. Shared workspaces come later.
@@ -20,13 +20,16 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **Host-only login cookie.** The session cookie uses the `__Host-` prefix and is never set for the parent domain.
 - **D1 for metadata, R2 for files,** aiming to stay on Cloudflare's free tier.
 - **No internet access from artifacts.** They use preset themes and their own files instead of CDNs. We can loosen this later.
+- **Source formats:** slides are stored as Markdown and spreadsheets as CSV. Office files can be attached for download, but aren't shown.
+- **Spreadsheet scope:** one sheet, with sorting. No formulas.
+- **Rendering at publish,** not in the viewer's browser, with a size limit to keep CPU time down.
+- **Uploads go through the App Worker,** with a one-time link, instead of straight to R2 with a presigned URL. The reasons are in [DESIGN.md](DESIGN.md#uploads).
 - **WorkOS for OAuth.**
 - **Closed beta first,** to limit abuse.
 
 ## Proposed (confirm or change)
 
 - [ ] **Editor role:** added together with editing for other people. Unlisted links only ever grant viewing.
-- [ ] **Source formats:** slides and spreadsheets are stored as text (Markdown, CSV/JSON). Office files are download-only.
 
 ## Non-goals for v1
 
@@ -40,41 +43,44 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 ### 1. Publish
 
-- [ ] MCP server with `create`, `read`, and `list`, locked to me with a secret
-- [ ] Set up `pointer.ink` as its own Cloudflare zone, with a wildcard DNS record and Worker route, used only for artifact content
-- [ ] DNS-safe artifact IDs (lowercase letters and numbers)
-- [ ] Wrapper page at `/a/<id>`, with HTML rendered in an iframe on the artifact's subdomain
-- [ ] Cloudflare Access on the wrapper page, limited to me until milestone 3
-- [ ] One default theme
+- [x] MCP server with `create`, `read`, and `list`, locked to me with a secret (since replaced by WorkOS login)
+- [x] Set up `pointer.ink` as its own Cloudflare zone, with a wildcard DNS record and Worker route, used only for artifact content
+- [x] DNS-safe artifact IDs (lowercase letters and numbers)
+- [x] Wrapper page at `/a/<id>`, with HTML rendered in an iframe on the artifact's subdomain
+- [x] Cloudflare Access on the wrapper page, limited to me until milestone 3 (since removed)
+- [x] One default theme
 - [x] Prototype first: wrapper to iframe token handoff, with a multi-file page, in Safari, Chrome, and Firefox
 
 **Done when** I can ask an agent for a page and open its link, and one artifact can't read another's storage.
 
 ### 2. Iterate
 
-- [ ] Limits on publishing, to stay inside the free tier
+- [x] Limits on publishing, to stay inside the free tier
 - [x] `edit` against a base version, rejecting stale edits
-- [ ] `list_versions`, `rollback`, and `delete`, with a short note on each version
+- [x] `list_versions`, `rollback`, and `delete`, with a short note on each version
 
 **Done when** I can revise an artifact several times and roll back without its link changing.
 
 ### 3. Send privately
 
-- [ ] WorkOS login for the web and OAuth for MCP
-- [ ] `__Host-` session cookie, plus an `Origin` check on every request that changes something
-- [ ] Accounts, each with a personal workspace, and view-only grants
-- [ ] Only accounts on an allowlist can create. Anyone can sign in to view.
+- [x] WorkOS login for the web and OAuth for MCP
+- [x] `__Host-` session cookie, plus an `Origin` check on every request that changes something
+- [x] Accounts, each with a personal workspace, and view-only grants
+- [x] Only accounts on an allowlist can create. Anyone can sign in to view.
 - [x] `share`, `revoke`, and `set_visibility`
 - [x] Grants by email for people without an account yet
 - [x] Confirmation page for going unlisted or public
-- [ ] Viewer page and a clear access-denied page
+- [x] Viewer page and a clear access-denied page
+- [x] Prove it on the live site ([ticket 25](ISSUES.md#25-prove-the-milestone))
 
 **Done when** someone without an account can sign in and open what I sent them, nobody else can, and revoking access works.
 
 ### 4. More formats
 
+Tickets 26 to 30 in [ISSUES.md](ISSUES.md#milestone-4-more-formats).
+
 - [ ] Markdown
-- [ ] Presigned uploads for images and other assets
+- [ ] Uploads for images and other assets
 - [ ] Slideshows
 - [ ] Spreadsheets
 
@@ -93,4 +99,3 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - What happens to private artifacts when their creator leaves a workspace?
 - When are deleted artifacts removed for good? Until this is decided, their files are kept but not served.
 - Do links always show the latest version, or can they be pinned?
-- Do spreadsheets need formulas, sorting, or multiple sheets?
