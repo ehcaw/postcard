@@ -201,7 +201,7 @@ Depends on: 13, 14, 15
 
 **Done when** someone without an account can sign in and open what I sent them, nobody else can, and revoking access works. See [DESIGN.md](DESIGN.md), "Identity and access".
 
-- [ ] **17.** Set up WorkOS
+- [x] **17.** Set up WorkOS
 - [x] **18.** Add accounts and access checks (after 13, 14, 15)
 - [x] **19.** Add web login (after 17, 18)
 - [ ] **20.** Add MCP login (after 17, 18)
@@ -221,7 +221,7 @@ Not in this milestone: editing in the browser, a dashboard, an editor role, shar
 - [x] Check that production works without WorkOS's paid custom domain ($99 a month)
 - [x] AuthKit with sign-up open and email verification on
 - [x] Redirect and sign-out URLs, for production and local development
-- [ ] The `/mcp` URL as a resource indicator, and client registration for MCP clients: Client ID Metadata Documents, plus Dynamic Client Registration if a client we use needs it
+- [x] The `/mcp` URL as a resource indicator, and client registration for MCP clients: Client ID Metadata Documents, plus Dynamic Client Registration if a client we use needs it
 - [x] API key stored as a Worker secret. IDs and domains are plain vars.
 - [x] Steps written in `docs/workos-setup.md`
 
