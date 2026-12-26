@@ -76,8 +76,38 @@ describe("rendering Markdown", () => {
     expect(page).toContain("<script>go()</script>");
   });
 
-  it("refuses nesting that is too deep, instead of crashing", async () => {
-    expect(messages(await create([md("index.md", ">".repeat(50_000))]))).toMatch(/index\.md: .*nested too deeply/);
+  it("keeps code with a | in a table, and task lists", () => {
+    expect(render("|a|\n|--|\n|`x \\| y`|")).toContain("<td><code>x | y</code></td>");
+    expect(render("`x \\| y`")).toContain("<code>x \\| y</code>");
+    const page = render("- [ ] a\n- [x] b\n\n1. [x] c\n\n2. d");
+    expect(page).toContain(`<li><input type="checkbox" disabled> a</li>`);
+    expect(page).toContain(`<li><input type="checkbox" checked disabled> b</li>`);
+    expect(page).toMatch(/<li>\s*<p><input type="checkbox" checked disabled> c<\/p>/);
+  });
+
+  it("gives IDs to headings with links, and leaves headings in HTML alone", () => {
+    const page = render("<h2>Raw</h2>\n\n## [One](https://x.test) `two`\n\n## [Three](a.md)");
+    expect(page).toContain("<h2>Raw</h2>");
+    expect(page).toContain(`<h2 id="one-two"><a target="_blank" rel="noopener" href="https://x.test">One</a> <code>two</code></h2>`);
+    expect(page).toContain(`<h2 id="three"><a href="a.html">Three</a></h2>`);
+    expect(page).toContain("<title>One two</title>");
+  });
+
+  it("doesn't change scripts and comments, and keeps a link's own target", () => {
+    const script = `<script>\nx = '<a href="b.md">'\n</script>`;
+    const comment = `<!-- <a href="b.md"> -->`;
+    const page = render(`${script}\n\n${comment}\n\n<a href="https://x.test" target="_top">x</a>`);
+    expect(page).toContain(script);
+    expect(page).toContain(comment);
+    expect(page).toContain(`<a href="https://x.test" target="_top">x</a>`);
+  });
+
+  it("survives hostile Markdown", async () => {
+    const size = MAX_MARKDOWN_BYTES_PER_CALL;
+    for (const part of [">", "[", "<!-- ", "<script>", `<a href=""`, "_a*", "a@b.", "a\0"]) {
+      expect(render(part.repeat(size / part.length))).toContain("</html>");
+    }
+    expectOk(await create([md("index.md", ">".repeat(50_000))]));
   });
 });
 

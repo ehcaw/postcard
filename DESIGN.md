@@ -310,9 +310,22 @@ Measured on 2026-12-25 with Node on a Mac, using made-up documents. This is rend
 | 100 KB | 3.6 ms | 3.1 ms | 0.6 ms |
 | 1 MB | 43 ms | 45 ms | 7 ms (22,500 rows) |
 
-This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms at 1 MB. The rendered page is also larger than its source (about 1.7 times for Markdown, and twice for CSV), and it has to be hashed and scanned too. So normal documents should be fine, and 1 MB ones not. `micromark` took 67 ms at 100 KB, which rules it out.
+This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms at 1 MB. The rendered page is also larger than its source (about 1.7 times for Markdown, and twice for CSV), and it has to be hashed and scanned too. These numbers are for code that has already run many times, so they turned out far too low: see [CPU time](#cpu-time). `micromark` took 67 ms at 100 KB, which rules it out.
 
-**Decision:** render at publish with `marked`, which has no dependencies. Accept at most 256 KB of Markdown per call, and 5,000 rows per sheet. Ticket 26 measures this on Cloudflare before the other formats build on it.
+**The first requests to a Worker instance matter most,** because most publishes reach one that has hardly run the code. JavaScript is slow until it has run for a while, and WebAssembly isn't. Measured on 2026-12-26 on a Mac with `workerd`, the Workers runtime, as the median time of 11 fresh processes. This covers all the publishing work that depends on the size: rendering, hashing, and the scan for links that won't work.
+
+| Source size | Request | `marked`, before | `md4w`, now |
+| --- | --- | --- | --- |
+| 10 KB | first | 11.4 ms | 3.5 ms |
+| 10 KB | eighth | 1.4 ms | 0.6 ms |
+| 100 KB | first | 25.8 ms | 9.3 ms |
+| 100 KB | eighth | 9.3 ms | 2.1 ms |
+
+`md4w` is `md4c`, a C parser, compiled to 60 KB of WebAssembly. `render.ts` then sets heading IDs, links, and table alignment in one pass over its HTML. The scan is skipped for pages with nothing it could report. Other parsers were slower (`commonmark`, `markdown-it`, `md4x`, `ox-content`), and some also add syntax that isn't Markdown.
+
+`md4w` has small faults that we accept: a numbered list can't start at 0 or above 9999, and an entity such as `&ouml;` in a link's title is shown as typed. Its last release was in May 2025. If it has to be replaced, only `render.ts` changes.
+
+**Decision:** render at publish with `md4w`. A parser of our own isn't worth it: starting and parsing take about 6 of the 9.3 ms, and it would have to match all of GitHub's Markdown. Accept at most 100 KB of Markdown per call, lowered from 256 KB after measuring on Cloudflare. The 5,000 rows planned per sheet need measuring there too.
 
 ## Limits
 
@@ -346,10 +359,15 @@ Measured on Cloudflare with `wrangler tail`. Publishing uses `node scripts/prove
 | Publish 100 KB | 6 ms | 5–10 ms |
 | Publish 1 MB | 18 ms | 14–20 ms |
 | Edit one line of a 1 MB file | 20.5 ms | 14–54 ms |
+| Publish 10 KB of Markdown | 8 ms | 7–44 ms |
+| Publish 100 KB of Markdown | 42 ms | 31–79 ms |
+| Publish 256 KB of Markdown (no longer accepted) | 103.5 ms | 65–141 ms |
+
+The Markdown rows are from 2026-12-26: six publishes of each size, with one reading missing at 10 KB and at 100 KB. All 18 publishes succeeded. They used `marked`, which has since been replaced (see [Rendering cost](#rendering-cost)). The new parser hasn't been measured on Cloudflare yet.
 
 Before the scan for links that won't work was made faster, publishing took 10, 36, and 118 ms.
 
-**Decision: the free tier is enough for now.** Viewing and normal pages fit in 10 ms. A 1 MB page, and sometimes the first call to a new Worker instance, goes over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
+**Decision: the free tier is enough for now.** Viewing and normal pages fit in 10 ms. A 1 MB page, Markdown well over 10 KB, and sometimes the first call to a new Worker instance, go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
 **Decision: `edit` keeps its 1 MB limit.** A small edit to a 1 MB file costs about as much as publishing one, and all six test edits succeeded. A lower limit on `edit` alone would allow pages that can be published but not edited. If `exceededCpu` errors show up and we stay on the free tier, lower both limits.
 
