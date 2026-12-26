@@ -274,7 +274,21 @@ Done on 2026-12-21. Everything below passed the [verification](#verification) ch
 | Access team domain | `wispy-fire-c761.cloudflareaccess.com` |
 | Access AUD tag (ticket 7) | `957f1b15610d80f656c51e3713394e7b16c9aa025dea485d49e84a241ed01a66` |
 
-The Worker routes come from the wrangler configs. Deploy with `pnpm deploy:app` and `pnpm deploy:content`.
+The Worker routes come from the wrangler configs. Merges to `main` deploy them (next section). To deploy by hand, use `pnpm deploy:app` and `pnpm deploy:content`.
+
+## Deploys from GitHub Actions
+
+`.github/workflows/deploy-app.yml` and `deploy-content.yml` run when a merge to `main` changes files their Worker is built from. Either can also be started by hand from the **Actions** tab. They need two repository secrets:
+
+1. Create a new API token, separate from the one in step 2. Start from the **Edit Cloudflare Workers** template and add **Account > D1 > Edit**, which the migration check uses. Limit it to this account and the zones `pointer.ink` and `usepostcard.app`.
+2. Store the token and the account ID. Each command asks for the value:
+
+```sh
+gh secret set CLOUDFLARE_API_TOKEN
+gh secret set CLOUDFLARE_ACCOUNT_ID
+```
+
+The app deploy never applies D1 migrations. If one is pending it stops before deploying: apply it as in the [README](../README.md), then re-run the workflow.
 
 ## Rollback
 
