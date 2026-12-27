@@ -51,7 +51,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     frame-ancestors https://usepostcard.app
   ```
 
-- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors. The page's one script, the light and dark button, is allowed by its hash (`script-src 'sha256-…'`). Our other pages allow no scripts.
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors. `img-src 'self'` is for the tab icon, served the same way at `/_brand/`. The page's one script, the light and dark button, is allowed by its hash (`script-src 'sha256-…'`). Our other pages allow no scripts.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
 ### No internet access

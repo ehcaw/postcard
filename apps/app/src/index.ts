@@ -1,10 +1,11 @@
 import { json, type HealthBody } from "@postcard/shared";
 import { handleConfirmRoute } from "./confirm";
+import { landingPage } from "./landing";
 import { handleAuthRoute } from "./login";
 import { handleMcp } from "./mcp";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
-import { fontResponse, message } from "./page";
+import { assetResponse, message } from "./page";
 import { handleUpload } from "./uploads";
 import { warmUp } from "./warm-up";
 import { handleArtifactRoute } from "./wrapper";
@@ -32,8 +33,10 @@ export default {
       return message(env, 403, "Request refused", "It came from another site.");
     }
 
-    const font = fontResponse(url.pathname);
-    if (font) return font;
+    const asset = assetResponse(url.pathname);
+    if (asset) return asset;
+
+    if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) return landingPage(env);
 
     if (url.pathname.startsWith("/auth/")) return handleAuthRoute(request, url, env);
 

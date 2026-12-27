@@ -6,7 +6,7 @@
  */
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
 import { accountForm, signInLink, switchForm } from "./login";
-import { escapeHtml, message, page } from "./page";
+import { escapeHtml, hashScript, message, page } from "./page";
 import { authorize } from "./permissions";
 import { findSession, readCookie } from "./sessions";
 import toggleJs from "./theme/toggle.js";
@@ -20,11 +20,6 @@ function chosenMode(request: Request): "light" | "dark" | null {
 }
 
 const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>`;
-
-async function hashScript(script: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
-  return btoa(String.fromCharCode(...new Uint8Array(digest)));
-}
 
 /**
  * For anyone who can't view the artifact. This knows only the URL and the login, not whether the

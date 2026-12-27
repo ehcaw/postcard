@@ -57,7 +57,7 @@ describe("wrapper page /a/<id>", () => {
   it("has a strict policy, and fonts that load without signing in", async () => {
     const res = await open("/a/nope", {});
     expect(res.headers.get("content-security-policy")).toBe(
-      "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; frame-src https://*.pointer.ink blob: data:; " +
+      "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; frame-src https://*.pointer.ink blob: data:; " +
         "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
     );
     // Every URL in the page's CSS, so a renamed font in the theme is noticed here.
