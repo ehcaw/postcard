@@ -51,11 +51,13 @@
 }
 
 /* --- One per page --- */
-@page { size: landscape; }
+/* No margin leaves no room for the browser's header and footer, which would show the page's signed URL. */
+@page { size: landscape; margin: 0; }
 @media print {
   .slides-nav { display: none; }
   body { max-width: none; padding: 0; }
-  .slides > section { padding: 0; border: 0; font-size: 20px; }
+  /* The margin instead. "clone" repeats it on each page of a long slide. */
+  .slides > section, .slides > section:first-child { padding: .5in; border: 0; font-size: 20px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   .slides > section + section { break-before: page; border: 0; }
   .slides :where(img, video, svg) { max-height: 60vh; }
   .slides :where(pre) { white-space: pre-wrap; }
