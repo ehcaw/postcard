@@ -69,9 +69,9 @@ async function startWorkers() {
       cwd: join(ROOT, "apps", name),
       stdio: "pipe",
     });
-    const types = { ".js": "ESModule", ".css": "Text", ".txt": "Text", ".woff2": "Data" };
+    const types = { ".js": "ESModule", ".css": "Text", ".txt": "Text", ".woff2": "Data", ".wasm": "CompiledWasm" };
     const modules = readdirSync(out)
-      .map((f) => ({ path: join(out, f), type: types[f.slice(f.lastIndexOf("."))] }))
+      .map((f) => ({ path: join(out, f), type: f.endsWith("-slides.js") ? "Text" : types[f.slice(f.lastIndexOf("."))] }))
       .filter((m) => m.type)
       .sort((a, b) => Number(b.path.endsWith("index.js")) - Number(a.path.endsWith("index.js")));
     return {

@@ -29,10 +29,10 @@ const LOADING_RELS = /\b(?:stylesheet|icon|apple-touch-icon|preload|modulepreloa
 /**
  * Anything in HTML that could lead to a warning. Most rendered pages have nothing, and this
  * finds that out for much less CPU than parsing them. It must match all that scanHtml reports:
- * each URL starts its attribute, except in srcset and code. Links written by render.ts are fine.
+ * each URL starts its attribute, except in srcset and code. Links and scripts written by render.ts are fine.
  */
 const WORTH_SCANNING =
-  /(?<!<a target="_blank" rel="noopener" href)=\s*(?:["']\s*)?(?:(?:https?|wss?):)?\/|srcset|url\(|<style|<script/i;
+  /(?<!<a target="_blank" rel="noopener" href)=\s*(?:["']\s*)?(?:(?:https?|wss?):)?\/|srcset|url\(|<style|<script(?! src="_theme\/slides\.js">)/i;
 
 export async function findWarnings(files: TextFile[]): Promise<string[]> {
   const warnings = new Set<string>();

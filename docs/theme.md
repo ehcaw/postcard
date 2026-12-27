@@ -22,6 +22,7 @@ In light mode, muted, green, red, and orange text are darker than in the referen
 - The CSS, fonts, and font license are copied into `_theme/` in each version. Later theme changes don't alter published pages.
 - Element styles use `:where()`, so any CSS in the page overrides them.
 - Colors use `light-dark(light, dark)`. Pages should use the variables, so both modes stay readable.
+- Slideshows also get `slides.css` and `slides.js`. Unlike the theme, `edit` writes these again each time.
 - Reading width is 800px. `<body class="s-wide">` gives 1300px.
 
 ## Classes

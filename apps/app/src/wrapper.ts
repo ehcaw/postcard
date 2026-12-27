@@ -48,12 +48,15 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     const token = await signToken(key, artifact.contentId, found.artifact.liveVersionId);
     const src = `https://${artifact.contentId}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
     const title = escapeHtml(artifact.title);
+    // Lets the slides take the focus, so that arrow keys work without a click (theme/slides.js).
+    // Chromium needs the permission, or it ignores focus() in a page from another site. WebKit needs autofocus.
+    const focus = artifact.format === "slides" ? ` allow="focus-without-user-activation" autofocus` : "";
     const res = page(
       env,
       200,
       artifact.title,
       `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}</header>
-<iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"></iframe>`,
+<iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${focus}></iframe>`,
     );
     if (artifact.visibility === "public") res.headers.delete("x-robots-tag");
     return res;

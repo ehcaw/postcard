@@ -297,7 +297,7 @@ can(user, action, artifact) =
 
 ## Formats
 
-`html` and `markdown` are built. `slides` and `sheet` are agreed for milestone 4, but not built yet.
+`html`, `markdown`, and `slides` are built. `sheet` is agreed for milestone 4, but not built yet.
 
 The source file is the truth. Rendering to HTML happens at publish time, and the output is stored alongside the source. The Content Worker then only ever serves files and knows nothing about formats.
 
@@ -317,6 +317,11 @@ The source file is the truth. Rendering to HTML happens at publish time, and the
 - **The source is visible.** Anyone who can view the page can also get its source file, so slides have no private speaker notes.
 
 **Slides** show one at a time on a computer, with arrow keys and buttons, and as one scrolling column on a phone. Without the script, every slide still shows. There is no fullscreen mode at first: the wrapper would have to allow it for every artifact, and a hostile one could then imitate the whole screen.
+
+- **Splitting:** a line with only `---` starts a slide, unless it is in code, a comment, or an element such as `<pre>`. The parser decides what is code. `***` draws a line, and slides with nothing in them are left out.
+- **One at a time** needs a window of at least 700 by 420 pixels. Anything smaller, such as a phone on its side, gets the column. Images shrink to fit, and a slide with too much text scrolls.
+- **Arrow keys work without a click.** The wrapper's iframe gets `autofocus` and `allow="focus-without-user-activation"`, for slides only. Tested on 2026-12-26: Chromium ignored `focus()` from the slides in most loads without the permission, and never with it (24 of 24 loads). WebKit needs `autofocus`. Firefox isn't tested. If the slides don't have the focus, they ask for a click.
+- **Printing** gives each slide its own page, and a long slide more than one. Printing the wrapper would only print the slide on screen, so the slides link to themselves in a new tab. That link uses the page's signed URL, so it stops working after an hour, until the page is reloaded.
 
 **Sheets** are one table. The first row is the header, which stays in view while scrolling. Selecting a heading sorts by that column in the browser, and columns of numbers sort as numbers and align right. A link downloads the CSV. There are no formulas, and a cell starting with `=` is shown as text.
 
