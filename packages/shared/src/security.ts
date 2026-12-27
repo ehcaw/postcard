@@ -28,7 +28,7 @@ export function setContentSecurityHeaders(headers: Headers): Headers {
 }
 
 /**
- * CSP for our own pages. They have no scripts, except the wrapper page, which has one.
+ * CSP for our own pages. They have no scripts, except the wrapper page and the front page, which have one each.
  * `scriptHash` is that script's SHA-256 in base64, so no other script can run.
  *
  * Firefox and Safari treat a download of a generated file (a blob: or data: link) as a move of

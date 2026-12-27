@@ -1,4 +1,4 @@
-/** The HTML shell of our own pages. Only the wrapper page has a script. The look is the artifacts' theme (docs/theme.md). */
+/** The HTML shell of our own pages. Only the wrapper page and the front page have a script. The look is the artifacts' theme (docs/theme.md). */
 import { wrapperCsp } from "@postcard/shared";
 import { FONTS } from "./theme";
 import css from "./theme/theme.css";
@@ -19,9 +19,10 @@ export function fontResponse(path: string): Response | null {
   });
 }
 
-/** The theme, and then only what our own pages need on top. */
-const STYLE = `${css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")`)}
-body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
+const THEME = css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")`);
+
+/** What our own pages need on top of the theme. The front page has its own (landing.ts). */
+const STYLE = `body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
 header { display: flex; align-items: center; gap: 4px 24px; padding: 8px 16px; border-bottom: 1px solid var(--s-hairline); }
 header h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 32px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header form { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 50%; color: var(--s-ink-muted); }
@@ -43,7 +44,17 @@ main form { margin-top: 24px; }
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 
+/** For `scriptHash` below. */
+export async function hashScript(script: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
+
 export type PageOptions = {
+  /** Used in place of STYLE, after the theme. */
+  css?: string;
+  /** Text for search results and link previews. */
+  description?: string;
   /** Fixes one mode. Otherwise the page follows the device. */
   mode?: "light" | "dark" | null;
   /** The SHA-256 of the only script in `body`, in base64. */
@@ -51,15 +62,17 @@ export type PageOptions = {
 };
 
 /** `title` is text; `body` is HTML. Search engines are kept out unless the caller removes X-Robots-Tag. */
-export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash }: PageOptions = {}): Response {
+export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash, css = STYLE, description }: PageOptions = {}): Response {
   const html = `<!doctype html>
 <html lang="en"${mode ? ` data-theme="${mode}"` : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${escapeHtml(title)}</title>
+<title>${escapeHtml(title)}</title>${description ? `
+<meta name="description" content="${escapeHtml(description)}">` : ""}
 <style>
-${STYLE}
+${THEME}
+${css}
 </style>
 </head>
 <body>

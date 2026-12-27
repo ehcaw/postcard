@@ -1,5 +1,6 @@
 import { json, type HealthBody } from "@postcard/shared";
 import { handleConfirmRoute } from "./confirm";
+import { landingPage } from "./landing";
 import { handleAuthRoute } from "./login";
 import { handleMcp } from "./mcp";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
@@ -34,6 +35,8 @@ export default {
 
     const font = fontResponse(url.pathname);
     if (font) return font;
+
+    if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) return landingPage(env);
 
     if (url.pathname.startsWith("/auth/")) return handleAuthRoute(request, url, env);
 

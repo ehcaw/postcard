@@ -8,6 +8,19 @@ describe("app Worker", () => {
     expect(await res.json()).toEqual({ ok: true, service: "app" });
   });
 
+  it("shows the front page to everyone, and lets search engines list it", async () => {
+    const res = await exports.default.fetch("https://usepostcard.app/");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("x-robots-tag")).toBeNull();
+    const html = await res.text();
+    expect(html).toContain("https://usepostcard.app/mcp");
+    const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1]!);
+    expect(scripts).toHaveLength(1);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scripts[0])));
+    expect(res.headers.get("content-security-policy")).toContain(`script-src 'sha256-${btoa(String.fromCharCode(...digest))}'`);
+  });
+
   it("returns 404 for unknown paths", async () => {
     const res = await exports.default.fetch("http://postcard.test/nope");
     expect(res.status).toBe(404);
