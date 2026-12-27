@@ -4,7 +4,7 @@ import css from "./landing/landing.css";
 import html from "./landing/landing.html";
 import { hashScript, page } from "./page";
 
-const DESCRIPTION = "Postcard turns what your agent writes into a page people can open. Publish over MCP, and share by link.";
+const DESCRIPTION = "Turn your agent's work into a link. Ask for a report, a slideshow or a web page, and Postcard puts it online.";
 
 export async function landingPage(env: Env): Promise<Response> {
   const res = page(env, 200, "Postcard", `${html}<script>${copyJs}</script>`, {
