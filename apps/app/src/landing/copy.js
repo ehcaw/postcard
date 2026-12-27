@@ -1,7 +1,7 @@
-/* The copy button beside the commands on the front page. Without this script, the button stays hidden. */
-(() => {
-  const button = document.querySelector(".command button");
-  const code = document.querySelector(".command code");
+/* The copy buttons on the front page. Without this script, the buttons stay hidden. */
+for (const box of document.querySelectorAll(".command")) {
+  const button = box.querySelector("button");
+  const code = box.querySelector("code");
   button.hidden = false;
   button.addEventListener("click", async () => {
     try {
@@ -9,8 +9,8 @@
       button.textContent = "Copied";
       setTimeout(() => (button.textContent = "Copy"), 2000);
     } catch {
-      // The browser refused. Select the commands, so that they are one key press from copied.
+      // The browser refused. Select the text, so that it is one key press from copied.
       getSelection().selectAllChildren(code);
     }
   });
-})();
+}
