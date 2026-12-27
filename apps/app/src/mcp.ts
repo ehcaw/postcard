@@ -78,7 +78,7 @@ Rules for the files:
 - To change an artifact later, use edit. It keeps the same link.
 
 The default theme styles plain HTML, so simple pages need no CSS. It is linked for you, and your own CSS overrides it. If you write a complete design of your own, pass theme "none" instead.
-- Light and dark: every page has both, and follows the device. For your own colors use the variables below, or light-dark(light, dark), so both modes stay readable. Only fix one mode if asked: <html data-theme="dark"> or "light".
+- Light and dark: every page has both, and follows the device or the viewer's choice. For your own colors use the variables below, or light-dark(light, dark), so both modes stay readable. Only fix one mode if asked: <html data-theme="dark"> or "light".
 - Style: flat and editorial, like ink on paper. Aileron, a sans serif, for all text, and Paper Mono for code only. Both are already loaded, so don't set others. Headings are regular weight, never bold. Corners are 4px, never pills. No gradients, glows, or emoji as icons.
 - Color: mostly ink on paper. The orange accent is for links and short emphasized phrases, never for backgrounds or buttons.
 - Width: 800px for reading. <body class="s-wide"> for dashboards and landing pages.

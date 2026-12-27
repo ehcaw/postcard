@@ -624,6 +624,15 @@ describe("editing a themed version", () => {
     expect(contents(v3)["index.html"]).toBe(sentBack);
   });
 
+  it("adds the theme's script to a version from before there was one", async () => {
+    const v1 = await create(applyTheme([html("index.html")]).filter(({ path }) => path !== "_theme/theme.js"));
+    const v2 = expectOk(
+      await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [html("more.html")] }),
+    );
+    expect(contents(v2)["more.html"]).toContain(`<script src="_theme/theme.js"></script>`);
+    expect((await manifestOf(v2)).files["_theme/theme.js"]!.contentType).toBe("text/javascript; charset=utf-8");
+  });
+
   it("leaves pages alone if the base version has no theme", async () => {
     const v1 = await create();
     const v2 = expectOk(

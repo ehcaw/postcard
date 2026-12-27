@@ -32,7 +32,7 @@ const LOADING_RELS = /\b(?:stylesheet|icon|apple-touch-icon|preload|modulepreloa
  * each URL starts its attribute, except in srcset and code. Links and scripts written by render.ts are fine.
  */
 const WORTH_SCANNING =
-  /(?<!<a target="_blank" rel="noopener" href)=\s*(?:["']\s*)?(?:(?:https?|wss?):)?\/|srcset|url\(|<style|<script(?! src="_theme\/slides\.js">)/i;
+  /(?<!<a target="_blank" rel="noopener" href)=\s*(?:["']\s*)?(?:(?:https?|wss?):)?\/|srcset|url\(|<style|<script(?! src="(?:\.\.\/)*_theme\/(?:theme|slides)\.js">)/i;
 
 export async function findWarnings(files: TextFile[]): Promise<string[]> {
   const warnings = new Set<string>();

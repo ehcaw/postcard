@@ -21,7 +21,15 @@ declare module "*.css" {
   const text: string;
   export default text;
 }
-// Runs in the browser, so here it is only text.
+// These run in the browser, so here they are only text.
+declare module "*/theme.js" {
+  const text: string;
+  export default text;
+}
+declare module "*/toggle.js" {
+  const text: string;
+  export default text;
+}
 declare module "*/slides.js" {
   const text: string;
   export default text;

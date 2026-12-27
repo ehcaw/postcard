@@ -9,7 +9,7 @@ import { init, mdToHtml, type ParseFlags } from "md4w";
 import { escapeHtml } from "./page";
 import type { Issue } from "./publish";
 import { sheetToHtml } from "./sheet";
-import { SHEET_CSS_PATH, SHEET_JS_PATH, SLIDES_CSS_PATH, SLIDES_JS_PATH, THEME_CSS_PATH } from "./theme";
+import { SHEET_CSS_PATH, SHEET_JS_PATH, SLIDES_CSS_PATH, SLIDES_JS_PATH, THEME_CSS_PATH, THEME_JS_PATH } from "./theme";
 
 export const FORMATS = ["html", "markdown", "slides", "sheet"] as const;
 export type Format = (typeof FORMATS)[number];
@@ -217,6 +217,7 @@ function pageOf(path: string, title: string, head: string, body: string): string
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="${up}${THEME_JS_PATH}"></script>
 <link rel="stylesheet" href="${up}${THEME_CSS_PATH}">
 ${head}<title>${title || escapeHtml(path)}</title>
 </head>

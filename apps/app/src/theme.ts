@@ -18,6 +18,7 @@ import sheetJs from "./theme/sheet.js";
 import slidesCss from "./theme/slides.css";
 import slidesJs from "./theme/slides.js";
 import css from "./theme/theme.css";
+import themeJs from "./theme/theme.js";
 
 export const THEMES = ["default", "none"] as const;
 export type Theme = (typeof THEMES)[number];
@@ -36,9 +37,16 @@ export const FONTS: Readonly<Record<string, ArrayBuffer>> = {
   "paper-mono.woff2": paperMono,
 };
 
+/** Follows the light and dark button in the wrapper page. */
+export const THEME_JS_PATH = `${THEME_FOLDER}theme.js`;
+export const THEME_SCRIPT: PublishFile = {
+  path: THEME_JS_PATH, content: encoder.encode(themeJs), contentType: "text/javascript; charset=utf-8",
+};
+
 // All as bytes, so the theme doesn't use up the page's own text limit. Built once, not per publish.
 const THEME_FILES: readonly PublishFile[] = [
   { path: `${THEME_FOLDER}theme.css`, content: encoder.encode(css), contentType: "text/css; charset=utf-8" },
+  THEME_SCRIPT,
   ...Object.entries(FONTS).map(([name, font]) => ({
     path: `${THEME_FOLDER}${name}`, content: new Uint8Array(font), contentType: "font/woff2",
   })),
@@ -82,7 +90,7 @@ export function applyTheme(files: PublishFile[]): PublishFile[] {
   return [...linkPages(files), ...THEME_FILES];
 }
 
-/** Links the theme from every page, for a version that already has the theme's files. */
+/** Links the theme from every page, for a version that already has the theme's files. Older ones need THEME_SCRIPT too. */
 export function linkPages(files: PublishFile[]): PublishFile[] {
   return files.map((file) =>
     isHtml(file.path) && typeof file.content === "string"
@@ -117,7 +125,10 @@ export function linkTheme(path: string, source: string): string {
     : `<meta name="viewport" content="width=device-width, initial-scale=1">\n`;
   const href = `href="${up}${THEME_CSS_PATH}"`;
   const link = html.includes(href) ? "" : `<link rel="stylesheet" ${href}>\n`;
-  const head = viewport + link;
+  const src = `src="${up}${THEME_JS_PATH}"`;
+  // Before the stylesheet, which a script after it would wait for.
+  const script = html.includes(src) ? "" : `<script ${src}></script>\n`;
+  const head = viewport + script + link;
   const added = head && /\S$/.test(preamble) ? `\n${head}` : head;
   return doctype + preamble + added + html.slice(preamble.length);
 }

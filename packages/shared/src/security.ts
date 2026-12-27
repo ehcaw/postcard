@@ -28,14 +28,16 @@ export function setContentSecurityHeaders(headers: Headers): Headers {
 }
 
 /**
- * CSP for the wrapper page. It has no scripts of its own.
+ * CSP for our own pages. They have no scripts, except the wrapper page, which has one.
+ * `scriptHash` is that script's SHA-256 in base64, so no other script can run.
  *
  * Firefox and Safari treat a download of a generated file (a blob: or data: link) as a move of
  * the iframe, so frame-src must allow both. Pages opened that way inherit the artifact's policy.
  */
-export function wrapperCsp(contentDomain: string): string {
+export function wrapperCsp(contentDomain: string, scriptHash?: string): string {
   return [
     "default-src 'none'",
+    ...(scriptHash ? [`script-src 'sha256-${scriptHash}'`] : []),
     "style-src 'unsafe-inline'",
     "font-src 'self'",
     `frame-src https://*.${contentDomain} blob: data:`,

@@ -40,7 +40,7 @@ import { sha256Hex } from "./hash";
 import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
 import { checkSourcePaths, FORMATS, isSource, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
-import { checkThemePaths, FORMAT_FILES, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
+import { checkThemePaths, FORMAT_FILES, linkPages, THEME_CSS_PATH, THEME_PATHS, THEME_SCRIPT } from "./theme";
 import { findUploads, type Upload } from "./uploads";
 import type { User } from "./users";
 
@@ -217,7 +217,8 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
   const changed = [
     ...(await applyReplacements(storage.FILES, artifact.contentId, merged, edits, issues)),
     // The theme's files are kept from the base version, so only new pages need linking.
-    ...(merged.has(THEME_CSS_PATH) ? linkPages(files) : files),
+    // Versions from before theme.js get it here, because every new page links it.
+    ...(merged.has(THEME_CSS_PATH) ? [...linkPages(files), THEME_SCRIPT] : files),
   ];
   const prepared = prepareFiles(artifact.format, changed, deletePaths, await uploadsIn(storage.DB, user, files), issues);
   if (issues.length > 0) return invalid(issues);

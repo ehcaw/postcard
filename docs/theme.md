@@ -8,7 +8,7 @@ Files: `apps/app/src/theme/`. The agent's cheat sheet is in the `create` descrip
 
 Ink on warm paper: flat, editorial, and quiet. The colors, shapes, and type scale follow a style reference based on Cursor's site.
 
-- **Light and dark.** Every page has both and follows the device. `<html data-theme="dark">` or `"light"` fixes one. Print is always light. The reference is light only, so the dark colors are ours.
+- **Light and dark.** Every page has both and follows the device, or the button above the artifact. `<html data-theme="dark">` or `"light"` fixes one. Print is always light. The reference is light only, so the dark colors are ours.
 - **Two fonts:** Aileron for all text (`--s-font`), and [Paper Mono](https://paper.design/mono) for code only (`--s-font-mono`). The reference uses CursorGothic and Berkeley Mono, which are commercial fonts.
 - **Headings are regular weight,** with tighter letter spacing as they grow. Never bold.
 - **4px corners** on everything. No pills.
@@ -21,6 +21,7 @@ In light mode, muted, green, red, and orange text are darker than in the referen
 
 - The CSS, fonts, and font license are copied into `_theme/` in each version. Later theme changes don't alter published pages.
 - Element styles use `:where()`, so any CSS in the page overrides them.
+- `theme.js` makes pages follow the light and dark button ([DESIGN.md](../DESIGN.md), "Formats"). `toggle.js` is the button itself, and is only in our own page.
 - Colors use `light-dark(light, dark)`. Pages should use the variables, so both modes stay readable.
 - Slideshows also get `slides.css` and `slides.js`, and sheets get `sheet.css` and `sheet.js`. Unlike the theme, `edit` writes these again each time.
 - Reading width is 800px. `<body class="s-wide">` gives 1300px.

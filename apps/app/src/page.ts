@@ -1,4 +1,4 @@
-/** The HTML shell of our own pages. They have no scripts. The look is the artifacts' theme (docs/theme.md). */
+/** The HTML shell of our own pages. Only the wrapper page has a script. The look is the artifacts' theme (docs/theme.md). */
 import { wrapperCsp } from "@postcard/shared";
 import { FONTS } from "./theme";
 import css from "./theme/theme.css";
@@ -27,6 +27,8 @@ header h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 32px
 header form { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 50%; color: var(--s-ink-muted); }
 header form span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header button { flex: none; min-height: 32px; padding: 4px 12px; }
+header .mode { width: 32px; padding: 0; }
+header form + .mode { margin-left: -12px; }
 iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: light-dark(#fff, var(--s-canvas)); }
 main { margin: auto; padding: 24px; width: 100%; max-width: 520px; overflow-wrap: anywhere; }
 main h1 { font-size: 26px; }
@@ -34,17 +36,24 @@ main p { margin: 0 0 16px; color: var(--s-ink-soft); }
 main form { margin-top: 24px; }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
-  header h1 { flex-basis: 100%; line-height: 24px; }
+  header h1:has(+ form) { flex-basis: 100%; line-height: 24px; }
   header form { flex: 1; max-width: 100%; justify-content: space-between; }
 }`;
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 
+export type PageOptions = {
+  /** Fixes one mode. Otherwise the page follows the device. */
+  mode?: "light" | "dark" | null;
+  /** The SHA-256 of the only script in `body`, in base64. */
+  scriptHash?: string;
+};
+
 /** `title` is text; `body` is HTML. Search engines are kept out unless the caller removes X-Robots-Tag. */
-export function page(env: Env, status: number, title: string, body: string): Response {
+export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash }: PageOptions = {}): Response {
   const html = `<!doctype html>
-<html lang="en">
+<html lang="en"${mode ? ` data-theme="${mode}"` : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -61,7 +70,7 @@ ${body}
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": wrapperCsp(env.CONTENT_DOMAIN),
+      "content-security-policy": wrapperCsp(env.CONTENT_DOMAIN, scriptHash),
       // Other sites get no referrer. "no-referrer" would make browsers send "Origin: null" with our own forms.
       "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",

@@ -51,7 +51,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     frame-ancestors https://usepostcard.app
   ```
 
-- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors.
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors. The page's one script, the light and dark button, is allowed by its hash (`script-src 'sha256-…'`). Our other pages allow no scripts.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
 ### No internet access
@@ -197,7 +197,7 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 
 - Each file has a `path` and either `content` or an `upload_id`.
 - Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do. Edits apply in order, so each sees the result of the ones before. A file can't be in both `edits` and `files`.
-- `edit` keeps the base version's theme files, so `_theme/` can't be changed. If they are there, pages in `files` get the theme link, unless they already have it. Its `warnings` cover every changed file, including problems that were there before.
+- `edit` keeps the base version's theme files, so `_theme/` can't be changed. If they are there, pages in `files` get the theme's link and script, unless they already have them, and a version from before `theme.js` gets that file. Its `warnings` cover every changed file, including problems that were there before.
 - `note` is a short message about a version, like a commit message. The agent writes it, and nothing checks that it is accurate.
 - `create` sets content types from file extensions, and refuses binary ones sent as text. `format` defaults to `html`. `version` is the version ID.
 - `theme` is `default` or `none`. The default theme adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS wins. The folder name is reserved, and doesn't count toward the text limit.
@@ -313,6 +313,13 @@ The source file is the truth. Rendering to HTML happens at publish time, and the
 - **Links:** external ones open in a new tab, and links to `other.md` point to `other.html`. Warnings are found in the rendered page, but name the source file.
 - **Theme:** always the default one. `edit` keeps a version's old theme files, so Markdown is rendered to plain elements that any version of the theme can style. Slides and sheets need their own CSS and script. These go in the reserved `_theme/` folder, and are written again each time the source is rendered, so they always match it.
 - **The source is visible.** Anyone who can view the page can also get its source file, so slides have no private speaker notes.
+
+**Light and dark.** Every format follows the device, until someone uses the button in the wrapper's header. The choice is kept in a cookie for all artifacts, and choosing what the device has anyway clears it. The artifact is on another site, so it learns of the choice in two ways, both tested on 2026-12-26:
+
+- Chromium gives the iframe's `color-scheme` to the page inside, so `prefers-color-scheme` and `light-dark()` follow the button in any artifact, also with `theme: "none"`.
+- WebKit doesn't. There `_theme/theme.js`, which every page with the theme links, reads the iframe's name when it loads, and a message when the button is used. It leaves pages alone that fix a mode with `data-theme`. In Safari, the button therefore has no effect inside pages without the theme, pages published before this script, and a page's own `prefers-color-scheme` rules.
+
+Firefox isn't tested. Pages with the theme don't depend on what it does with `color-scheme`.
 
 **Slides** show one at a time on a computer, with arrow keys and buttons, and as one scrolling column on a phone. Without the script, every slide still shows. There is no fullscreen mode at first: the wrapper would have to allow it for every artifact, and a hostile one could then imitate the whole screen.
 
