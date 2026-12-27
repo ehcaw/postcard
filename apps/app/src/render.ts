@@ -8,19 +8,27 @@ import { ENTRY_PATH, type ManifestEntry } from "@postcard/shared";
 import { init, mdToHtml, type ParseFlags } from "md4w";
 import { escapeHtml } from "./page";
 import type { Issue } from "./publish";
-import { SLIDES_CSS_PATH, SLIDES_JS_PATH, THEME_CSS_PATH } from "./theme";
+import { sheetToHtml } from "./sheet";
+import { SHEET_CSS_PATH, SHEET_JS_PATH, SLIDES_CSS_PATH, SLIDES_JS_PATH, THEME_CSS_PATH } from "./theme";
 
-export const FORMATS = ["html", "markdown", "slides"] as const;
+export const FORMATS = ["html", "markdown", "slides", "sheet"] as const;
 export type Format = (typeof FORMATS)[number];
 
-/** If pages are made from Markdown. An unknown format, which publish.ts refuses, isn't one of these. */
-const isRendered = (format: Format) => format === "markdown" || format === "slides";
+/** The extension of the files that are rendered. An unknown format, which publish.ts refuses, has none. */
+const SOURCE_EXTENSIONS: { [format in Format]?: string } = { markdown: ".md", slides: ".md", sheet: ".csv" };
 
 /** The file that an artifact of this format must have. */
-export const sourceEntry = (format: Format) => (isRendered(format) ? "index.md" : ENTRY_PATH);
+export function sourceEntry(format: Format): string {
+  const extension = SOURCE_EXTENSIONS[format];
+  return extension ? `index${extension}` : ENTRY_PATH;
+}
 
-const isSource = (path: string) => path.endsWith(".md");
-const outputPath = (source: string) => source.replace(/\.md$/, ".html");
+/** If this file is rendered. */
+export function isSource(format: Format, path: string): boolean {
+  const extension = SOURCE_EXTENSIONS[format];
+  return extension !== undefined && path.endsWith(extension);
+}
+const outputPath = (source: string) => source.replace(/\.\w+$/, ".html");
 
 /**
  * Checks the paths a call names, so that a rendered file is never written by hand.
@@ -31,16 +39,20 @@ export function checkSourcePaths(
   paths: Iterable<string>,
   base: ReadonlyMap<string, ManifestEntry> = new Map(),
 ): Issue[] {
-  if (!isRendered(format)) return [];
+  const extension = SOURCE_EXTENSIONS[format];
+  if (!extension) return [];
   const issues: Issue[] = [];
   for (const path of new Set(paths)) {
     const source = base.get(path)?.source;
     if (source) issues.push({ path, message: `this file is rendered from ${source}. Change that file instead` });
     else if (/\.html?$/i.test(path)) {
-      issues.push({ path, message: `a ${format} artifact can't have its own HTML files. Send a .md file, which can contain HTML` });
-    } else if (format === "slides" && /\.md$/i.test(path) && path !== sourceEntry(format)) {
-      issues.push({ path, message: "a slides artifact has one .md file, index.md. Put every slide in it" });
-    } else if (/\.md$/i.test(path) && !isSource(path)) {
+      const instead = format === "sheet" ? "Send index.csv" : "Send a .md file, which can contain HTML";
+      issues.push({ path, message: `a ${format} artifact can't have its own HTML files. ${instead}` });
+    } else if (!path.toLowerCase().endsWith(extension)) continue;
+    else if (format !== "markdown" && path !== sourceEntry(format)) {
+      const advice = format === "sheet" ? "Publish another table as its own artifact" : "Put every slide in it";
+      issues.push({ path, message: `a ${format} artifact has one ${extension} file, ${sourceEntry(format)}. ${advice}` });
+    } else if (!isSource(format, path)) {
       // Otherwise a.md and a.MD would render to the same file.
       issues.push({ path, message: "the extension must be .md, in lowercase" });
     }
@@ -52,16 +64,23 @@ export type RenderedFile = { path: string; content: string; contentType: string;
 
 /** Renders the sources among these files. Adds an issue for each one that can't be rendered. */
 export function renderFiles(format: Format, files: { path: string; bytes: Uint8Array }[], issues: Issue[]): RenderedFile[] {
-  if (!isRendered(format)) return [];
   const rendered: RenderedFile[] = [];
   for (const { path, bytes } of files) {
-    if (!isSource(path)) continue;
-    const body = format === "slides" ? toSlides(bytes) : toHtml(bytes);
-    if (body === null) issues.push({ path, message: "this Markdown can't be rendered" });
-    else {
-      const content = finishPage(path, body, format === "slides" ? SLIDES_HEAD : "");
-      rendered.push({ path: outputPath(path), content, contentType: "text/html; charset=utf-8", source: path });
+    if (!isSource(format, path)) continue;
+    let content: string;
+    if (format === "sheet") {
+      const table = sheetToHtml(path, bytes, issues);
+      if (table === null) continue;
+      content = pageOf(path, "", SHEET_HEAD, table);
+    } else {
+      const body = format === "slides" ? toSlides(bytes) : toHtml(bytes);
+      if (body === null) {
+        issues.push({ path, message: "this Markdown can't be rendered" });
+        continue;
+      }
+      content = finishPage(path, body, format === "slides" ? SLIDES_HEAD : "");
     }
+    rendered.push({ path: outputPath(path), content, contentType: "text/html; charset=utf-8", source: path });
   }
   return rendered;
 }
@@ -94,6 +113,7 @@ function toHtml(markdown: Uint8Array): string | null {
   }
 }
 
+const SHEET_HEAD = `<link rel="stylesheet" href="${SHEET_CSS_PATH}">\n<script defer src="${SHEET_JS_PATH}"></script>\n`;
 const SLIDES_HEAD = `<link rel="stylesheet" href="${SLIDES_CSS_PATH}">\n<script src="${SLIDES_JS_PATH}"></script>\n`;
 
 /**
@@ -149,8 +169,8 @@ const TAGS = new RegExp(
  * artifact can run the same ones.
  *
  * The output must stay plain elements. `edit` keeps a version's old theme files, so it
- * can't rely on a class that the theme got later. Slides can, because their own CSS and script are
- * written again each time. `head` links those.
+ * can't rely on a class that the theme got later. Slides and sheets can, because their own CSS and
+ * script are written again each time. `head` links those.
  */
 function finishPage(path: string, html: string, head: string): string {
   let title = "";
@@ -186,7 +206,11 @@ function finishPage(path: string, html: string, head: string): string {
     }
   }
   body.push(html.slice(done));
+  return pageOf(path, title, head, body.join(""));
+}
 
+/** `title`, `head` and `body` are HTML. */
+function pageOf(path: string, title: string, head: string, body: string): string {
   const up = "../".repeat(path.split("/").length - 1);
   return `<!doctype html>
 <html>
@@ -197,7 +221,7 @@ function finishPage(path: string, html: string, head: string): string {
 ${head}<title>${title || escapeHtml(path)}</title>
 </head>
 <body>
-${body.join("")}</body>
+${body}</body>
 </html>
 `;
 }

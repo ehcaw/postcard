@@ -3,7 +3,7 @@
  *
  * 1. Validate paths, sizes, and content types, then check the daily limit.
  *    An edit first applies its text replacements to the base version's files.
- *    Sources, such as Markdown files, are then rendered to HTML files next to them.
+ *    Sources, such as Markdown and CSV files, are then rendered to HTML files next to them.
  * 2. Write new blobs to R2, copying the uploaded ones, then the manifest.
  * 3. In one D1 batch, insert the version and move `current_version_id`, both
  *    only if it still names the base version.
@@ -39,8 +39,8 @@ import { DAY_MS, startOfDay } from "./day";
 import { sha256Hex } from "./hash";
 import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
-import { checkSourcePaths, FORMATS, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
-import { checkThemePaths, linkPages, SLIDES_FILES, THEME_CSS_PATH, THEME_PATHS } from "./theme";
+import { checkSourcePaths, FORMATS, isSource, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
+import { checkThemePaths, FORMAT_FILES, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
 import { findUploads, type Upload } from "./uploads";
 import type { User } from "./users";
 
@@ -122,7 +122,7 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
   if (tooMany.length > 0) return invalid([...issues, ...tooMany]);
   const format = input.format as Format; // checkFormat adds an issue for any other.
   issues.push(...checkSourcePaths(format, input.files.map((file) => file.path)));
-  const prepared = prepareFiles(input.files, [], await uploadsIn(storage.DB, user, input.files), issues);
+  const prepared = prepareFiles(format, input.files, [], await uploadsIn(storage.DB, user, input.files), issues);
   if (issues.length > 0) return invalid(issues);
   const rendered = render(format, prepared, issues);
   if (issues.length > 0) return invalid(issues);
@@ -219,7 +219,7 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
     // The theme's files are kept from the base version, so only new pages need linking.
     ...(merged.has(THEME_CSS_PATH) ? linkPages(files) : files),
   ];
-  const prepared = prepareFiles(changed, deletePaths, await uploadsIn(storage.DB, user, files), issues);
+  const prepared = prepareFiles(artifact.format, changed, deletePaths, await uploadsIn(storage.DB, user, files), issues);
   if (issues.length > 0) return invalid(issues);
   const rendered = render(artifact.format, prepared, issues);
 
@@ -428,7 +428,8 @@ const uploadsIn = (db: D1Database, user: User, files: PublishFile[]): Promise<Fo
   findUploads(db, user, files.flatMap(({ content }) => (isUpload(content) ? [content.uploadId] : [])));
 
 /** The upload to store at this path, or why it can't be. */
-function checkUpload(path: string, id: string, uploads: FoundUploads): Upload | string {
+function checkUpload(format: Format, path: string, id: string, uploads: FoundUploads): Upload | string {
+  if (format === "sheet" && isSource(format, path)) return "the CSV of a sheet can't be uploaded. Send the text in content instead";
   const textOnly = mustBeText(path);
   if (textOnly) return textOnly;
   const upload = uploads.get(id);
@@ -440,6 +441,7 @@ function checkUpload(path: string, id: string, uploads: FoundUploads): Upload | 
 
 /** Checks each file and path to delete, adding to `issues`. Returns the files as they will be stored. */
 function prepareFiles(
+  format: Format,
   files: PublishFile[],
   deletePaths: string[],
   uploads: FoundUploads,
@@ -470,7 +472,7 @@ function prepareFiles(
       blob = encoder.encode(file.content);
       textBytes += blob.byteLength;
     } else if (isUpload(file.content)) {
-      const upload = checkUpload(path, file.content.uploadId, uploads);
+      const upload = checkUpload(format, path, file.content.uploadId, uploads);
       if (typeof upload === "string") {
         issues.push({ path, message: upload });
         continue;
@@ -507,8 +509,8 @@ function render(format: Format, prepared: PreparedFile[], issues: Issue[]): Rend
   // checkUpload refuses uploaded sources.
   const sources = prepared.flatMap(({ path, blob }) => (blob instanceof Uint8Array ? [{ path, bytes: blob }] : []));
   let sourceBytes = 0;
-  for (const { path, bytes } of sources) if (path.endsWith(".md")) sourceBytes += bytes.byteLength;
-  if (sourceBytes > MAX_MARKDOWN_BYTES_PER_CALL) {
+  for (const { path, bytes } of sources) if (isSource(format, path)) sourceBytes += bytes.byteLength;
+  if (format !== "sheet" && sourceBytes > MAX_MARKDOWN_BYTES_PER_CALL) {
     issues.push({
       message: `${sourceBytes} bytes of Markdown in one call. The limit is ${MAX_MARKDOWN_BYTES_PER_CALL}, so use several smaller files and calls`,
     });
@@ -524,8 +526,8 @@ function render(format: Format, prepared: PreparedFile[], issues: Issue[]): Rend
     }
     prepared.push({ path, blob: bytes, contentType, source });
   }
-  if (format === "slides" && rendered.length > 0) {
-    for (const { path, content, contentType } of SLIDES_FILES) prepared.push({ path, blob: content, contentType });
+  if (rendered.length > 0) {
+    for (const { path, content, contentType } of FORMAT_FILES[format] ?? []) prepared.push({ path, blob: content, contentType });
   }
   return rendered;
 }

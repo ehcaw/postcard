@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
-// small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB, or for uploads
+// small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB, or for sheets
+// of 500 and 5,000 rows, or for uploads
 // (DESIGN.md, "CPU time").
 //
-//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|upload]
+//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|sheet|upload]
 //
 // The token file holds an OAuth access token for /mcp, from an account that can
 // create. Access tokens last about 5 minutes, so the file is read again for every call:
@@ -23,8 +24,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const [tokenFile, runs = "6", mode = "create"] = process.argv.slice(2);
-if (!tokenFile || !["create", "edit", "markdown", "upload"].includes(mode)) {
-  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|upload]");
+if (!tokenFile || !["create", "edit", "markdown", "sheet", "upload"].includes(mode)) {
+  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|sheet|upload]");
   process.exit(1);
 }
 const readToken = () => readFileSync(tokenFile, "utf8").trim();
@@ -61,6 +62,15 @@ function markdownOf(bytes) {
   return parts.join("");
 }
 
+const SHEET_SIZES = { "500 rows": 500, "5000 rows": 5000 };
+
+/** A plausible sheet: numbers, dates, and text, some of it in quotes. */
+const sheetOf = (rows) =>
+  "ID,Product,Date,Amount,Share,Code,City,Notes\n" +
+  Array.from({ length: rows }, (_, i) =>
+    `${i + 1},"Item ${i % 90}, ""large""",2026-01-${10 + (i % 20)},${(Math.random() * 9000).toFixed(2)},${i % 100}%,SKU-${i * 7},Paris,note ${i}`,
+  ).join("\n");
+
 /** Calls one MCP tool. `probe` is a query string that finds the call again in the tail. */
 async function callTool(probe, name, args) {
   const res = await fetch(`https://usepostcard.app${probe}`, {
@@ -89,6 +99,13 @@ const createMarkdown = (probe, label, bytes) =>
     title: `CPU test Markdown ${label}`,
     format: "markdown",
     files: [{ path: "index.md", content: markdownOf(bytes) }],
+  });
+
+const createSheet = (probe, label, rows) =>
+  callTool(probe, "create", {
+    title: `CPU test sheet ${label}`,
+    format: "sheet",
+    files: [{ path: "index.csv", content: sheetOf(rows) }],
   });
 
 /** Requests uploads of these sizes, and sends random files. Returns the IDs, and what to measure. */
@@ -151,7 +168,7 @@ try {
       })) });
     }
   } else if (mode !== "edit") {
-    const [send, sizes] = mode === "markdown" ? [createMarkdown, MARKDOWN_SIZES] : [create, SIZES];
+    const [send, sizes] = { create: [create, SIZES], markdown: [createMarkdown, MARKDOWN_SIZES], sheet: [createSheet, SHEET_SIZES] }[mode];
     for (let run = 0; run < Number(runs); run++) {
       for (const [label, bytes] of Object.entries(sizes)) {
         sent.push({ label, ...(await send(`/mcp?cpu=${label.replace(" ", "")}-${run}`, label, bytes)) });

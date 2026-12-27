@@ -297,8 +297,6 @@ can(user, action, artifact) =
 
 ## Formats
 
-`html`, `markdown`, and `slides` are built. `sheet` is agreed for milestone 4, but not built yet.
-
 The source file is the truth. Rendering to HTML happens at publish time, and the output is stored alongside the source. The Content Worker then only ever serves files and knows nothing about formats.
 
 | `format` | Source | Rendered to |
@@ -325,6 +323,13 @@ The source file is the truth. Rendering to HTML happens at publish time, and the
 
 **Sheets** are one table. The first row is the header, which stays in view while scrolling. Selecting a heading sorts by that column in the browser, and columns of numbers sort as numbers and align right. A link downloads the CSV. There are no formulas, and a cell starting with `=` is shown as text.
 
+- **Strict CSV.** A quote in the wrong place, or a row with the wrong number of cells, is refused, and the error names the row. Rows count from 1 with the header, as in spreadsheet programs, and the line is added if it differs. Guessing could move values to the wrong column without anyone noticing. The separator is always a comma.
+- **Numbers** can have a sign, `$`, `€`, `£` or `¥`, commas between thousands, and `%`. A column counts as numbers if every cell is one, or is blank, `-` or `n/a`. `007` isn't a number, so codes keep their text order. Other columns sort as text, with 2 before 10, which also puts dates like `2026-01-31` in order.
+- **Sorting** goes from low to high, then high to low, then back to the CSV's order. Rows without a value always go last. The headings only become buttons if the script runs.
+- **The table scrolls inside the window** in both directions, because a header can't stay in view while only the table scrolls sideways.
+- **At most 5,000 rows and 100,000 cells.** Measured on 2026-12-26 in Chromium with its CPU slowed 4 times, like a mid-range phone: 5,000 rows of 8 columns scroll at 60 frames per second. Putting all rows in a new order at once froze the page for 0.6 to 0.7 seconds, nearly all of it layout. So the script adds them in batches of about 4,000 cells: the first ones show after 0.2 to 0.3 seconds, no frame takes longer than that, and all are there after 1 second (3 seconds for 100,000 cells). WebKit on a Mac behaves the same. A real phone isn't tested yet.
+- **Printing** only works well with the CSV or the page itself. Printing the wrapper prints the part on screen.
+
 ### Rendering cost
 
 Measured on 2026-12-25 with Node on a Mac, using made-up documents. This is rendering only, and **not** Cloudflare's CPU time.
@@ -350,7 +355,9 @@ This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms 
 
 `md4w` has small faults that we accept: a numbered list can't start at 0 or above 9999, and an entity such as `&ouml;` in a link's title is shown as typed. Its last release was in May 2025. If it has to be replaced, only `render.ts` changes.
 
-**Decision:** render at publish with `md4w`. A parser of our own isn't worth it: starting and parsing take about 6 of the 9.3 ms, and it would have to match all of GitHub's Markdown. Accept at most 100 KB of Markdown per call, lowered from 256 KB after measuring on Cloudflare. The 5,000 rows planned per sheet need measuring there too.
+**Decision:** render at publish with `md4w`. A parser of our own isn't worth it: starting and parsing take about 6 of the 9.3 ms, and it would have to match all of GitHub's Markdown. Accept at most 100 KB of Markdown per call, lowered from 256 KB after measuring on Cloudflare.
+
+**Sheets** have no limit in bytes besides the one on text. `sheet.ts` is JavaScript, but simple: in fresh Node processes on a Mac (median of 11, 2026-12-26) it took 6 ms for 5,000 rows of 8 columns (375 KB), and 11 ms for 20 columns (490 KB). That is about what 100 KB of Markdown takes, so it should be accepted on Cloudflare too, but it isn't measured there yet: `node scripts/prove/cpu.mjs <token file> 6 sheet`. Cells and rows have no end tags in the page, which HTML allows, and which makes it about a third smaller. The scan for links that won't work is skipped, because cells are only text.
 
 ## Limits
 

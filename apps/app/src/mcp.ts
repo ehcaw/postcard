@@ -11,6 +11,8 @@ import {
   MAX_CHANGED_FILES_PER_EDIT,
   MAX_FILES_PER_CREATE,
   MAX_MARKDOWN_BYTES_PER_CALL,
+  MAX_SHEET_CELLS,
+  MAX_SHEET_ROWS,
   MAX_NOTE_LENGTH,
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
@@ -56,12 +58,13 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
   return handler.fetch(request);
 }
 
-const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, a Markdown document, or a slideshow. Returns a link to it.
+const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, a Markdown document, a slideshow, or a spreadsheet. Returns a link to it.
 
 Formats:
 - "html" (the default): you write the pages. index.html is required, and is the page that opens.
 - "markdown": for documents that are mostly text, such as notes, reports, and guides. index.md is required, and opens as a styled page. Other .md files become pages too, and can link to each other as "other.md". GitHub-style tables, task lists and heading links (#my-heading) work. HTML inside is kept. Leave out front matter. At most ${MAX_MARKDOWN_BYTES_PER_CALL / 1024} KB of Markdown per call. It always uses the default theme.
 - "slides": for presentations. index.md is required, and is the only .md file. It is Markdown as above, and each line with only --- starts a new slide. For a line across a slide, use *** instead. Slides show one at a time on a computer, and as one scrolling column on a phone. Keep each one short: a heading and up to about six lines, or a heading and one image. Text that doesn't fit scrolls, and images are made smaller to fit. Start with a # title slide, and use ## for the others. Everyone who can open it can read index.md, so don't put private notes in it.
+- "sheet": for a table of data that people sort and scroll. index.csv is required, and is the only .csv file. Its first row is the header, and every row needs the same number of cells. Put quotes around a cell with a comma, quote or line break in it, and write each quote inside it twice (""). People can sort by any column and download the CSV. Columns with only numbers, such as 1,200, $5 or 12%, sort as numbers. Write dates like 2026-01-31, so that they sort in order. Cells are plain text: no formulas, HTML or links. At most ${MAX_SHEET_ROWS} rows and ${MAX_SHEET_CELLS} cells.
 The format can't be changed later.
 
 Rules for the files:
@@ -100,7 +103,7 @@ const noteInput = z
 
 const createInput = z.object({
   title: z.string().describe("Shown above the page and in the browser tab"),
-  format: z.enum(FORMATS).default("html").describe('"markdown" and "slides" need index.md, "html" needs index.html'),
+  format: z.enum(FORMATS).default("html").describe('"markdown" and "slides" need index.md, "sheet" needs index.csv, "html" needs index.html'),
   theme: z.enum(THEMES).default("default").describe('"none" for a page with its own complete design'),
   files: z.array(fileInput).min(1),
   note: noteInput,
@@ -126,7 +129,7 @@ Files you don't name stay as they are. All changes apply, or none do: if one fai
 - old_text must match the file exactly, and only once. Include enough of the text around it to make it unique. Edits apply in order, so a later one sees the result of earlier ones.
 - At most ${MAX_REPLACEMENTS_PER_EDIT} text replacements and ${MAX_CHANGED_FILES_PER_EDIT} added or changed files per call. The changed files, at their full new size, can hold 1 MB of text in total.
 - If the artifact has the default theme, pages in files get it too. The _theme/ folder can't be changed.
-- In a markdown or slides artifact, change the .md files. Their pages are rendered again for you.
+- In a markdown or slides artifact, change the .md files. In a sheet, change index.csv: to change one cell, replace its whole row, so that old_text matches only once. The pages are rendered again for you.
 - The rules for files are the same as in create: no internet access, relative paths, and request_upload for files that aren't text.
 - If the result has warnings, parts of the page won't work. Fix them with another edit.`;
 
@@ -158,7 +161,7 @@ const REQUEST_UPLOAD_DESCRIPTION = `Upload files that can't be sent as text, suc
 - You must be able to run commands and reach the upload_url. If you can't, use SVG, or a data: URI for a small image.
 - Files are published exactly as they are. Photos can contain the place they were taken, so remove that first, for example with exiftool -all= --icc_profile:all -tagsfromfile @ -orientation -o clean.jpg photo.jpg. Make large photos smaller, and convert HEIC to JPEG, because most browsers can't show it.
 - Only upload files that the user wants in the artifact.
-- HTML and Markdown files can't be uploaded. Send them as text.
+- HTML and Markdown files, and the CSV of a sheet, can't be uploaded. Send them as text.
 - At most ${MAX_UPLOADS_PER_CALL} files per call and 5 MB per file. All accounts together can upload ${MAX_UPLOAD_BYTES_PER_DAY / 1024 / 1024} MB per day.
 - A link works once, for 15 minutes. Keep it secret: whoever has it can send the file. After that, you can use the upload_id for a day, more than once.`;
 

@@ -388,13 +388,13 @@ Depends on: 26, 27
 
 Depends on: 26
 
-- [ ] `format: "sheet"`, with one `index.csv`. Quotes, commas and line breaks inside cells, and a byte order mark all work.
-- [ ] An error names the row if the CSV is broken or a row has the wrong number of cells
-- [ ] Cell text is escaped, because a CSV cell should never become HTML
-- [ ] The header stays in view, and wide tables scroll sideways, also on a phone
-- [ ] Sorting by column, both ways, usable with a keyboard. Numbers sort as numbers, and `2026-01-31` dates in order.
-- [ ] A link that downloads the CSV
-- [ ] At most 5,000 rows, changed if a phone can't handle that or can handle more
+- [x] `format: "sheet"`, with one `index.csv`. Quotes, commas and line breaks inside cells, and a byte order mark all work.
+- [x] An error names the row if the CSV is broken or a row has the wrong number of cells
+- [x] Cell text is escaped, because a CSV cell should never become HTML
+- [x] The header stays in view, and wide tables scroll sideways, also on a phone
+- [x] Sorting by column, both ways, usable with a keyboard. Numbers sort as numbers, and `2026-01-31` dates in order.
+- [x] A link that downloads the CSV
+- [x] At most 5,000 rows, changed if a phone can't handle that or can handle more
 
 **Accept when** an agent can publish a CSV and change one cell, and a 5,000-row sheet scrolls and sorts smoothly on a phone.
 
