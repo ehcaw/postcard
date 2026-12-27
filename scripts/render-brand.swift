@@ -19,7 +19,7 @@ p { display: flex; align-items: center; height: 198px; margin: 0; font-size: 68p
 p svg { width: 80px; height: 60px; margin-right: 24px }
 span { margin-left: auto; font-size: 34px; letter-spacing: -.015em; color: #55544d }
 </style>
-\(read("bridge.svg"))<p>\(read("logo.svg"))Postcard<span>Make it with AI. Share it with a link.</span></p>
+\(read("bridge.svg"))<p>\(read("logo.svg"))Postcard<span>Share what you make with AI.</span></p>
 """
 
 let app = NSApplication.shared

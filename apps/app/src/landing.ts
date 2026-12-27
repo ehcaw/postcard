@@ -8,7 +8,7 @@ import { hashScript, page } from "./page";
 
 const html = template.replace("{{logo}}", () => logo.trim()).replace("{{bridge}}", () => bridge.trim());
 
-const DESCRIPTION = "Make it with AI. Share it with a link. Ask Claude for an invitation, a report or a slideshow, and send it to anyone.";
+const DESCRIPTION = "Share what you make with AI. Ask Claude for an invitation, a report or a slideshow, and Postcard gives you a link to send.";
 
 export async function landingPage(env: Env): Promise<Response> {
   const res = page(env, 200, "Postcard", `${html}<script>${copyJs}</script>`, {
