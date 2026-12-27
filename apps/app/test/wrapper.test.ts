@@ -73,10 +73,30 @@ describe("wrapper page /a/<id>", () => {
     }
   });
 
+  it("allows only the light and dark button's script", async () => {
+    const { artifactId } = await create();
+    const res = await open(`/a/${artifactId}`, await signedIn(owner));
+    const scripts = [...(await res.text()).matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1]!);
+    expect(scripts).toHaveLength(1);
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(scripts[0])));
+    const hash = btoa(String.fromCharCode(...digest));
+    expect(res.headers.get("content-security-policy")).toContain(`; script-src 'sha256-${hash}';`.slice(1));
+  });
+
+  it("opens in the chosen mode, and ignores anything else in the cookie", async () => {
+    const { artifactId } = await create();
+    for (const [value, mode] of [["dark", "dark"], ["light", "light"], ["", null], [`"><script>`, null]] as const) {
+      const headers = await signedIn(owner);
+      const html = await (await open(`/a/${artifactId}`, { ...headers, cookie: `${headers.cookie}; __Host-theme=${value}` })).text();
+      expect(html).toContain(mode ? `<html lang="en" data-theme="${mode}">` : `<html lang="en">`);
+      expect(/<iframe [^>]* name="([^"]*)"/.exec(html)?.[1]).toBe(mode ? `theme-${mode}` : undefined);
+    }
+  });
+
   it("escapes the title", async () => {
     const { artifactId } = await create(`</title><script>alert("x")</script>`);
     const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
-    expect(html).not.toContain("<script");
+    expect(html).not.toContain("<script>alert");
     expect(html).toContain("&lt;script&gt;alert(&quot;x&quot;)");
   });
 

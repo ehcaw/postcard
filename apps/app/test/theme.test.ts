@@ -10,7 +10,8 @@ const FONTS = [
   "aileron-italic.woff2", "aileron-regular.woff2", "aileron-semibold.woff2", "aileron-semibolditalic.woff2",
   "paper-mono.woff2",
 ];
-const LINK = `<link rel="stylesheet" href="_theme/theme.css">`;
+const LINK = `<script src="_theme/theme.js"></script>
+<link rel="stylesheet" href="_theme/theme.css">`;
 const VIEWPORT = `<meta name="viewport" content="width=device-width, initial-scale=1">`;
 
 type Result = {
@@ -36,7 +37,7 @@ describe("theme", () => {
   it("is copied into the version and linked by default", async () => {
     const { files, body } = await published(await create({ files: [{ path: "index.html", content: "<h1>hi</h1>" }] }));
     expect(Object.keys(files).sort()).toEqual([
-      ...FONTS.map((name) => `_theme/${name}`), "_theme/fonts-license.txt", "_theme/theme.css", "index.html",
+      ...FONTS.map((name) => `_theme/${name}`), "_theme/fonts-license.txt", "_theme/theme.css", "_theme/theme.js", "index.html",
     ].sort());
     expect(await (await body("index.html")).text()).toContain(LINK);
     expect(await (await body("_theme/theme.css")).text()).toBe(css);
@@ -85,6 +86,15 @@ describe("linkTheme", () => {
     expect(linkTheme("index.html", "<!doctype html><header>x</header>")).toBe(
       `<!doctype html>\n${VIEWPORT}\n${LINK}\n<header>x</header>`,
     );
+  });
+
+  it("adds only the script to a page from before there was one", () => {
+    const old = LINK.split("\n")[1]!;
+    const page = `<!doctype html>\n${VIEWPORT}\n${old}\n<p>x`;
+    const linked = linkTheme("index.html", page);
+    expect(linked.split("_theme/theme.css")).toHaveLength(2);
+    expect(linked).toContain(`<script src="_theme/theme.js"></script>`);
+    expect(linkTheme("index.html", linked)).toBe(linked);
   });
 
   it("uses a relative link from subfolders, and skips fragments", () => {

@@ -2,13 +2,29 @@
  * The page behind a share link, /a/<id> (DESIGN.md, "Viewing an artifact").
  *
  * It signs a fresh token on every load and shows the artifact in a sandboxed
- * iframe on the artifact's own subdomain. It has no scripts.
+ * iframe on the artifact's own subdomain. Its only script is the light and dark button.
  */
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
 import { accountForm, signInLink, switchForm } from "./login";
 import { escapeHtml, message, page } from "./page";
 import { authorize } from "./permissions";
-import { findSession } from "./sessions";
+import { findSession, readCookie } from "./sessions";
+import toggleJs from "./theme/toggle.js";
+
+/** Set by toggle.js, so that the page has the chosen mode from the start. */
+const MODE_COOKIE = "__Host-theme";
+
+function chosenMode(request: Request): "light" | "dark" | null {
+  const mode = readCookie(request, MODE_COOKIE);
+  return mode === "light" || mode === "dark" ? mode : null;
+}
+
+const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>`;
+
+async function hashScript(script: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
+  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+}
 
 /**
  * For anyone who can't view the artifact. This knows only the URL and the login, not whether the
@@ -51,12 +67,17 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     // Lets the slides take the focus, so that arrow keys work without a click (theme/slides.js).
     // Chromium needs the permission, or it ignores focus() in a page from another site. WebKit needs autofocus.
     const focus = artifact.format === "slides" ? ` allow="focus-without-user-activation" autofocus` : "";
+    const mode = chosenMode(request);
+    // theme.js in the artifact reads the name.
+    const name = mode ? ` name="theme-${mode}"` : "";
     const res = page(
       env,
       200,
       artifact.title,
-      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}</header>
-<iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${focus}></iframe>`,
+      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}${MODE_BUTTON}</header>
+<iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${name}${focus}></iframe>
+<script>${toggleJs}</script>`,
+      { mode, scriptHash: await hashScript(toggleJs) },
     );
     if (artifact.visibility === "public") res.headers.delete("x-robots-tag");
     return res;
