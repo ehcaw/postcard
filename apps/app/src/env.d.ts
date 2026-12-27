@@ -26,6 +26,10 @@ declare module "*/slides.js" {
   const text: string;
   export default text;
 }
+declare module "*/sheet.js" {
+  const text: string;
+  export default text;
+}
 declare module "*.txt" {
   const text: string;
   export default text;

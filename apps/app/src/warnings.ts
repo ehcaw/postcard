@@ -37,6 +37,7 @@ const WORTH_SCANNING =
 export async function findWarnings(files: TextFile[]): Promise<string[]> {
   const warnings = new Set<string>();
   for (const { path, content, source } of files) {
+    if (source?.endsWith(".csv")) continue; // Its cells are only text.
     const report: Report = (kind, url) => {
       const short = url.length > MAX_URL_LENGTH ? `${url.slice(0, MAX_URL_LENGTH)}…` : url;
       warnings.add(`${source ?? path}: ${EXPLAIN[kind](short)}`);

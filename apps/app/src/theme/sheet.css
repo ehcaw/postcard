@@ -1,0 +1,41 @@
+/*
+ * Sheets, on top of theme.css. A copy is saved into each one when it is rendered.
+ *
+ * The table scrolls inside the window, in both directions, so that its header can stay in view.
+ */
+body { max-width: none; margin: 0; padding: 0; }
+.sheet { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+.sheet > p {
+  display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px;
+  margin: 0; padding: 0 16px; font-size: 14px; color: var(--s-ink-muted);
+}
+.sheet > p a { padding-block: 12px; }
+.sheet > div { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--s-hairline); }
+.sheet > div:focus-visible { outline-offset: -2px; }
+
+/* Columns are as wide as their text, up to a limit. The table then scrolls instead of squeezing them. */
+.sheet table { display: table; width: max-content; min-width: 100%; margin: 0; overflow: visible; border-collapse: separate; border-spacing: 0; }
+.sheet :is(th, td) { max-width: 360px; padding: 8px 16px; white-space: pre-line; }
+.sheet .n { text-align: right; white-space: nowrap; }
+.sheet th { position: sticky; top: 0; z-index: 1; vertical-align: bottom; background: var(--s-surface); border-color: var(--s-hairline); }
+
+.sheet th button {
+  position: relative; display: inline; min-height: 0; margin: -8px -16px; padding: 8px 16px;
+  background: none; color: inherit; font: inherit; text-align: inherit; white-space: inherit;
+}
+.sheet th button:hover, .sheet th:not([aria-sort="none"]) button { color: var(--s-ink); }
+.sheet th button:focus-visible { outline-offset: -2px; }
+/* In the padding, so that sorting doesn't change the width of a column. */
+.sheet th button::after { position: absolute; right: 3px; bottom: 8px; font-size: 10px; line-height: 21px; }
+.sheet th[aria-sort="ascending"] button::after { content: "▲" / ""; }
+.sheet th[aria-sort="descending"] button::after { content: "▼" / ""; }
+
+@media print {
+  .sheet { display: block; height: auto; }
+  .sheet > div { overflow: visible; border: 0; }
+  .sheet > p a { display: none; }
+  /* Also after sorting, when sheet.js has set the widths. */
+  .sheet table { width: 100% !important; table-layout: auto !important; }
+  .sheet th { position: static; width: auto !important; }
+  .sheet tr { break-inside: avoid; }
+}

@@ -83,10 +83,18 @@ export function warmUpMarkdown() {
   return renderFiles("markdown", [{ path: "index.md", bytes: new TextEncoder().encode(MARKDOWN) }], []);
 }
 
+/** Has a quoted cell, a number, and something to escape. */
+const CSV = `Name,Count\n"a ""b"", c",1\n<d>,"2"\n`;
+
+export function warmUpSheet() {
+  return renderFiles("sheet", [{ path: "index.csv", bytes: new TextEncoder().encode(CSV) }], []);
+}
+
 /** Never throws: without a warm-up the first requests are slower, and that's all. */
 export async function warmUp(): Promise<void> {
   try {
     warmUpMarkdown();
+    warmUpSheet();
     await warmUpMcp();
   } catch (err) {
     console.error("warm-up failed", err);

@@ -6,12 +6,15 @@
  */
 import { ENTRY_PATH } from "@postcard/shared";
 import type { Issue, PublishFile } from "./publish";
+import type { Format } from "./render";
 import aileronItalic from "./theme/aileron-italic.woff2";
 import aileronRegular from "./theme/aileron-regular.woff2";
 import aileronSemiBold from "./theme/aileron-semibold.woff2";
 import aileronSemiBoldItalic from "./theme/aileron-semibolditalic.woff2";
 import licenseText from "./theme/fonts-license.txt";
 import paperMono from "./theme/paper-mono.woff2";
+import sheetCss from "./theme/sheet.css";
+import sheetJs from "./theme/sheet.js";
 import slidesCss from "./theme/slides.css";
 import slidesJs from "./theme/slides.js";
 import css from "./theme/theme.css";
@@ -48,14 +51,22 @@ export const THEME_CSS_PATH = `${THEME_FOLDER}theme.css`;
 export const SLIDES_CSS_PATH = `${THEME_FOLDER}slides.css`;
 export const SLIDES_JS_PATH = `${THEME_FOLDER}slides.js`;
 
-/** What a rendered slideshow needs besides the theme. Written each time it is rendered, so they always match it. */
-export const SLIDES_FILES = [
-  { path: SLIDES_CSS_PATH, content: encoder.encode(slidesCss), contentType: "text/css; charset=utf-8" },
-  { path: SLIDES_JS_PATH, content: encoder.encode(slidesJs), contentType: "text/javascript; charset=utf-8" },
-] as const;
+export const SHEET_CSS_PATH = `${THEME_FOLDER}sheet.css`;
+export const SHEET_JS_PATH = `${THEME_FOLDER}sheet.js`;
+
+const cssAndJs = (cssPath: string, css: string, jsPath: string, js: string) => [
+  { path: cssPath, content: encoder.encode(css), contentType: "text/css; charset=utf-8" },
+  { path: jsPath, content: encoder.encode(js), contentType: "text/javascript; charset=utf-8" },
+];
+
+/** What a format needs besides the theme. Written each time its source is rendered, so they always match the page. */
+export const FORMAT_FILES: { readonly [format in Format]?: readonly { path: string; content: Uint8Array; contentType: string }[] } = {
+  slides: cssAndJs(SLIDES_CSS_PATH, slidesCss, SLIDES_JS_PATH, slidesJs),
+  sheet: cssAndJs(SHEET_CSS_PATH, sheetCss, SHEET_JS_PATH, sheetJs),
+};
 
 /** Our own files, which don't count toward file limits. */
-export const THEME_PATHS: ReadonlySet<string> = new Set([...THEME_FILES, ...SLIDES_FILES].map((file) => file.path));
+export const THEME_PATHS: ReadonlySet<string> = new Set([...THEME_FILES, ...Object.values(FORMAT_FILES).flat()].map((file) => file.path));
 
 const isTheme = (path: string) => path.startsWith(THEME_FOLDER);
 const isHtml = (path: string) => /\.html?$/i.test(path);

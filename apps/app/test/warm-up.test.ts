@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { warmUp, warmUpMarkdown, warmUpMcp } from "../src/warm-up";
+import { warmUp, warmUpMarkdown, warmUpMcp, warmUpSheet } from "../src/warm-up";
 
 // warmUp() hides errors, so a warm-up that stopped working would only show up as slower requests.
 it("gets a real answer to each message", async () => {
@@ -18,6 +18,10 @@ it("renders its Markdown", () => {
   expect(page!.content).toContain('<a href="other.html">');
   expect(page!.content).toContain('type="checkbox"');
   expect(page!.content).toContain("<code>x | y</code>");
+});
+
+it("renders its CSV", () => {
+  expect(warmUpSheet()[0]!.content).toContain(`<tr><td>a &quot;b&quot;, c<td class="n">1<tr><td>&lt;d&gt;<td class="n">2`);
 });
 
 it("reports no error", async () => {
