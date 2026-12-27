@@ -24,8 +24,8 @@
     font-size: clamp(18px, min(2vw, 3.4vh), 36px);
   }
   .deck .slides :where(img, video, svg) { max-height: 58vh; }
-  /* A slide with only a picture. */
-  .deck .slides > section > p:only-child > :where(img, video):only-child { display: block; max-height: calc(90vh - 56px); margin: auto; }
+  /* A slide with only a picture: the window without its padding and the buttons. */
+  .deck .slides > section > p:only-child > :where(img, video):only-child { display: block; max-height: calc(90vh - 60px); margin: auto; }
 
   .deck .slides-nav {
     display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 16px;
