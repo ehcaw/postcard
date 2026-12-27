@@ -12,6 +12,8 @@ import aileronSemiBold from "./theme/aileron-semibold.woff2";
 import aileronSemiBoldItalic from "./theme/aileron-semibolditalic.woff2";
 import licenseText from "./theme/fonts-license.txt";
 import paperMono from "./theme/paper-mono.woff2";
+import slidesCss from "./theme/slides.css";
+import slidesJs from "./theme/slides.js";
 import css from "./theme/theme.css";
 
 export const THEMES = ["default", "none"] as const;
@@ -43,8 +45,17 @@ const THEME_FILES: readonly PublishFile[] = [
 /** A version with this file has the theme. */
 export const THEME_CSS_PATH = `${THEME_FOLDER}theme.css`;
 
-/** The theme's own files, which don't count toward file limits. */
-export const THEME_PATHS: ReadonlySet<string> = new Set(THEME_FILES.map((file) => file.path));
+export const SLIDES_CSS_PATH = `${THEME_FOLDER}slides.css`;
+export const SLIDES_JS_PATH = `${THEME_FOLDER}slides.js`;
+
+/** What a rendered slideshow needs besides the theme. Written each time it is rendered, so they always match it. */
+export const SLIDES_FILES = [
+  { path: SLIDES_CSS_PATH, content: encoder.encode(slidesCss), contentType: "text/css; charset=utf-8" },
+  { path: SLIDES_JS_PATH, content: encoder.encode(slidesJs), contentType: "text/javascript; charset=utf-8" },
+] as const;
+
+/** Our own files, which don't count toward file limits. */
+export const THEME_PATHS: ReadonlySet<string> = new Set([...THEME_FILES, ...SLIDES_FILES].map((file) => file.path));
 
 const isTheme = (path: string) => path.startsWith(THEME_FOLDER);
 const isHtml = (path: string) => /\.html?$/i.test(path);

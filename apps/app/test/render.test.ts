@@ -2,7 +2,7 @@ import { MAX_FILES_PER_CREATE, MAX_MARKDOWN_BYTES_PER_CALL, blobKey, manifestKey
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { publish, type PublishFile, type PublishResult } from "../src/publish";
-import { renderFiles } from "../src/render";
+import { renderFiles, type Format } from "../src/render";
 import { connect } from "./mcp-client";
 import { owner } from "./users";
 
@@ -11,9 +11,9 @@ type Ok = Extract<PublishResult, { ok: true }>;
 
 const md = (path: string, content: string): PublishFile => ({ path, content, contentType: "text/markdown; charset=utf-8" });
 
-function render(source: string, path = "index.md"): string {
+function render(source: string, path = "index.md", format: Format = "markdown"): string {
   const issues: { message: string }[] = [];
-  const [page] = renderFiles("markdown", [{ path, bytes: new TextEncoder().encode(source) }], issues);
+  const [page] = renderFiles(format, [{ path, bytes: new TextEncoder().encode(source) }], issues);
   expect(issues).toEqual([]);
   return page!.content;
 }
@@ -208,5 +208,76 @@ describe("markdown through the tools", () => {
     const result = await call("create", { title: "T", format: "markdown", theme: "none", files: [{ path: "index.md", content: "x" }] });
     expect(result.isError).toBe(true);
     expect(JSON.stringify(result.content)).toMatch(/only works with format/);
+  });
+});
+
+describe("rendering slides", () => {
+  /** What is inside each slide, on one line. */
+  const slides = (source: string) =>
+    [...render(source, "index.md", "slides").matchAll(/<section>\n([^]*?)\n<\/section>/g)].map((m) => m[1]!.replaceAll("\n", " "));
+
+  it("starts a slide at each --- line, whatever is above it", () => {
+    expect(slides("\ufeffa\n---\nb\r\n--- \r\nc")).toEqual(["<p>a</p>", "<p>b</p>", "<p>c</p>"]);
+    expect(slides("- a\n---\n> b\n---\nc")).toEqual(["<ul> <li>a</li> </ul>", "<blockquote> <p>b</p> </blockquote>", "<p>c</p>"]);
+    const [table, after] = slides("|a|\n|--|\n|1|\n---\nb");
+    expect(table).toMatch(/^<table>.*<td>1<\/td> <\/tr> <\/tbody> <\/table>$/);
+    expect(after).toBe("<p>b</p>");
+  });
+
+  it("leaves out empty slides, and keeps other lines", () => {
+    expect(slides("---\na\n\n---\n\n---\n***\n\n----\n---")).toEqual(["<p>a</p>", "<hr> <hr>"]);
+    expect(slides("---\n\n---")).toEqual([]);
+  });
+
+  it("doesn't split code, scripts, or comments", () => {
+    expect(slides("```\n---\na\n---\n```\n---\nb")).toEqual(["<pre><code>--- a --- </code></pre>", "<p>b</p>"]);
+    for (const html of ["<!-- a\n---\nb -->", "<script>\n---\n</script>", "<pre>\na\n---\n</pre>"]) {
+      expect(slides(`${html}\n\n---\nb`)).toEqual([html.replaceAll("\n", " "), "<p>b</p>"]);
+    }
+  });
+
+  it("makes one page, with its own CSS and script", () => {
+    const page = render("# One\n---\n## One\n[x](https://x.test)", "index.md", "slides");
+    expect(page).toContain("<title>One</title>");
+    expect(page).toContain(`<h2 id="one-1">One</h2>`);
+    expect(page).toContain(`<a target="_blank" rel="noopener" href="https://x.test">`);
+    expect(page).toMatch(/theme\.css">\n<link rel="stylesheet" href="_theme\/slides\.css">\n<script src="_theme\/slides\.js"><\/script>/);
+  });
+
+  it("survives hostile Markdown", () => {
+    for (const part of ["---\n", "a\n---\n", "<!-- ", "<pre>\n---\n", "```\n---\n"]) {
+      expect(render(part.repeat(MAX_MARKDOWN_BYTES_PER_CALL / part.length), "index.md", "slides")).toContain("</html>");
+    }
+  });
+});
+
+describe("slides artifacts", () => {
+  it("has one source, and refuses hand-written pages", async () => {
+    expect(messages(await create([md("a.txt", "x")], "slides"))).toContain("every version needs index.md");
+    const issues = messages(await create([md("index.md", "x"), md("b.md", "x"), md("index.html", "x")], "slides"));
+    expect(issues).toMatch(/b\.md: a slides artifact has one \.md file/);
+    expect(issues).toMatch(/index\.html: a slides artifact can't have its own HTML/);
+  });
+
+  it("stores its CSS and script, and writes them again with each edit", async () => {
+    const first = expectOk(await create([md("index.md", "one\n---\ntwo")], "slides"));
+    const files = await filesOf(first);
+    expect(files.paths).toEqual(["_theme/slides.css", "_theme/slides.js", "index.html", "index.md"]);
+    expect(files.manifest["_theme/slides.js"]!.contentType).toBe("text/javascript; charset=utf-8");
+
+    // As if it was published before the script changed.
+    const key = manifestKey(first.contentId, first.versionId);
+    files.manifest["_theme/slides.js"] = files.manifest["index.md"]!;
+    await env.FILES.put(key, JSON.stringify({ files: files.manifest }));
+    const second = await filesOf(expectOk(await edit(first, { edits: [{ path: "index.md", oldText: "two", newText: "2" }] })));
+    expect(await second.text("_theme/slides.js")).toContain("DOMContentLoaded");
+    expect(await second.text("index.html")).toContain("<p>2</p>");
+  });
+
+  it("works through the tools, without warnings about its own script", async () => {
+    const client = await connect({ versionNegotiation: { mode: "legacy" } });
+    const files = [{ path: "index.md", content: "# Deck\n---\n## Two" }];
+    const created = await client.callTool({ name: "create", arguments: { title: "Deck", format: "slides", files } });
+    expect(created.structuredContent).toMatchObject({ warnings: [] });
   });
 });

@@ -8,17 +8,29 @@ import { grant, newUser, owner, signedIn } from "./users";
 const open = (path: string, headers: Record<string, string>, method = "GET") =>
   exports.default.fetch(`https://usepostcard.app${path}`, { headers, method });
 
-async function create(title = "My page") {
+async function create(title = "My page", format = "html") {
   const result = await publish(
     { DB: env.DB, FILES: env.FILES },
     owner,
-    { title, format: "html", files: [{ path: "index.html", content: "<h1>hi</h1>", contentType: "text/html" }] },
+    {
+      title,
+      format,
+      files: [{ path: format === "html" ? "index.html" : "index.md", content: "<h1>hi</h1>", contentType: "text/plain" }],
+    },
   );
   if (!result.ok) throw new Error(JSON.stringify(result));
   return result;
 }
 
 describe("wrapper page /a/<id>", () => {
+  it("gives a slideshow the arrow keys, but leaves the focus alone for other formats", async () => {
+    for (const [format, focused] of [["slides", true], ["markdown", false], ["html", false]] as const) {
+      const { artifactId } = await create("T", format);
+      const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
+      expect(/<iframe [^>]* allow="focus-without-user-activation" autofocus>/.test(html), format).toBe(focused);
+    }
+  });
+
   it("shows the live version in a sandboxed iframe with a valid token", async () => {
     const artifact = await create();
     const res = await open(`/a/${artifact.artifactId}`, await signedIn(owner));

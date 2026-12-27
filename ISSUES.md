@@ -375,12 +375,12 @@ Not in this milestone: formulas, several sheets, showing Office files, fullscree
 
 Depends on: 26, 27
 
-- [ ] `format: "slides"`, with one `index.md`. A `---` inside a code block doesn't start a slide.
-- [ ] One slide at a time on a computer, with arrow keys, buttons, and a slide number. One scrolling column on a phone.
-- [ ] Arrow keys work inside the wrapper's iframe, or the page shows that it needs a click first
-- [ ] Images fit their slide, and slides with too much text scroll instead of being cut off
-- [ ] Light, dark, and printing one slide per page
-- [ ] Every slide shows if the script doesn't run
+- [x] `format: "slides"`, with one `index.md`. A `---` inside a code block doesn't start a slide.
+- [x] One slide at a time on a computer, with arrow keys, buttons, and a slide number. One scrolling column on a phone.
+- [x] Arrow keys work inside the wrapper's iframe, or the page shows that it needs a click first
+- [x] Images fit their slide, and slides with too much text scroll instead of being cut off
+- [x] Light, dark, and printing one slide per page
+- [x] Every slide shows if the script doesn't run
 
 **Accept when** an agent can turn an outline into a deck with images that reads well on a computer and a phone.
 

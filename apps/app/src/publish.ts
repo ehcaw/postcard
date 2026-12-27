@@ -40,7 +40,7 @@ import { sha256Hex } from "./hash";
 import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
 import { checkSourcePaths, FORMATS, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
-import { checkThemePaths, linkPages, THEME_CSS_PATH, THEME_PATHS } from "./theme";
+import { checkThemePaths, linkPages, SLIDES_FILES, THEME_CSS_PATH, THEME_PATHS } from "./theme";
 import { findUploads, type Upload } from "./uploads";
 import type { User } from "./users";
 
@@ -523,6 +523,9 @@ function render(format: Format, prepared: PreparedFile[], issues: Issue[]): Rend
       issues.push({ path: source, message: `its rendered page is larger than ${MAX_FILE_BYTES} bytes` });
     }
     prepared.push({ path, blob: bytes, contentType, source });
+  }
+  if (format === "slides" && rendered.length > 0) {
+    for (const { path, content, contentType } of SLIDES_FILES) prepared.push({ path, blob: content, contentType });
   }
   return rendered;
 }

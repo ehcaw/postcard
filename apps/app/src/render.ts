@@ -8,13 +8,16 @@ import { ENTRY_PATH, type ManifestEntry } from "@postcard/shared";
 import { init, mdToHtml, type ParseFlags } from "md4w";
 import { escapeHtml } from "./page";
 import type { Issue } from "./publish";
-import { THEME_CSS_PATH } from "./theme";
+import { SLIDES_CSS_PATH, SLIDES_JS_PATH, THEME_CSS_PATH } from "./theme";
 
-export const FORMATS = ["html", "markdown"] as const;
+export const FORMATS = ["html", "markdown", "slides"] as const;
 export type Format = (typeof FORMATS)[number];
 
+/** If pages are made from Markdown. An unknown format, which publish.ts refuses, isn't one of these. */
+const isRendered = (format: Format) => format === "markdown" || format === "slides";
+
 /** The file that an artifact of this format must have. */
-export const sourceEntry = (format: Format) => (format === "markdown" ? "index.md" : ENTRY_PATH);
+export const sourceEntry = (format: Format) => (isRendered(format) ? "index.md" : ENTRY_PATH);
 
 const isSource = (path: string) => path.endsWith(".md");
 const outputPath = (source: string) => source.replace(/\.md$/, ".html");
@@ -28,13 +31,15 @@ export function checkSourcePaths(
   paths: Iterable<string>,
   base: ReadonlyMap<string, ManifestEntry> = new Map(),
 ): Issue[] {
-  if (format !== "markdown") return [];
+  if (!isRendered(format)) return [];
   const issues: Issue[] = [];
   for (const path of new Set(paths)) {
     const source = base.get(path)?.source;
     if (source) issues.push({ path, message: `this file is rendered from ${source}. Change that file instead` });
     else if (/\.html?$/i.test(path)) {
-      issues.push({ path, message: "a markdown artifact can't have its own HTML files. Send a .md file, which can contain HTML" });
+      issues.push({ path, message: `a ${format} artifact can't have its own HTML files. Send a .md file, which can contain HTML` });
+    } else if (format === "slides" && /\.md$/i.test(path) && path !== sourceEntry(format)) {
+      issues.push({ path, message: "a slides artifact has one .md file, index.md. Put every slide in it" });
     } else if (/\.md$/i.test(path) && !isSource(path)) {
       // Otherwise a.md and a.MD would render to the same file.
       issues.push({ path, message: "the extension must be .md, in lowercase" });
@@ -47,14 +52,14 @@ export type RenderedFile = { path: string; content: string; contentType: string;
 
 /** Renders the sources among these files. Adds an issue for each one that can't be rendered. */
 export function renderFiles(format: Format, files: { path: string; bytes: Uint8Array }[], issues: Issue[]): RenderedFile[] {
-  if (format !== "markdown") return [];
+  if (!isRendered(format)) return [];
   const rendered: RenderedFile[] = [];
   for (const { path, bytes } of files) {
     if (!isSource(path)) continue;
-    const body = toHtml(bytes);
+    const body = format === "slides" ? toSlides(bytes) : toHtml(bytes);
     if (body === null) issues.push({ path, message: "this Markdown can't be rendered" });
     else {
-      const content = finishPage(path, body);
+      const content = finishPage(path, body, format === "slides" ? SLIDES_HEAD : "");
       rendered.push({ path: outputPath(path), content, contentType: "text/html; charset=utf-8", source: path });
     }
   }
@@ -76,9 +81,9 @@ function toHtml(markdown: Uint8Array): string | null {
   // In Workers this isn't async, whatever its type says.
   if (!parserReady) init();
   parserReady = true;
-  const hasBom = markdown[0] === 0xef && markdown[1] === 0xbb && markdown[2] === 0xbf;
+  if (markdown[0] === 0xef && markdown[1] === 0xbb && markdown[2] === 0xbf) markdown = markdown.subarray(3);
   try {
-    const html = mdToHtml(hasBom ? markdown.subarray(3) : markdown, { parseFlags: PARSE_FLAGS });
+    const html = mdToHtml(markdown, { parseFlags: PARSE_FLAGS });
     if (!html.includes("\\|")) return html;
     // The parser leaves the backslash in code in a table, where "|" can't be written without one.
     return html.replace(/<t[hd]\b.*?<\/t[hd]>/g, (cell) => cell.replaceAll("\\|", "|"));
@@ -87,6 +92,39 @@ function toHtml(markdown: Uint8Array): string | null {
     parserReady = false; // It stopped halfway, so its memory can't be trusted.
     return null;
   }
+}
+
+const SLIDES_HEAD = `<link rel="stylesheet" href="${SLIDES_CSS_PATH}">\n<script src="${SLIDES_JS_PATH}"></script>\n`;
+
+/**
+ * Stands in for each "---" line while parsing. Markdown would make the text above such a line a heading.
+ * This is a kind of HTML that ends a paragraph or list, and that comes out escaped in code, so the
+ * parser decides what is code. The line break before it ends a table.
+ */
+const BREAK = "\n<?postcard-slide?>";
+const BREAK_IN_CODE = "\n&lt;?postcard-slide?&gt;";
+/** A slide break, or HTML in which "---" isn't one. An element that never ends matches to the end. */
+const BREAKS = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)|<\?postcard-slide\?>/gi;
+
+/** Renders Markdown with a slide after each "---" line. Slides with nothing in them are left out. */
+function toSlides(markdown: Uint8Array): string | null {
+  const source = new TextDecoder().decode(markdown).replace(/^---[ \t]*$/gm, BREAK);
+  const html = toHtml(new TextEncoder().encode(source));
+  if (html === null) return null;
+  const slides: string[] = [];
+  let start = 0;
+  const add = (end: number) => {
+    const slide = html.slice(start, end).replaceAll(BREAK_IN_CODE, "---").replaceAll(BREAK, "---").trim();
+    if (slide) slides.push(`<section>\n${slide}\n</section>\n`);
+  };
+  for (const match of html.matchAll(BREAKS)) {
+    if (!match[0].startsWith("<?")) continue;
+    // The line break before it belongs to the slide, so BREAK is only left where it isn't a break.
+    add(match.index);
+    start = match.index + match[0].length;
+  }
+  add(html.length);
+  return `<main class="slides">\n${slides.join("")}</main>\n`;
 }
 
 /**
@@ -111,9 +149,10 @@ const TAGS = new RegExp(
  * artifact can run the same ones.
  *
  * The output must stay plain elements. `edit` keeps a version's old theme files, so it
- * can't rely on a class that the theme got later.
+ * can't rely on a class that the theme got later. Slides can, because their own CSS and script are
+ * written again each time. `head` links those.
  */
-function finishPage(path: string, html: string): string {
+function finishPage(path: string, html: string, head: string): string {
   let title = "";
   /** The page's body in pieces, and how much of `html` is in them. */
   const body: string[] = [];
@@ -155,7 +194,7 @@ function finishPage(path: string, html: string): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="${up}${THEME_CSS_PATH}">
-<title>${title || escapeHtml(path)}</title>
+${head}<title>${title || escapeHtml(path)}</title>
 </head>
 <body>
 ${body.join("")}</body>

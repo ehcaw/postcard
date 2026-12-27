@@ -1,0 +1,62 @@
+/*
+ * Slideshows, on top of theme.css. A copy is saved into each one when it is rendered.
+ *
+ * One scrolling column by default: on phones, and if slides.js doesn't run.
+ * slides.js adds the class "deck", which shows one slide at a time where there is room.
+ */
+.slides > section { padding-block: 40px; outline: 0; }
+.slides > section:first-child { padding-top: 0; }
+.slides > section + section { border-top: 1px solid var(--s-hairline); }
+.slides > section > :first-child { margin-top: 0; }
+.slides > section > :last-child { margin-bottom: 0; }
+.slides :where(img, video, svg) { max-height: 80vh; }
+.slides-nav { display: none; }
+
+/* --- One at a time: not on phones, also not on their side. slides.js has the same condition. --- */
+@media screen and (min-width: 700px) and (min-height: 420px) {
+  .deck body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; margin: 0; padding: 0; }
+  .deck .slides { flex: 1; min-height: 0; }
+  .deck .slides > section { display: none; }
+  .deck .slides > section.current {
+    display: block; height: 100%; overflow: auto; border: 0;
+    padding: 5vh max(6vw, (100vw - 46em) / 2);
+    align-content: safe center;
+    font-size: clamp(18px, min(2vw, 3.4vh), 36px);
+  }
+  .deck .slides :where(img, video, svg) { max-height: 58vh; }
+  /* A slide with only a picture. */
+  .deck .slides > section > p:only-child > :where(img, video):only-child { display: block; max-height: calc(90vh - 56px); margin: auto; }
+
+  .deck .slides-nav {
+    display: flex; flex: none; align-items: center; gap: 8px; padding: 8px 16px;
+    border-top: 1px solid var(--s-hairline-soft); font-size: 14px; color: var(--s-ink-muted);
+  }
+  .slides-nav [role="status"] { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+  .slides-nav a { margin-left: auto; padding-block: 8px; color: inherit; }
+  .slides-hint { display: none; }
+  /* Without the focus, arrow keys go to the page around this one. */
+  .deck.unfocused .slides-hint { display: inline; }
+}
+@media (hover: none) { .deck.unfocused .slides-hint { display: none; } }
+
+/* --- Text sizes that follow the slide --- */
+@media print, screen and (min-width: 700px) and (min-height: 420px) {
+  .deck .slides :where(h1) { font-size: 2.2em; line-height: 1.1; letter-spacing: -.03em; }
+  .deck .slides :where(h2) { margin-top: 1em; font-size: 1.6em; }
+  .deck .slides :where(h3) { margin-top: 1em; font-size: 1.25em; }
+  .deck .slides :where(h4, h5, h6) { font-size: 1em; }
+  .deck .slides :where(table) { font-size: .8em; }
+  .deck .slides :where(thead th, small, figcaption) { font-size: .85em; }
+  .deck .slides :where(pre) { font-size: .7em; }
+}
+
+/* --- One per page --- */
+@page { size: landscape; }
+@media print {
+  .slides-nav { display: none; }
+  body { max-width: none; padding: 0; }
+  .slides > section { padding: 0; border: 0; font-size: 20px; }
+  .slides > section + section { break-before: page; border: 0; }
+  .slides :where(img, video, svg) { max-height: 60vh; }
+  .slides :where(pre) { white-space: pre-wrap; }
+}
