@@ -1,8 +1,12 @@
 /** The front page, at /. The same for everyone, so it reads no cookies and can be cached. */
+import bridge from "./brand/bridge.svg";
+import logo from "./brand/logo.svg";
 import copyJs from "./landing/copy.js";
 import css from "./landing/landing.css";
-import html from "./landing/landing.html";
+import template from "./landing/landing.html";
 import { hashScript, page } from "./page";
+
+const html = template.replace("{{logo}}", () => logo.trim()).replace("{{bridge}}", () => bridge.trim());
 
 const DESCRIPTION = "Turn your agent's work into a link. Ask for a report, a slideshow or a web page, and Postcard puts it online.";
 
@@ -10,6 +14,7 @@ export async function landingPage(env: Env): Promise<Response> {
   const res = page(env, 200, "Postcard", `${html}<script>${copyJs}</script>`, {
     css,
     description: DESCRIPTION,
+    preview: true,
     scriptHash: await hashScript(copyJs),
   });
   res.headers.delete("x-robots-tag");

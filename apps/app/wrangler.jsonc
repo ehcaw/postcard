@@ -6,8 +6,8 @@
   "compatibility_date": "2026-12-01",
   // The default theme (src/theme) is part of the Worker, which copies it into artifacts.
   "rules": [
-    { "type": "Text", "globs": ["**/*.css", "**/*.txt", "**/*.html", "**/theme/*.js", "**/landing/*.js"] },
-    { "type": "Data", "globs": ["**/*.woff2"] }
+    { "type": "Text", "globs": ["**/*.css", "**/*.txt", "**/*.html", "**/*.svg", "**/theme/*.js", "**/landing/*.js"] },
+    { "type": "Data", "globs": ["**/*.woff2", "**/*.png"] }
   ],
   // The app has one address only. Cookies, sign-in, and Cloudflare Access (if it is put back) all depend on it.
   "workers_dev": false,

@@ -1,23 +1,47 @@
 /** The HTML shell of our own pages. Only the wrapper page and the front page have a script. The look is the artifacts' theme (docs/theme.md). */
-import { wrapperCsp } from "@postcard/shared";
+import { APP_ORIGIN, wrapperCsp } from "@postcard/shared";
+import { BRAND } from "./brand";
 import { FONTS } from "./theme";
 import css from "./theme/theme.css";
 
-/** Outside /a/, so the fonts load for everyone even if Cloudflare Access is put in front of that. */
+/** Both are outside /a/, so they load for everyone even if Cloudflare Access is put in front of that. */
 const FONT_FOLDER = "/_theme/";
+const BRAND_FOLDER = "/_brand/";
 
-/** The font at this path, or null if there is none. */
-export function fontResponse(path: string): Response | null {
-  const name = path.startsWith(FONT_FOLDER) ? path.slice(FONT_FOLDER.length) : "";
-  if (!Object.hasOwn(FONTS, name)) return null;
-  return new Response(FONTS[name], {
+const ASSETS = new Map<string, string | ArrayBuffer>([
+  ...Object.entries(FONTS).map(([name, bytes]) => [FONT_FOLDER + name, bytes] as const),
+  ...Object.entries(BRAND).map(([name, body]) => [BRAND_FOLDER + name, body] as const),
+]);
+const ASSET_TYPES: Record<string, string> = { woff2: "font/woff2", svg: "image/svg+xml", png: "image/png" };
+
+/** The font or brand file at this path, or null if there is none. */
+export function assetResponse(path: string): Response | null {
+  const asset = ASSETS.get(path);
+  if (!asset) return null;
+  return new Response(asset, {
     headers: {
-      "content-type": "font/woff2",
+      "content-type": ASSET_TYPES[path.split(".").pop()!]!,
       "x-content-type-options": "nosniff",
       "cache-control": "public, max-age=604800",
     },
   });
 }
+
+const ICONS = `<link rel="icon" type="image/png" sizes="180x180" href="${BRAND_FOLDER}icon.png">
+<link rel="icon" type="image/svg+xml" sizes="any" href="${BRAND_FOLDER}icon.svg">
+<link rel="apple-touch-icon" href="${BRAND_FOLDER}icon.png">`;
+
+/** What chat apps and social sites show for a link. They need full URLs. */
+const previewTags = (title: string, description = "") => `
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Postcard">
+<meta property="og:title" content="${escapeHtml(title)}">
+<meta property="og:description" content="${escapeHtml(description)}">
+<meta property="og:image" content="${APP_ORIGIN}${BRAND_FOLDER}link-preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A red suspension bridge over blue water, above the Postcard logo.">
+<meta name="twitter:card" content="summary_large_image">`;
 
 const THEME = css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")`);
 
@@ -57,19 +81,22 @@ export type PageOptions = {
   description?: string;
   /** Fixes one mode. Otherwise the page follows the device. */
   mode?: "light" | "dark" | null;
+  /** Adds the link preview picture, with the title and description. */
+  preview?: boolean;
   /** The SHA-256 of the only script in `body`, in base64. */
   scriptHash?: string;
 };
 
 /** `title` is text; `body` is HTML. Search engines are kept out unless the caller removes X-Robots-Tag. */
-export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash, css = STYLE, description }: PageOptions = {}): Response {
+export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash, css = STYLE, description, preview }: PageOptions = {}): Response {
   const html = `<!doctype html>
 <html lang="en"${mode ? ` data-theme="${mode}"` : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>${description ? `
-<meta name="description" content="${escapeHtml(description)}">` : ""}
+<meta name="description" content="${escapeHtml(description)}">` : ""}${preview ? previewTags(title, description) : ""}
+${ICONS}
 <style>
 ${THEME}
 ${css}

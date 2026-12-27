@@ -1,4 +1,4 @@
-/* The front page, on top of theme.css. The picture has its own colors; everything else uses the theme's. */
+/* The front page, on top of theme.css. The picture has its own colors (brand/bridge.svg); everything else uses the theme's. */
 html { scroll-behavior: smooth; }
 body { max-width: 1248px; padding: 0 32px; }
 section { padding-top: clamp(80px, 11vw, 144px); scroll-margin-top: -32px; }
@@ -18,21 +18,10 @@ h2:not(.s-display) { margin: 0 0 12px; font-size: clamp(30px, 4.6vw, 52px); line
 
 /* --- The picture --- */
 .scene {
-  --water: light-dark(#5fa3b8, #17394a);
-  position: relative; overflow: hidden; border-radius: var(--s-radius); background: var(--water);
+  position: relative; overflow: hidden; border-radius: var(--s-radius);
+  background: light-dark(#5fa3b8, #17394a); /* The water in bridge.svg, which ends higher up. */
 }
-.view { position: absolute; top: 0; left: 50%; width: max(100%, 900px); max-width: none; transform: translateX(-50%); }
-.sky { fill: light-dark(#cfe4e6, #101c2b); }
-.sun { fill: light-dark(#fff6d8, #e9e4cf); }
-.far { fill: light-dark(#a3c3c4, #1b3040); }
-.near { fill: light-dark(#6f9a8b, #1c3b3b); }
-.water { fill: var(--water); }
-.bridge { fill: light-dark(#bb4a35, #a3493a); }
-.cable, .hanger { fill: none; stroke: light-dark(#bb4a35, #a3493a); stroke-width: 3; }
-.hanger { stroke-width: 1; }
-.pier { fill: light-dark(#e4ddcb, #56605f); }
-.sail { fill: light-dark(#fffdf5, #c9cdc6); }
-.ripple { fill: none; stroke: light-dark(#8cc0cf, #2b5468); stroke-width: 3; }
+.art { position: absolute; top: 0; left: 50%; width: max(100%, 900px); max-width: none; transform: translateX(-50%); }
 
 .desk { position: relative; display: grid; grid-template-columns: 300px minmax(0, 1fr); align-items: end; padding: clamp(170px, 21vw, 248px) 56px 0; }
 .chat, .window { border-radius: var(--s-radius); background: var(--s-canvas); }

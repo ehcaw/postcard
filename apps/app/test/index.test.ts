@@ -21,6 +21,20 @@ describe("app Worker", () => {
     expect(res.headers.get("content-security-policy")).toContain(`script-src 'sha256-${btoa(String.fromCharCode(...digest))}'`);
   });
 
+  it("serves the tab icon and link preview that its pages name", async () => {
+    const html = await (await exports.default.fetch("https://usepostcard.app/")).text();
+    const preview = /<meta property="og:image" content="([^"]+)">/.exec(html)![1]!;
+    expect(preview).toBe("https://usepostcard.app/_brand/link-preview.png");
+    const icons = [...html.matchAll(/<link rel="(?:icon|apple-touch-icon)"[^>]* href="([^"]+)">/g)].map((m) => m[1]!);
+    expect(icons).toHaveLength(3);
+    for (const path of [...icons, preview]) {
+      const res = await exports.default.fetch(new URL(path, "https://usepostcard.app").href);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe(path.endsWith(".svg") ? "image/svg+xml" : "image/png");
+      expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(100);
+    }
+  });
+
   it("returns 404 for unknown paths", async () => {
     const res = await exports.default.fetch("http://postcard.test/nope");
     expect(res.status).toBe(404);

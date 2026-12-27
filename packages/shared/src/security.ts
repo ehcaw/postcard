@@ -40,6 +40,8 @@ export function wrapperCsp(contentDomain: string, scriptHash?: string): string {
     ...(scriptHash ? [`script-src 'sha256-${scriptHash}'`] : []),
     "style-src 'unsafe-inline'",
     "font-src 'self'",
+    // Browsers count the tab icon as an image.
+    "img-src 'self'",
     `frame-src https://*.${contentDomain} blob: data:`,
     "base-uri 'none'",
     "form-action 'self'",
