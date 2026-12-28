@@ -35,6 +35,13 @@ describe("app Worker", () => {
     }
   });
 
+  it("describes the CLI to AuthKit, with its own address as the client ID", async () => {
+    const url = "https://usepostcard.app/oauth/cli.json"; // Also in packages/cli/src/login.ts.
+    const res = await exports.default.fetch(url);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ client_id: url, redirect_uris: ["http://127.0.0.1/callback"] });
+  });
+
   it("returns 404 for unknown paths", async () => {
     const res = await exports.default.fetch("http://postcard.test/nope");
     expect(res.status).toBe(404);
