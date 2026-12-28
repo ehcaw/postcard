@@ -35,5 +35,15 @@
       "binding": "FILES",
       "bucket_name": "shard-files"
     }
-  ]
+  ],
+  // Erases the files of artifacts deleted 30 days ago (src/purge.ts). Times are UTC.
+  "triggers": { "crons": ["17 4 * * *"] },
+  // Approximate, and counted separately in each Cloudflare location. A namespace_id must be unique in the account.
+  "ratelimits": [
+    { "name": "MCP_LIMIT", "namespace_id": "5001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "LOGIN_LIMIT", "namespace_id": "5002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "REPORT_LIMIT", "namespace_id": "5003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  // Tells the admin about reports. Needs Email Routing (docs/cloudflare-setup.md), or sending fails.
+  "send_email": [{ "name": "EMAIL" }]
 }

@@ -38,16 +38,20 @@ export type Artifact = Access & {
   format: Format;
   liveVersionId: string | null;
   deletedAt: number | null;
+  takenDownAt: number | null;
+  takedownReason: string | null;
 };
 
 /**
  * "no-artifact" also covers one the user can't see, so the answer doesn't reveal that it exists.
- * "not-creator" is only for people who can see it anyway.
+ * "not-creator" and "taken-down" are only for people who can see it, or could before the takedown.
  */
-export type Refusal = "no-artifact" | "not-creator";
-export type Authorized = { ok: true; artifact: Artifact } | { ok: false; error: Refusal };
+export type Refusal = "no-artifact" | "not-creator" | "taken-down";
+/** `reason` is why it was taken down, and only its creator gets it. */
+export type Refused = { ok: false; error: Refusal; reason?: string };
+export type Authorized = { ok: true; artifact: Artifact } | Refused;
 
-/** Loads an artifact if the user may do this with it. A deleted one can only be deleted again. */
+/** Loads an artifact if the user may do this with it. One that is deleted or taken down can only be deleted. */
 export async function authorize(
   db: D1Database,
   user: User | null,
@@ -59,6 +63,7 @@ export async function authorize(
     .prepare(
       `SELECT content_id AS contentId, title, format, created_by AS createdBy, visibility,
               current_version_id AS liveVersionId, deleted_at AS deletedAt,
+              taken_down_at AS takenDownAt, takedown_reason AS takedownReason,
               EXISTS (SELECT 1 FROM grants WHERE artifact_id = artifacts.id AND user_id = ?2) AS hasGrant
        FROM artifacts WHERE id = ?1`,
     )
@@ -69,6 +74,10 @@ export async function authorize(
   const artifact = { ...row, hasGrant: row.hasGrant === 1 };
   const allowed = can(user, action, artifact);
   if (artifact.deletedAt !== null && !(allowed && action === "delete")) return { ok: false, error: "no-artifact" };
+  if (artifact.takenDownAt !== null && action !== "delete" && can(user, "view", artifact)) {
+    const isCreator = user?.id === artifact.createdBy;
+    return { ok: false, error: "taken-down", ...(isCreator && { reason: artifact.takedownReason ?? "" }) };
+  }
   if (allowed) return { ok: true, artifact };
   return { ok: false, error: can(user, "view", artifact) ? "not-creator" : "no-artifact" };
 }

@@ -30,7 +30,7 @@ export async function setVisibility(
     db
       .prepare(
         `UPDATE artifacts SET visibility = ?
-         WHERE id = ? AND deleted_at IS NULL AND visibility IN (${asOpen.map(() => "?").join(", ")})`,
+         WHERE id = ? AND deleted_at IS NULL AND taken_down_at IS NULL AND visibility IN (${asOpen.map(() => "?").join(", ")})`,
       )
       .bind(wanted, artifactId, ...asOpen),
     // The newest call wins, so an older request must not widen it again.
@@ -76,7 +76,7 @@ export async function confirmRequest(db: D1Database, user: User, requestId: stri
     db
       .prepare(
         `UPDATE artifacts SET visibility = ?1
-         WHERE id = ?2 AND deleted_at IS NULL
+         WHERE id = ?2 AND deleted_at IS NULL AND taken_down_at IS NULL
            AND EXISTS (SELECT 1 FROM visibility_requests WHERE id = ?3 AND artifact_id = ?2 AND expires_at > ?4)`,
       )
       .bind(request.to, request.artifactId, requestId, Date.now()),

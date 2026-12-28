@@ -48,6 +48,8 @@ export type ListedArtifact = {
   visibility: Visibility;
   versionId: string;
   createdAt: number;
+  /** Null unless it was taken down. */
+  takedownReason: string | null;
 };
 export type ArtifactPage = { artifacts: ListedArtifact[]; nextCursor: string | null };
 
@@ -67,7 +69,9 @@ export async function listArtifacts(
   // One extra row shows whether there is another page.
   const { results } = await db
     .prepare(
-      `SELECT id, title, format, visibility, current_version_id AS versionId, created_at AS createdAt FROM artifacts
+      `SELECT id, title, format, visibility, current_version_id AS versionId, created_at AS createdAt,
+              CASE WHEN taken_down_at IS NOT NULL THEN COALESCE(takedown_reason, '') END AS takedownReason
+       FROM artifacts
        WHERE created_by = ? AND deleted_at IS NULL AND current_version_id IS NOT NULL
          ${after ? "AND (created_at, id) < (?, ?)" : ""}
        ORDER BY created_at DESC, id DESC LIMIT ?`,

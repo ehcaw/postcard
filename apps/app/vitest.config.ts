@@ -23,6 +23,10 @@ export default defineConfig(async () => {
             DEV_ORIGIN: "",
             TEST_MIGRATIONS: migrations,
           },
+          // Out of the way. The tests for a limit pass a limiter that refuses.
+          ratelimits: Object.fromEntries(
+            ["MCP_LIMIT", "LOGIN_LIMIT", "REPORT_LIMIT"].map((name) => [name, { namespace_id: name, simple: { limit: 100_000, period: 60 as const } }]),
+          ),
         },
       }),
     ],

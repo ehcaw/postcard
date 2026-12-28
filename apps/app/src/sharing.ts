@@ -10,7 +10,8 @@ const MAX_EMAIL_LENGTH = 254;
 export type Sharing = { ok: true; email: string; visibility: Visibility; sharedWith: string[] };
 type SharingError = { ok: false; error: Refusal | "bad-email" };
 
-function parseEmail(text: string): string | null {
+/** The address in its stored form, or null if it isn't one. */
+export function parseEmail(text: string): string | null {
   const email = normalizeEmail(text);
   return email.length <= MAX_EMAIL_LENGTH && EMAIL.test(email) ? email : null;
 }

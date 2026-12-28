@@ -6,6 +6,8 @@ import { handleMcp } from "./mcp";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
 import { assetResponse, message } from "./page";
+import { purgeDeleted } from "./purge";
+import { handleReportRoute } from "./report-page";
 import { handleUpload } from "./uploads";
 import { warmUp } from "./warm-up";
 import { handleArtifactRoute } from "./wrapper";
@@ -44,6 +46,14 @@ export default {
 
     if (url.pathname.startsWith("/confirm/")) return handleConfirmRoute(request, url, env);
 
+    if (url.pathname.startsWith("/report/")) return handleReportRoute(request, url, env);
+
     return json({ error: "not found" }, { status: 404 });
+  },
+
+  /** Once a day (wrangler.jsonc). An error here marks the run as failed in Cloudflare's dashboard. */
+  async scheduled(_controller, env): Promise<void> {
+    const erased = await purgeDeleted(env);
+    if (erased > 0) console.log(`erased the files of ${erased} deleted artifacts`);
   },
 } satisfies ExportedHandler<Env>;

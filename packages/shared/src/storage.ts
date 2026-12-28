@@ -14,6 +14,11 @@ export type Manifest = {
   files: Record<string, ManifestEntry>;
 };
 
+/** Everything of one artifact is under this. The slash matters: "red-fox" is also the start of "red-fox-2". */
+export function artifactPrefix(contentId: string): string {
+  return `c/${contentId}/`;
+}
+
 export function blobKey(contentId: string, hash: string): string {
   return `c/${contentId}/blobs/${hash}`;
 }
@@ -27,7 +32,7 @@ export function uploadKey(uploadId: string): string {
   return `uploads/${uploadId}`;
 }
 
-/** An object here, whatever it contains, means the artifact is deleted and must not be served. */
+/** An object here, whatever it contains, means the artifact is deleted or taken down, and must not be served. */
 export function deletedKey(contentId: string): string {
   return `c/${contentId}/deleted`;
 }

@@ -8,6 +8,7 @@
 import { json } from "@postcard/shared";
 import { verifyJwt } from "./jwt";
 import { appOrigin } from "./origin";
+import { isLimited } from "./rate-limit";
 import { findWorkosUser, signInUser, type User } from "./users";
 import { getUser } from "./workos";
 
@@ -52,6 +53,10 @@ export async function authenticate(request: Request, env: Env): Promise<User | R
     const token = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
     const workosUserId = token ? await checkToken(token, env) : null;
     if (!workosUserId) return unauthorized(env, token !== undefined);
+    // By account, because the servers of one MCP client can share an address.
+    if (await isLimited(env.MCP_LIMIT, workosUserId)) {
+      return json({ error: "too many requests, wait a minute" }, { status: 429, headers: { "retry-after": "60" } });
+    }
 
     const known = await findWorkosUser(env.DB, workosUserId);
     if (known) return known;

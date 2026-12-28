@@ -7,6 +7,7 @@
  */
 import { appOrigin } from "./origin";
 import { escapeHtml, message } from "./page";
+import { isLimited, visitorIp } from "./rate-limit";
 import { cookie, endSession, randomSecret, readCookie, SECRET_PATTERN, sha256, startSession } from "./sessions";
 import { signInUser } from "./users";
 import { authorizeUrl, exchangeCode, logoutUrl } from "./workos";
@@ -20,7 +21,7 @@ const CLEAR_SWITCH = cookie(SWITCH_COOKIE, "", 0);
 const CLEAR_LOGIN = cookie(LOGIN_COOKIE, "", 0);
 
 /** The only pages to return to after signing in. Nothing else, so a link can't use us to send people elsewhere. */
-const RETURN_PATH = /^\/(?:a|confirm)\/[a-z0-9]{20}\/?$/;
+const RETURN_PATH = /^\/(?:a|confirm|report)\/[a-z0-9]{20}\/?$/;
 
 /** Where to sign in and then return to `path`, or null if it isn't a page of ours. */
 export const loginPath = (path: string) =>
@@ -55,6 +56,10 @@ export async function handleAuthRoute(request: Request, url: URL, env: Env): Pro
   try {
     if (!env.WORKOS_CLIENT_ID || !env.WORKOS_API_KEY) throw new Error("WORKOS_CLIENT_ID and WORKOS_API_KEY must be set");
     const route = `${request.method} ${url.pathname}`;
+    const starts = route === "GET /auth/login" || route === "GET /auth/callback";
+    if (starts && (await isLimited(env.LOGIN_LIMIT, visitorIp(request)))) {
+      return message(env, 429, "Too many sign-ins", "Wait a minute, then open the link again.");
+    }
     if (route === "GET /auth/login") return await login(url, env);
     if (route === "GET /auth/callback") return await callback(request, url, env);
     if (route === "POST /auth/logout") return await logout(request, env);

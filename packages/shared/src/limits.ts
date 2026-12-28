@@ -33,17 +33,42 @@ export const MAX_CHANGED_FILES_PER_EDIT = 20;
 /** Most text replacements in one `edit` call. */
 export const MAX_REPLACEMENTS_PER_EDIT = 50;
 
-/** Most versions published per UTC day, across all artifacts. */
-export const MAX_VERSIONS_PER_DAY = 100;
+/** Most versions published per UTC day, by one account. */
+export const MAX_VERSIONS_PER_DAY = 50;
+
+/** Most versions published per UTC day, by all accounts together. */
+export const MAX_VERSIONS_PER_DAY_OVERALL = 200;
+
+/** Most bytes one account can keep in R2. Deleted artifacts count until their files are erased. */
+export const MAX_STORED_BYTES = 500 * MiB;
+
+/** How long the files of a deleted artifact are kept. */
+export const PURGE_AFTER_DAYS = 30;
 
 /** Most uploaded files in one `request_upload`, `create`, or `edit` call. */
 export const MAX_UPLOADS_PER_CALL = 20;
 
-/** Most upload bytes asked for per UTC day, across all accounts. */
-export const MAX_UPLOAD_BYTES_PER_DAY = 200 * MiB;
+/** Most upload bytes asked for per UTC day, by one account. */
+export const MAX_UPLOAD_BYTES_PER_DAY = 100 * MiB;
+
+/** Most upload bytes asked for per UTC day, by all accounts together. */
+export const MAX_UPLOAD_BYTES_PER_DAY_OVERALL = 200 * MiB;
 
 /** Longest artifact title, in characters. */
 export const MAX_TITLE_LENGTH = 200;
 
 /** Longest version note, in characters. */
 export const MAX_NOTE_LENGTH = 200;
+
+/** Longest text in a report, and longest reason for a takedown, in characters. */
+export const MAX_REPORT_LENGTH = 1000;
+export const MAX_TAKEDOWN_REASON_LENGTH = 500;
+
+/** Most reports waiting for the admin, for one artifact. */
+export const MAX_OPEN_REPORTS_PER_ARTIFACT = 20;
+
+/** Most reports per UTC day, for all artifacts together. */
+export const MAX_REPORTS_PER_DAY = 200;
+
+/** Most artifacts per UTC day that the admin gets an email about. */
+export const MAX_REPORT_EMAILS_PER_DAY = 20;

@@ -1,7 +1,7 @@
 /**
  * Publishing, as in DESIGN.md ("Publishing"):
  *
- * 1. Validate paths, sizes, and content types, then check the daily limit.
+ * 1. Validate paths, sizes, and content types, then check the account's limits.
  *    An edit first applies its text replacements to the base version's files.
  *    Sources, such as Markdown and CSV files, are then rendered to HTML files next to them.
  * 2. Write new blobs to R2, copying the uploaded ones, then the manifest.
@@ -9,7 +9,7 @@
  *    only if it still names the base version.
  * 4. If no row changed, return a conflict that names the live version.
  *
- * Expected outcomes (not allowed, invalid input, unknown artifact, conflict, daily limit) are
+ * Expected outcomes (not allowed, invalid input, unknown artifact, conflict, limits) are
  * returned as typed results. R2 or D1 failures throw; the pointer hasn't moved by then.
  */
 import {
@@ -24,7 +24,6 @@ import {
   MAX_TITLE_LENGTH,
   MAX_UPLOADS_PER_CALL,
   MAX_VERSION_BYTES,
-  MAX_VERSIONS_PER_DAY,
   blobKey,
   checkPath,
   manifestKey,
@@ -35,10 +34,10 @@ import {
   type ManifestEntry,
 } from "@postcard/shared";
 import { mustBeText } from "./content-type";
-import { DAY_MS, startOfDay } from "./day";
 import { sha256Hex } from "./hash";
 import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
+import { checkQuota, type DailyLimit, type StorageLimit } from "./quota";
 import { checkSourcePaths, FORMATS, isSource, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
 import { checkThemePaths, FORMAT_FILES, linkPages, THEME_CSS_PATH, THEME_PATHS, THEME_SCRIPT } from "./theme";
 import { findUploads, type Upload } from "./uploads";
@@ -103,10 +102,10 @@ export type PublishResult =
   | { ok: false; error: "invalid"; issues: Issue[] }
   | { ok: false; error: Refusal }
   | { ok: false; error: "conflict"; liveVersionId: string | null }
-  /** Only for a new artifact: the account has no `can_create`. */
+  /** The account has no `can_create`. */
   | { ok: false; error: "cannot-create" }
-  /** `resetsAt` is in milliseconds since the epoch. */
-  | { ok: false; error: "daily-limit"; resetsAt: number };
+  | DailyLimit
+  | StorageLimit;
 
 export type Storage = { DB: D1Database; FILES: R2Bucket };
 
@@ -131,7 +130,8 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
   issues.push(...checkVersion(format, manifest));
   if (issues.length > 0) return invalid(issues);
 
-  const limited = await checkDailyLimit(storage.DB);
+  const bytes = bytesIn(blobs);
+  const limited = await checkQuota(storage.DB, user, bytes);
   if (limited) return limited;
 
   const artifactId = randomId();
@@ -149,8 +149,8 @@ async function create(storage: Storage, user: User, input: CreateInput): Promise
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(artifactId, contentId, user.workspaceId, user.id, input.title.trim(), input.format, versionId, now),
         storage.DB.prepare(
-          `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note) VALUES (?, ?, 1, ?, ?, ?)`,
-        ).bind(versionId, artifactId, user.id, now, note),
+          `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note, bytes) VALUES (?, ?, 1, ?, ?, ?, ?)`,
+        ).bind(versionId, artifactId, user.id, now, note, bytes),
       ]);
     } catch (err) {
       // Another create took the same name between our check and our insert. Our files
@@ -202,6 +202,8 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
 
   const found = await authorize(storage.DB, user, "edit", input.artifactId);
   if (!found.ok) return found;
+  // After an uninvite. Checked second, so it isn't what other people's artifacts answer.
+  if (!user.canCreate) return { ok: false, error: "cannot-create" };
   const { artifact } = found;
   // Cheap early check. The D1 batch below checks again, which is what makes it safe.
   if (artifact.liveVersionId !== input.baseVersionId) {
@@ -234,7 +236,8 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
   issues.push(...checkVersion(artifact.format, manifest));
   if (issues.length > 0) return invalid(issues);
 
-  const limited = await checkDailyLimit(storage.DB);
+  const bytes = bytesIn(blobs);
+  const limited = await checkQuota(storage.DB, user, bytes);
   if (limited) return limited;
 
   const versionId = randomId();
@@ -243,14 +246,14 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
 
   const [inserted, moved] = await storage.DB.batch<{ number: number }>([
     storage.DB.prepare(
-      `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note)
-       SELECT ?1, id, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = ?2), ?3, ?4, ?6
-       FROM artifacts WHERE id = ?2 AND current_version_id = ?5 AND deleted_at IS NULL
+      `INSERT INTO versions (id, artifact_id, number, created_by, created_at, note, bytes)
+       SELECT ?1, id, (SELECT COALESCE(MAX(number), 0) + 1 FROM versions WHERE artifact_id = ?2), ?3, ?4, ?6, ?7
+       FROM artifacts WHERE id = ?2 AND current_version_id = ?5 AND deleted_at IS NULL AND taken_down_at IS NULL
        RETURNING number`,
-    ).bind(versionId, input.artifactId, user.id, Date.now(), input.baseVersionId, note),
+    ).bind(versionId, input.artifactId, user.id, Date.now(), input.baseVersionId, note, bytes),
     storage.DB.prepare(
       `UPDATE artifacts SET current_version_id = ?1
-       WHERE id = ?2 AND current_version_id = ?3 AND deleted_at IS NULL`,
+       WHERE id = ?2 AND current_version_id = ?3 AND deleted_at IS NULL AND taken_down_at IS NULL`,
     ).bind(versionId, input.artifactId, input.baseVersionId),
   ]);
 
@@ -347,23 +350,6 @@ async function applyReplacements(
     if (length > MAX_TEXT_BYTES_PER_CALL) break;
   }
   return files;
-}
-
-// --- Daily limit ---
-
-/**
- * Counts today's versions, deleted artifacts included. Returns null if there is room for one more.
- *
- * Runs before anything is written to R2. Publishes at the same moment can each see the last free
- * place and go slightly over, which is fine: the limit is far below what the free tier allows.
- */
-async function checkDailyLimit(db: D1Database): Promise<PublishResult | null> {
-  const today = startOfDay();
-  const row = await db
-    .prepare("SELECT COUNT(*) AS n FROM versions WHERE created_at >= ?")
-    .bind(today)
-    .first<{ n: number }>();
-  return row!.n < MAX_VERSIONS_PER_DAY ? null : { ok: false, error: "daily-limit", resetsAt: today + DAY_MS };
 }
 
 // --- Validation ---
@@ -559,6 +545,13 @@ async function hashFiles(files: PreparedFile[], manifest: Map<string, ManifestEn
     blobs.set(hash, blob);
   }
   return { manifest, blobs };
+}
+
+/** What writing these adds to R2, not counting the small manifest. */
+function bytesIn(blobs: Map<string, Blob>): number {
+  let total = 0;
+  for (const blob of blobs.values()) total += sizeOf(blob);
+  return total;
 }
 
 /**
