@@ -6,6 +6,7 @@
  * for the creator, the Share popover.
  */
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
+import logo from "./brand/logo.svg";
 import { accountForm, signInLink, switchForm } from "./login";
 import { escapeHtml, hashScript, message, page } from "./page";
 import { authorize, can, type Authorized } from "./permissions";
@@ -24,6 +25,8 @@ function chosenMode(request: Request): "light" | "dark" | null {
 }
 
 const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>`;
+
+const LOGO = `<a class="logo" href="/" aria-label="Postcard" title="Postcard">${logo.trim()}</a>`;
 
 /**
  * For anyone who can't view the artifact. `email` is undefined when signed out.
@@ -86,7 +89,7 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
       env,
       200,
       artifact.title,
-      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${sharing ? SHARE_BUTTON : ""}${MODE_BUTTON}</header>${sharing ? await sharePopover(env.DB, id, artifact.visibility) : ""}
+      `<header>${LOGO}<h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${sharing ? SHARE_BUTTON : ""}${MODE_BUTTON}</header>${sharing ? await sharePopover(env.DB, id, artifact.visibility) : ""}
 <iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${name}${focus}></iframe>
 <script>${script}</script>`,
       { mode, scriptHash: await hashScript(script), connect: sharing },

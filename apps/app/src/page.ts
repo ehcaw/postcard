@@ -48,6 +48,7 @@ const THEME = css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")
 /** What our own pages need on top of the theme. The front page has its own (landing.ts). */
 const STYLE = `body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
 header { display: flex; align-items: center; gap: 4px 24px; padding: 8px 16px; border-bottom: 1px solid var(--s-hairline); }
+header .logo { display: flex; flex: none; margin-right: -12px; color: var(--s-ink); }
 header h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 32px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 header form { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 50%; color: var(--s-ink-muted); }
 header form span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -85,7 +86,8 @@ main form.report textarea { display: block; width: 100%; margin-bottom: 16px; }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
   #share { top: 88px; max-height: calc(100dvh - 104px); }
-  header h1:has(+ form) { flex-basis: 100%; line-height: 24px; }
+  /* The rest of the row, next to the 24px logo and its 12px gap. */
+  header h1:has(+ form) { flex-basis: calc(100% - 36px); line-height: 24px; }
   header form { flex: 1; max-width: 100%; justify-content: space-between; }
 }`;
 
