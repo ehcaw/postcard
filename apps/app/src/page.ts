@@ -55,21 +55,22 @@ header button { flex: none; min-height: 32px; padding: 4px 12px; }
 header .mode { width: 32px; padding: 0; }
 header .report { flex: none; color: var(--s-ink-muted); }
 header form + .report, header form + .share, header .report + .mode, header .share + .mode { margin-left: -12px; }
-#share { position: fixed; inset: 56px 16px auto auto; width: min(320px, 100vw - 32px); max-height: calc(100dvh - 72px); margin: 0; padding: 16px; overflow: auto; border: 1px solid var(--s-hairline); border-radius: var(--s-radius); background: var(--s-canvas); color: var(--s-ink); box-shadow: var(--s-shadow); outline: none; }
-#share form + form { margin-top: 16px; }
+#share { position: fixed; inset: 56px 16px auto auto; width: min(320px, 100vw - 32px); max-height: calc(100dvh - 72px); margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--s-hairline); border-radius: var(--s-radius); background: var(--s-canvas); color: var(--s-ink); box-shadow: var(--s-shadow); outline: none; }
+#share form + form { margin-top: 12px; }
 #share button, #share .add input { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
-#share .add, #share .end { display: flex; gap: 8px; }
-#share .add input { flex: 1; min-width: 0; }
+#share .add, #share .end { display: flex; gap: 12px; }
+#share .add input { flex: 1; min-width: 0; padding-inline: 11px; }
 #share .end { justify-content: space-between; }
 #share ul { max-height: 160px; margin: 0; padding: 0; overflow: auto; list-style: none; }
-#share li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
-#share li + li { margin-top: 8px; }
+#share li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
+#share li + li { margin-top: 12px; }
 #share li span { min-width: 0; overflow-wrap: anywhere; }
 #share li button { flex: none; }
-#share fieldset { margin: 0 0 16px; padding: 0; border: 0; }
-#share legend { padding: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; }
+/* Lines of text have about 4px of empty space above and below, so their gaps are smaller to look like 12px. */
+#share fieldset { margin: -4px 0 8px; padding: 0; border: 0; }
+#share legend { padding: 0 0 4px; font-size: 14px; line-height: 20px; font-weight: 500; }
 #share fieldset label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; line-height: 20px; }
-#share fieldset label + label { margin-top: 8px; }
+#share fieldset label + label { margin-top: 4px; }
 #share fieldset input { margin: 0; }
 #toast { position: fixed; inset: auto 0 24px; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 8px 16px; border: 0; border-radius: var(--s-radius); background: var(--s-ink); color: var(--s-canvas); overflow-wrap: anywhere; }
 iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: light-dark(#fff, var(--s-canvas)); }
