@@ -93,6 +93,12 @@ describe("wrapper page /a/<id>", () => {
     }
   });
 
+  it("shows the logo, linked to the front page", async () => {
+    const { artifactId } = await create();
+    const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
+    expect(html).toMatch(/<header><a class="logo" href="\/" aria-label="Postcard"[^>]*><svg [^]*?<\/svg><\/a><h1>/);
+  });
+
   it("escapes the title", async () => {
     const { artifactId } = await create(`</title><script>alert("x")</script>`);
     const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
