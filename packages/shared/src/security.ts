@@ -30,14 +30,16 @@ export function setContentSecurityHeaders(headers: Headers): Headers {
 /**
  * CSP for our own pages. They have no scripts, except the wrapper page and the front page, which have one each.
  * `scriptHash` is that script's SHA-256 in base64, so no other script can run.
+ * `connect` lets it send requests to our own origin, for the Share popover.
  *
  * Firefox and Safari treat a download of a generated file (a blob: or data: link) as a move of
  * the iframe, so frame-src must allow both. Pages opened that way inherit the artifact's policy.
  */
-export function wrapperCsp(contentDomain: string, scriptHash?: string): string {
+export function wrapperCsp(contentDomain: string, scriptHash?: string, connect = false): string {
   return [
     "default-src 'none'",
     ...(scriptHash ? [`script-src 'sha256-${scriptHash}'`] : []),
+    ...(connect ? ["connect-src 'self'"] : []),
     "style-src 'unsafe-inline'",
     "font-src 'self'",
     // Browsers count the tab icon as an image.

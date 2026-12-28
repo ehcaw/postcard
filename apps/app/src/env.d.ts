@@ -30,6 +30,10 @@ declare module "*/toggle.js" {
   const text: string;
   export default text;
 }
+declare module "*/share.js" {
+  const text: string;
+  export default text;
+}
 declare module "*/copy.js" {
   const text: string;
   export default text;

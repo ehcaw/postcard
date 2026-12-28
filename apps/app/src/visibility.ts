@@ -2,7 +2,7 @@
  * Changing who can open an artifact (DESIGN.md, "Visibility").
  *
  * Narrowing happens at once. Widening only makes a request, which the creator confirms in the
- * browser (confirm.ts). Nothing that MCP can call may reach confirmRequest().
+ * browser (confirm.ts, or the Share popover in share-panel.ts). Nothing that MCP can call may reach confirmRequest().
  */
 import { ID_PATTERN, randomId } from "@postcard/shared";
 import { authorize, VISIBILITIES, type Refusal, type Visibility } from "./permissions";

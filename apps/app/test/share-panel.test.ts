@@ -1,0 +1,133 @@
+import { randomId } from "@postcard/shared";
+import { env, exports } from "cloudflare:workers";
+import { describe, expect, it } from "vitest";
+import { authorize } from "../src/permissions";
+import { publish } from "../src/publish";
+import { grant, newUser, owner, signedIn } from "./users";
+
+const ORIGIN = "https://usepostcard.app";
+
+async function create() {
+  const files = [{ path: "index.html", content: "hi", contentType: "text/html" }];
+  const result = await publish(env, owner, { title: "Plan", format: "html", files });
+  if (!result.ok) throw new Error(result.error);
+  return result.artifactId;
+}
+
+async function send(id: string, fields: Record<string, string>, headers?: Record<string, string>) {
+  const res = await exports.default.fetch(`${ORIGIN}/share/${id}`, {
+    method: "POST",
+    headers: { origin: ORIGIN, ...(headers ?? (await signedIn(owner))) },
+    body: new URLSearchParams(fields),
+  });
+  const text = await res.text();
+  const body = res.headers.get("content-type")?.includes("json") ? (JSON.parse(text) as { note: string; html?: string }) : null;
+  return { status: res.status, note: body?.note, html: body?.html };
+}
+
+const open = async (id: string, headers: Record<string, string>) => {
+  const res = await exports.default.fetch(`${ORIGIN}/a/${id}`, { headers });
+  return { csp: res.headers.get("content-security-policy")!, html: await res.text() };
+};
+const visibilityOf = (id: string) => env.DB.prepare("SELECT visibility FROM artifacts WHERE id = ?").bind(id).first("visibility");
+const grantsOf = async (id: string) =>
+  (await env.DB.prepare("SELECT email FROM grants WHERE artifact_id = ?").bind(id).all()).results.map((row) => row.email);
+
+describe("the Share popover", () => {
+  it("is only on the creator's page", async () => {
+    const id = await create();
+    const friend = await newUser();
+    await grant(id, friend);
+    const mine = await open(id, await signedIn(owner));
+    expect(mine.html).toContain('popovertarget="share"');
+    expect(mine.html).toContain(`${friend.id}@example.com`);
+    expect(mine.html).toContain('value="private" checked');
+    expect(mine.csp).toContain("connect-src 'self'");
+
+    await env.DB.prepare("UPDATE artifacts SET visibility = 'public' WHERE id = ?").bind(id).run();
+    for (const headers of [{}, await signedIn(await newUser()), await signedIn(friend)] as Record<string, string>[]) {
+      const theirs = await open(id, headers);
+      expect(theirs.html).toContain("<iframe");
+      expect(theirs.html).not.toContain("popover");
+      expect(theirs.csp).not.toContain("connect-src");
+    }
+    expect((await open(id, {})).html).not.toContain(friend.id);
+  });
+
+  it("adds and removes people", async () => {
+    const id = await create();
+    const friend = await newUser();
+    const email = `${friend.id}@example.com`;
+    const added = await send(id, { add: ` ${email.toUpperCase()} ` });
+    expect(added).toMatchObject({ status: 200, note: `Added ${email}. Send them the link` });
+    expect(added.html).toContain(`value="${email}"`);
+    expect((await authorize(env.DB, friend, "view", id)).ok).toBe(true);
+
+    const removed = await send(id, { remove: email });
+    expect(removed).toMatchObject({ status: 200, note: `Removed ${email}` });
+    expect(removed.html).not.toContain(email);
+    expect((await authorize(env.DB, friend, "view", id)).ok).toBe(false);
+
+    await send(id, { visibility: "unlisted" });
+    expect((await send(id, { remove: email })).note).toBe(`Removed ${email}. Anyone with the link can still open it.`);
+  });
+
+  it("widens and narrows the visibility at once, and leaves no request behind", async () => {
+    const id = await create();
+    for (const visibility of ["unlisted", "public", "public", "unlisted", "private"]) {
+      const saved = await send(id, { visibility });
+      expect(saved.status).toBe(200);
+      expect(saved.html).toContain(`value="${visibility}" checked`);
+      expect(await visibilityOf(id)).toBe(visibility);
+      expect(await env.DB.prepare("SELECT 1 FROM visibility_requests WHERE artifact_id = ?").bind(id).first()).toBeNull();
+    }
+  });
+
+  it("escapes addresses", async () => {
+    const id = await create();
+    const { html } = await send(id, { add: `a'&b${randomId()}@example.com` });
+    expect(html).toContain("a&#39;&amp;b");
+    expect(html).not.toContain("a'&b");
+  });
+
+  it("refuses bad input", async () => {
+    const id = await create();
+    for (const fields of [{ add: "ada" }, { visibility: "everyone" }, {}] as Record<string, string>[]) {
+      const refused = await send(id, fields);
+      expect(refused.status).toBe(400);
+      expect(refused.html).toBeUndefined();
+    }
+    expect((await send(id, { add: "a".repeat(5000) })).status).toBe(413);
+    expect(await grantsOf(id)).toEqual([]);
+  });
+
+  it("changes nothing for anyone else, or from another site", async () => {
+    const id = await create();
+    const friend = await newUser();
+    await grant(id, friend);
+    const stranger = await signedIn(await newUser());
+    const attempts: [string, Record<string, string>, number][] = [
+      [id, {}, 403],
+      [id, { authorization: "Bearer x" }, 403],
+      [id, await signedIn(friend), 404],
+      [id, stranger, 404],
+      [id, { ...(await signedIn(owner)), origin: "https://humble-dolphin.pointer.ink" }, 403],
+    ];
+    for (const fields of [{ add: "a@example.com" }, { remove: `${friend.id}@example.com` }, { visibility: "public" }] as Record<string, string>[]) {
+      for (const [target, headers, status] of attempts) expect((await send(target, fields, headers)).status).toBe(status);
+      // A private artifact can't be told from a missing one.
+      expect(await send(id, fields, stranger)).toEqual(await send(randomId(), fields, stranger));
+    }
+    expect(await visibilityOf(id)).toBe("private");
+    expect(await grantsOf(id)).toEqual([`${friend.id}@example.com`]);
+  });
+
+  it("does nothing with a taken-down artifact, or a GET", async () => {
+    const id = await create();
+    const res = await exports.default.fetch(`${ORIGIN}/share/${id}`, { headers: await signedIn(owner) });
+    expect(res.status).toBe(405);
+    await env.DB.prepare("UPDATE artifacts SET taken_down_at = 1 WHERE id = ?").bind(id).run();
+    expect((await send(id, { visibility: "public" })).status).toBe(404);
+    expect(await visibilityOf(id)).toBe("private");
+  });
+});
