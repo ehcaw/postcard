@@ -1,4 +1,4 @@
-/** Deleting artifacts (DESIGN.md, "Publishing"). Rows and files are kept, so a mistake can be undone by hand. */
+/** Deleting artifacts (DESIGN.md, "Publishing"). A mistake can be undone by hand until purge.ts erases the files. */
 import { deletedKey } from "@postcard/shared";
 import { authorize, type Refusal } from "./permissions";
 import type { Storage } from "./publish";

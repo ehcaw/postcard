@@ -81,7 +81,7 @@ Three of the 29 loads (beacon, speculation rules, link ping) also failed without
 
 - **Service workers are refused.** One could answer its page's own requests with a page that has no security policy, and so reach any site. The Content Worker returns 403 when the request has the `Service-Worker` header, which browsers add when they fetch a service worker's script. Ordinary workers still work.
 - **WebRTC gap.** A script in an artifact can send data to a server its author chose. The policy that should stop this (`webrtc 'block'`) had no effect in Chrome 159. So "no internet" stops ordinary loading, but not a determined, hostile artifact.
-- **Cookie gap.** Artifacts share the parent domain `pointer.ink`, so one can set a cookie for all of them. It can't read theirs, and we never use cookies on that domain. It could still confuse an artifact that uses cookies, or set so many that requests fail. The fix is to add `pointer.ink` to the [Public Suffix List](https://publicsuffix.org), which browsers use to keep such subdomains apart. Do this before other people can publish.
+- **Cookie gap.** Artifacts share the parent domain `pointer.ink`, so one can set a cookie for all of them. It can't read theirs, and we never use cookies on that domain. It could still confuse an artifact that uses cookies, or set so many that requests fail. We accept this for the closed beta: creators are invited, and a hostile artifact can be taken down. A cookie it planted stays in that browser until it expires or is cleared. The tool description tells agents to save data in `localStorage`, which is separate for each artifact. We don't plan to join the [Public Suffix List](https://publicsuffix.org), the full fix. Look at the gap again before open signup.
 - **New tabs reach other sites by design,** so a link the viewer clicks can carry data out in its URL.
 
 ### Prototype results
@@ -122,13 +122,15 @@ The manifest maps each path to a blob hash, size, and content type. An edit writ
 
 | Table | Main columns | Milestone |
 |---|---|---|
-| `artifacts` | `id`, `content_id`, `workspace_id`, `created_by`, `title`, `format`, `visibility`, `current_version_id`, `deleted_at` | 1 |
-| `versions` | `id`, `artifact_id`, `number`, `created_by`, `created_at`, `note` (milestone 2) | 1 |
-| `users` | `id`, `workos_user_id`, `email`, `workspace_id`, `can_create` | 3 |
+| `artifacts` | `id`, `content_id`, `workspace_id`, `created_by`, `title`, `format`, `visibility`, `current_version_id`, `deleted_at`, `taken_down_at`, `takedown_reason`, `purged_at` (the last three: milestone 5) | 1 |
+| `versions` | `id`, `artifact_id`, `number`, `created_by`, `created_at`, `note` (milestone 2), `bytes` (5) | 1 |
+| `users` | `id`, `workos_user_id`, `email`, `workspace_id`, `can_create`, `is_admin` (5) | 3 |
 | `sessions` | `id_hash`, `user_id`, `workos_session_id`, `expires_at` | 3 |
 | `grants` | `artifact_id`, `email`, `user_id`, `created_at` | 3 |
 | `visibility_requests` | `id`, `artifact_id`, `requested_by`, `visibility`, `expires_at` | 3 |
 | `uploads` | `id`, `user_id`, `size`, `hash`, `created_at`, `expires_at` | 4 |
+| `invites` | `email`, `created_by`, `created_at` | 5 |
+| `reports` | `id`, `artifact_id`, `user_id`, `reason`, `details`, `created_at`, `resolved_at` | 5 |
 
 Milestones 1 and 2 used one fixed workspace and user ID. That user is now the owner's account, [linked by hand](docs/workos-setup.md#8-link-the-owners-account) to their WorkOS user. Tables for workspaces and memberships wait until workspaces can be shared, because until then nothing would read them.
 
@@ -136,16 +138,24 @@ IDs are random, with at least 100 bits, in lowercase letters and numbers. The ex
 
 ## Publishing
 
-1. Validate paths, sizes, and content types, then check the daily limit.
+1. Validate paths, sizes, and content types, then check the account's [limits](#limits).
 2. Write new blobs to R2, then the manifest.
 3. In one D1 batch, insert the version and move `current_version_id`, both only if it still names the base version.
 4. If no row changed, return a conflict that names the live version.
 
-Viewers never see a half-published version, because the pointer moves last. A failed publish can leave unused files in R2, to be cleaned up later. `version_id` is random, so concurrent publishes can't overwrite each other's manifest. `number` is for display, and is always one more than the highest so far, even after a rollback.
+Viewers never see a half-published version, because the pointer moves last. A failed publish can leave unused files in R2. They go when the artifact is [erased](#cleanup), or stay if the artifact was never made. `version_id` is random, so concurrent publishes can't overwrite each other's manifest. `number` is for display, and is always one more than the highest so far, even after a rollback.
 
 **Rollback** only moves `current_version_id`, and only if it still names the base version. It creates no version, so the history doesn't show it. All versions share one browser origin, so an old page may find data that a newer one saved.
 
-**Delete** sets `deleted_at` and then writes the R2 marker. If the marker can't be written, the tool says to call it again, which writes it. Rows and files are kept, so a mistake can be undone by hand. There is no restore tool, and permanent cleanup is decided before the closed beta.
+**Delete** sets `deleted_at` and then writes the R2 marker. If the marker can't be written, the tool says to call it again, which writes it. The files are kept for 30 days, so until then a mistake can be undone by hand. There is no tool for that.
+
+### Cleanup
+
+Once a day, a cron trigger erases the files of artifacts that were deleted more than 30 days ago, up to 100 per run. It deletes everything under `c/<content_id>/`, and then sets `purged_at`. If it fails halfway, the next run tries again.
+
+- **The rows stay,** so an artifact ID or content name is never used again. They still hold the title and version notes.
+- **Artifacts that were taken down are kept,** also if the creator deletes them, in case someone asks about them later.
+- The marker goes too, which is safe: links to the files expire after an hour, and D1 refuses to make new ones.
 
 ### Uploads
 
@@ -163,7 +173,7 @@ Uploads are for images, video, fonts, PDFs, and Office files, which can't be sen
 - **Files are published as they are.** Photos can contain the place they were taken, so the tool description tells the agent to remove that first.
 - **Some agents can't upload.** The agent must be able to run a command and reach `usepostcard.app`. Without that, small images still work as `data:` URIs.
 
-Limits: 20 uploads per call, and 200 MB per UTC day across all accounts, counted from the sizes asked for. An upload published twice is stored twice but counted once. At worst, that and the text limit would fill the free 10 GB in about five weeks.
+Limits: 20 uploads per call, and per UTC day 100 MB per account and 200 MB for all accounts together, counted from the sizes asked for. An upload published twice is stored twice. It counts once here, but twice toward the account's [storage](#limits).
 
 ### Iteration results
 
@@ -192,8 +202,26 @@ In that first minute the URL switched between 200 and 410, because each Worker i
 | `delete` | `id` | `id`, `title`, `deleted` | 2 |
 | `share`, `revoke` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` | 3 |
 | `set_visibility` | `id`, `visibility` | `url`, `visibility` (what it is now), `confirm_url?`, `note` | 3 |
-| `whoami` | none | `email`, `can_create`, `note?` | 4 |
+| `whoami` | none | `email`, `can_create`, `usage?`, `is_admin?`, `note?` | 4 |
 | `request_upload` | `files` (each a `filename` and `size`) | for each: `upload_id`, `upload_url`, `expires_at` | 4 |
+
+### Admin tools
+
+Only the admin's connection lists these, and each checks again who is calling. There is no admin page.
+
+| Tool | Input | Returns |
+|---|---|---|
+| `invite` | `email` | `email`, `status`, `instructions` to pass on |
+| `uninvite` | `email` | `email`, `note` |
+| `list_invites` | none | who can create, and invites that nobody has used |
+| `list_reports` | none | open reports, and artifacts that are taken down |
+| `take_down` | `id`, `reason` | `id`, `title`, `taken_down` |
+| `restore` | `id` | `id`, `title`, `note` |
+| `dismiss_reports` | `id` | `id`, `dismissed` |
+
+`list_reports` returns text that strangers wrote, which could try to instruct the agent. Its description says never to follow it, and `take_down` and `uninvite` are marked as destructive, so clients can ask first. A misled agent could still do damage, which we accept because `restore` and `invite` undo it.
+
+### How the tools work
 
 - Each file has a `path` and either `content` or an `upload_id`.
 - Each edit has a `path`, `old_text`, and `new_text`. `old_text` must match exactly once. `edit` can also add or replace whole `files`, and remove `delete_paths`. All changes apply, or none do. Edits apply in order, so each sees the result of the ones before. A file can't be in both `edits` and `files`.
@@ -217,7 +245,7 @@ WorkOS handles sign-in for both the web and MCP. Until ticket 24, `/mcp` used a 
 Reviewed on 2026-12-25, before Access was removed: the web and MCP logins, sessions, access checks, sharing, and the confirmation page. Nothing blocked going live. We accept these limits:
 
 - Someone deleted or blocked in WorkOS keeps their web session for up to 7 days. To end it sooner, delete their rows in `sessions`.
-- There are no rate limits on sign-in or `/mcp` yet. The daily publishing limit still applies. More limits come in milestone 5.
+- Opening pages and sending files to upload links have no rate limit of their own. Sign-in, `/mcp` and reports do since milestone 5 (see [Limits](#limits)).
 
 ### Sharing results
 
@@ -241,13 +269,13 @@ The test also found that "Switch account" could end on a "Signed out" page with 
 
 - An account is created at the first sign-in, from the web or MCP, and is looked up by its WorkOS user ID. The MCP token holds no email address, so on an account's first call the App Worker asks the WorkOS API for it. Later calls don't need the API.
 - An email address counts only if WorkOS says it is verified.
-- WorkOS sign-up stays open, so that people without an account can view what was sent to them. `create` works only for accounts with `can_create`, which is set by hand in D1 until there are invites.
+- WorkOS sign-up stays open, so that people without an account can view what was sent to them. `create` works only for accounts with `can_create`, which comes from an [invite](#invites).
 
 ### Web login
 
 - Authorization code flow with PKCE. `state` and the code verifier are kept in a short-lived `__Host-` cookie.
 - The session is a random ID in a `__Host-` cookie (`Secure`, `HttpOnly`, `SameSite=Lax`). D1 stores only its hash, so sessions can be ended. They last 7 days.
-- After sign-in the browser returns to the page it came from. Only our own `/a/` and `/confirm/` paths are accepted.
+- After sign-in the browser returns to the page it came from. Only our own `/a/`, `/confirm/` and `/report/` paths are accepted.
 - Signing out ends the session here and at WorkOS.
 - Switching accounts signs out the same way, and then asks for a new sign-in (`max_age=0`) and returns to the page. Without the sign-out, WorkOS could sign the same person straight back in. The return path waits in a short-lived `__Host-` cookie, because WorkOS only returns to registered addresses.
 - Every request that changes something must be a `POST` with our own `Origin`. Our pages therefore use `Referrer-Policy: same-origin`, because with `no-referrer` browsers send `Origin: null`.
@@ -294,6 +322,27 @@ can(user, action, artifact) =
 - Only a web session counts on that page, never an MCP token.
 - Narrowing happens at once, and cancels a waiting request. So does setting the visibility it already has.
 - Private and unlisted pages send `X-Robots-Tag: noindex`, and so does every content file, because its URL expires. For a public artifact, search engines will therefore find little more than its title.
+
+## Closed beta
+
+Added in milestone 5. One account is the admin (`is_admin`), set by the migration. It is only changed by hand.
+
+### Invites
+
+- An invite is for an email address, and lets that person create. Viewing never needs one.
+- If the address has an account, `invite` sets `can_create` at once. Otherwise the invite waits, and is used up when someone first signs in with that verified address, on the web or over MCP.
+- No email is sent. The result has instructions that the admin can pass on.
+- `uninvite` stops creating, editing and uploading. What the person made stays online, and they can still share, roll back and delete it.
+
+### Reports and takedowns
+
+- Every artifact page has a "Report" link, except for its creator. It opens `/report/<id>`, a form with a reason and optional details. No sign-in is needed. If there is one, the form says that the admin will see the email address.
+- Only people who can view an artifact can report it. For everyone else the page answers as `/a/<id>` does.
+- The admin gets an email for an artifact's first open report. It holds the link, but neither the title nor the report, so a stranger can't use it to send messages. If the email fails, the report is still in `list_reports`.
+- At most 20 open reports per artifact are stored, 200 reports a day, and 20 emails a day. When an artifact has 20, further reports are thanked but not stored.
+- **Being the admin gives no right to view private artifacts.** For those, the admin decides from the title and the report.
+- `take_down` sets `taken_down_at` and then writes the same R2 marker as `delete`, so files stop loading within about a minute. The creator sees the reason on the page and in `list`, and can only delete the artifact. Others who could view it see that it was taken down (410). For everyone else it doesn't exist.
+- `take_down` and `dismiss_reports` close all open reports about the artifact. `restore` undoes a takedown, with the visibility and grants it had.
 
 ## Formats
 
@@ -371,7 +420,7 @@ This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms 
 - 5 MB per file and 25 MB per version
 - 1 MB of text per `create` or `edit` call. Other files are [uploaded](#uploads).
 
-Milestone 2 adds stricter ones, to stay inside the free tier:
+Stricter ones, from milestones 2 and 5, keep us inside the free tier:
 
 | Limit | Value | Protects |
 |---|---|---|
@@ -380,9 +429,18 @@ Milestone 2 adds stricter ones, to stay inside the free tier:
 | Added or changed files per `edit`, not counting deleted ones | 20 | R2 calls |
 | Text replacements per `edit` | 50 | CPU time |
 | Text per `edit` | 1 MB, counting the full new size of each changed file | CPU time and storage |
-| Published versions per UTC day | 100, across all artifacts | R2 writes and storage |
+| Published versions per UTC day | 50 per account, 200 for all accounts together | R2 writes and storage |
+| Uploads per UTC day | 100 MB per account, 200 MB for all accounts together | storage |
+| Stored files per account | 500 MB | storage |
 
-The theme's three files don't count. At worst, 100 creates a day of 50 files each is about 162,000 R2 writes a month, out of 1 million free. The same pace at 1 MB each adds about 3 GB a month, out of 10 GB free in total, so storage would run out first. Files left by failed publishes aren't counted. The daily count includes deleted artifacts. Publishes at the same moment can go slightly over it, because it is checked before the files are written. Per-user quotas come in milestone 5.
+The theme's three files don't count. At worst, 200 creates a day of 50 files each is about 324,000 R2 writes a month, out of 1 million free. R2 has 10 GB free in total, so 20 accounts can fill their 500 MB. Look at the bucket's size before inviting more than that.
+
+- The daily count includes deleted artifacts. Storage includes them until their files are [erased](#cleanup), and also counts old versions.
+- `versions.bytes` holds what a version added to R2. Versions from before milestone 5 count as 0, and files left by failed publishes aren't counted.
+- Publishes at the same moment can go slightly over, because the limits are checked before the files are written.
+- `whoami` shows an account what it has used.
+
+**Rate limits** stop loops and floods: 120 MCP calls a minute per account, 30 sign-in steps a minute per IP address, and 5 reports a minute per IP address. Cloudflare counts them roughly, and separately in each of its locations. If the limiter fails, the request goes through. An MCP call is counted after its token is checked, so calls with bad tokens aren't limited.
 
 The target is Cloudflare's free tier, which allows 10 ms of CPU per request. Publishing is the risk, because it parses, hashes, and will later render. If rendering goes over, move it into the viewer's browser or upgrade to the Workers paid plan.
 

@@ -53,6 +53,8 @@ describe.each<[string, "legacy" | { pin: string }]>([
     expect(tools.map((t) => t.name)).toEqual([
       "create", "edit", "request_upload", "list", "read", "list_versions", "rollback", "delete", "share", "revoke", "set_visibility",
       "whoami",
+      // The owner is the admin.
+      "invite", "uninvite", "list_invites", "list_reports", "take_down", "restore", "dismiss_reports",
     ]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
@@ -103,14 +105,14 @@ describe("create errors", () => {
     const day = Date.UTC(2030, 5, 1);
     await env.DB.batch(
       Array.from({ length: MAX_VERSIONS_PER_DAY }, (_, i) =>
-        env.DB.prepare("INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, ?, 'x', ?)")
-          .bind(randomId(), made.id, 100 + i, day),
+        env.DB.prepare("INSERT INTO versions (id, artifact_id, number, created_by, created_at) VALUES (?, ?, ?, ?, ?)")
+          .bind(randomId(), made.id, 100 + i, owner.id, day),
       ),
     );
     vi.spyOn(Date, "now").mockReturnValue(day + 1000);
     const { result } = await call("create", { title: "x", files: [page] });
     await env.DB.prepare("DELETE FROM versions WHERE created_at = ?").bind(day).run();
-    expect(errorText(result)).toMatch(/limit of 100 published versions per day.*resets at 2030-06-02T00:00:00\.000Z/);
+    expect(errorText(result)).toMatch(/This account has reached its limit of 50 published versions per day.*resets at 2030-06-02T00:00:00\.000Z/);
   });
 
   it("stores the note", async () => {

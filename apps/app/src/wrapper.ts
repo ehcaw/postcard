@@ -7,7 +7,8 @@
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
 import { accountForm, signInLink, switchForm } from "./login";
 import { escapeHtml, hashScript, message, page } from "./page";
-import { authorize } from "./permissions";
+import { authorize, type Authorized } from "./permissions";
+import { reportPath } from "./report-page";
 import { findSession, readCookie } from "./sessions";
 import toggleJs from "./theme/toggle.js";
 
@@ -22,10 +23,19 @@ function chosenMode(request: Request): "light" | "dark" | null {
 const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>`;
 
 /**
- * For anyone who can't view the artifact. This knows only the URL and the login, not whether the
- * artifact exists, so a private one can't be told from a missing one. `email` is undefined when signed out.
+ * For anyone who can't view the artifact. `email` is undefined when signed out.
+ *
+ * Unless it was taken down, this uses only the URL and the login, not whether the artifact exists,
+ * so a private one can't be told from a missing one. authorize() says "taken-down" only to people
+ * who could view it before.
  */
-function refused(env: Env, path: string, email: string | undefined): Response {
+export function refusedPage(env: Env, path: string, email: string | undefined, found: Authorized): Response {
+  if (!found.ok && found.error === "taken-down") {
+    // Only the creator gets the reason.
+    const text = found.reason === undefined ? "Postcard's owner took it down." : "Postcard's owner took it down. The reason:";
+    const reason = found.reason ? `<p>${escapeHtml(found.reason)}</p>` : "";
+    return message(env, 410, "This page was taken down", text, reason);
+  }
   if (email === undefined) {
     return message(
       env, 403, "Sign-in needed", "You need to sign in to open this page.", signInLink(path, "Sign in"),
@@ -48,10 +58,11 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
       res.headers.set("allow", "GET, HEAD");
       return res;
     }
+    const id = url.pathname.slice("/a/".length).replace(/\/$/, "");
     const session = await findSession(env.DB, request);
-    const found = await authorize(env.DB, session?.user ?? null, "view", url.pathname.slice("/a/".length).replace(/\/$/, ""));
+    const found = await authorize(env.DB, session?.user ?? null, "view", id);
     if (!found.ok || !found.artifact.liveVersionId) {
-      return refused(env, url.pathname, session?.email);
+      return refusedPage(env, url.pathname, session?.email, found);
     }
 
     const { artifact } = found;
@@ -65,11 +76,12 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     const mode = chosenMode(request);
     // theme.js in the artifact reads the name.
     const name = mode ? ` name="theme-${mode}"` : "";
+    const reportLink = session?.user.id === artifact.createdBy ? "" : `<a class="report" href="${reportPath(id)}">Report</a>`;
     const res = page(
       env,
       200,
       artifact.title,
-      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}${MODE_BUTTON}</header>
+      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${MODE_BUTTON}</header>
 <iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${name}${focus}></iframe>
 <script>${toggleJs}</script>`,
       { mode, scriptHash: await hashScript(toggleJs) },

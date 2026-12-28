@@ -418,3 +418,66 @@ Depends on: 20
 - [x] The error for accounts without `can_create` names the account
 
 **Accept when** tests show that two accounts each see only their own address.
+
+## Milestone 5: Closed beta
+
+**Done when** a few people outside my workspace use it without my help. See [DESIGN.md](DESIGN.md#closed-beta).
+
+- [x] **32.** Add invites
+- [x] **33.** Add quotas and rate limits (after 32)
+- [x] **34.** Add reports (after 32)
+- [x] **35.** Add takedowns (after 34)
+- [x] **36.** Erase deleted artifacts (after 35)
+- [ ] **37.** Prove the milestone (after 32 to 36)
+
+## Milestone 5 details
+
+### 32. Add invites
+
+- [x] D1 migration for the whole milestone, which also makes the owner the admin
+- [x] `invite`, `uninvite` and `list_invites`, only for the admin
+- [x] An invite for an address without an account is used at its first sign-in
+- [x] The error for accounts that can't create says that Postcard is invite-only
+
+**Accept when** tests show that an invited address can create from its first sign-in, and nobody else can.
+
+### 33. Add quotas and rate limits
+
+- [x] Published versions and uploads per day, per account and for all accounts together
+- [x] 500 MB of stored files per account
+- [x] `whoami` shows what the account has used
+- [x] Rate limits on `/mcp`, sign-in and reports
+
+**Accept when** tests show that one account reaching its limit doesn't stop another.
+
+### 34. Add reports
+
+- [x] "Report" link on artifact pages, and a form at `/report/<id>`
+- [x] The same answer for a private artifact as for a missing one
+- [x] An email to the admin for the first open report about an artifact, without anything a stranger wrote
+- [x] `list_reports` and `dismiss_reports`
+
+**Accept when** someone who isn't signed in can report a public artifact, and the admin hears about it.
+
+### 35. Add takedowns
+
+- [x] `take_down` and `restore`
+- [x] The creator sees the reason, and can only delete the artifact
+
+**Accept when** tests show that a taken-down artifact can't be opened, read or changed by anyone.
+
+### 36. Erase deleted artifacts
+
+- [x] Daily job that erases files 30 days after `delete`, and keeps the rows
+- [x] Taken-down artifacts are kept, and a failed run is tried again
+
+**Accept when** tests show that only the files of old deleted artifacts are gone.
+
+### 37. Prove the milestone
+
+- [ ] [Email for reports](docs/cloudflare-setup.md#email-for-reports) set up, and a test report arrives by email
+- [ ] On the live site: report, take down, and restore a throwaway artifact
+- [ ] The daily job shows a successful run in Cloudflare's dashboard
+- [ ] A few people invited, who publish and share something without help
+
+**Accept when** what they got stuck on is written down here as tickets.

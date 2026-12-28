@@ -275,6 +275,18 @@ gh secret set CLOUDFLARE_ACCOUNT_ID
 
 The app deploy never applies D1 migrations. If one is pending it stops before deploying: apply it as in the [README](../README.md), then re-run the workflow.
 
+## Email for reports
+
+The App Worker emails the admin when someone reports an artifact. Cloudflare sends to verified addresses for free. Until this is set up, reports are stored but no email goes out.
+
+1. In the dashboard, open `usepostcard.app`, then **Email > Email Routing**, and turn it on. It adds MX and TXT records. If the domain already receives email somewhere else, stop here, because they would replace that.
+2. Under **Destination addresses**, add the admin's address, and open the link that Cloudflare sends to it.
+3. Check that it is the address of the admin's Postcard account, which `whoami` shows.
+
+To test it, open a public or unlisted artifact while signed out, choose **Report**, and send one. The sender is `reports@usepostcard.app`, so look in spam too.
+
+The rate limits and the daily cleanup need no setup. They come from `apps/app/wrangler.jsonc`. Runs of the cleanup are under the Worker's **Settings > Trigger events**.
+
 ## Rollback
 
 Everything here can be undone in the dashboard: delete the DNS record, the R2 bucket (it must be empty), and the D1 database (`npx wrangler d1 delete shard`). Remove a route or custom domain by deleting it from the config and redeploying, or under **Domains & Routes**.

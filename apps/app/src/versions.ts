@@ -61,7 +61,7 @@ export async function rollback(
   const moved = await db
     .prepare(
       `UPDATE artifacts SET current_version_id = ?1
-       WHERE id = ?2 AND deleted_at IS NULL
+       WHERE id = ?2 AND deleted_at IS NULL AND taken_down_at IS NULL
          AND current_version_id = ?3 AND current_version_id <> ?1
          AND EXISTS (SELECT 1 FROM versions WHERE id = ?1 AND artifact_id = ?2)`,
     )

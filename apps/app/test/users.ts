@@ -15,7 +15,7 @@ export const signedIn = async (user: { id: string }) => ({
 });
 
 export async function newUser({ canCreate = false } = {}): Promise<User> {
-  const user = { id: randomId(), workspaceId: randomId(), canCreate };
+  const user = { id: randomId(), workspaceId: randomId(), canCreate, isAdmin: false };
   await env.DB.prepare(
     "INSERT INTO users (id, workos_user_id, email, workspace_id, can_create, created_at) VALUES (?, ?, ?, ?, ?, 0)",
   )

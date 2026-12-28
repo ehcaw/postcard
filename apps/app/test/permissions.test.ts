@@ -11,7 +11,7 @@ import { setVisibility } from "../src/visibility";
 import { listVersions, rollback } from "../src/versions";
 import { grant, newUser, owner, OWNER_WORKOS_ID } from "./users";
 
-const person = (id: string): User => ({ id, workspaceId: "same-workspace", canCreate: true });
+const person = (id: string): User => ({ id, workspaceId: "same-workspace", canCreate: true, isAdmin: false });
 
 const VISIBILITIES: Visibility[] = ["private", "unlisted", "public"];
 const PEOPLE: [name: string, user: User | null, hasGrant: boolean][] = [
@@ -161,7 +161,7 @@ describe("access in storage", () => {
 
 describe("migration", () => {
   it("makes the fixed user a normal account that can create, and keeps it when it is linked and signs in", async () => {
-    expect(owner).toEqual({ id: "u0000000000000000001", workspaceId: "w0000000000000000001", canCreate: true });
+    expect(owner).toEqual({ id: "u0000000000000000001", workspaceId: "w0000000000000000001", canCreate: true, isAdmin: true });
     const { id } = await artifact();
     expect(await signInUser(env.DB, OWNER_WORKOS_ID, "Owner@example.com")).toEqual(owner);
     expect((await authorize(env.DB, owner, "delete", id)).ok).toBe(true);

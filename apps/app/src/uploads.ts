@@ -13,6 +13,7 @@ import {
   json,
   MAX_FILE_BYTES,
   MAX_UPLOAD_BYTES_PER_DAY,
+  MAX_UPLOAD_BYTES_PER_DAY_OVERALL,
   MAX_UPLOADS_PER_CALL,
   randomId,
   uploadKey,
@@ -35,7 +36,7 @@ export type RequestResult =
   | { ok: true; uploads: RequestedUpload[] }
   | { ok: false; error: "cannot-create" }
   | { ok: false; error: "invalid"; issues: Issue[] }
-  | { ok: false; error: "daily-limit"; bytesLeft: number; resetsAt: number };
+  | { ok: false; error: "daily-limit"; scope: "account" | "everyone"; bytesLeft: number; resetsAt: number };
 
 export async function requestUploads(
   db: D1Database,
@@ -53,26 +54,33 @@ export async function requestUploads(
   const total = files.reduce((sum, file) => sum + file.size, 0);
   // Counts the sizes asked for, so files that are never sent count too. One statement, so
   // requests at the same moment can't go over the limit together.
-  const usedToday = "(SELECT COALESCE(SUM(size), 0) FROM uploads WHERE created_at >= ?1)";
+  const everyone = "(SELECT COALESCE(SUM(size), 0) FROM uploads WHERE created_at >= ?1)";
+  const mine = "(SELECT COALESCE(SUM(size), 0) FROM uploads WHERE created_at >= ?1 AND user_id = ?2)";
   const inserted = await db
     .prepare(
       `INSERT INTO uploads (id, user_id, size, created_at, expires_at)
        SELECT value ->> 'id', ?2, value ->> 'size', ?3, ?4 FROM json_each(?5)
-       WHERE ${usedToday} + ?6 <= ?7`,
+       WHERE ${mine} + ?6 <= ?7 AND ${everyone} + ?6 <= ?8`,
     )
     .bind(
       today, user.id, now, expiresAt,
       JSON.stringify(uploads.map(({ id }, i) => ({ id, size: files[i]!.size }))),
-      total, MAX_UPLOAD_BYTES_PER_DAY,
+      total, MAX_UPLOAD_BYTES_PER_DAY, MAX_UPLOAD_BYTES_PER_DAY_OVERALL,
     )
     .run();
   if (inserted.meta.changes > 0) return { ok: true, uploads };
 
-  const row = await db.prepare(`SELECT ${usedToday} AS used`).bind(today).first<{ used: number }>();
+  const used = await db
+    .prepare(`SELECT ${mine} AS mine, ${everyone} AS everyone`)
+    .bind(today, user.id)
+    .first<{ mine: number; everyone: number }>();
+  const left = MAX_UPLOAD_BYTES_PER_DAY - used!.mine;
+  const leftOverall = MAX_UPLOAD_BYTES_PER_DAY_OVERALL - used!.everyone;
   return {
     ok: false,
     error: "daily-limit",
-    bytesLeft: Math.max(0, MAX_UPLOAD_BYTES_PER_DAY - row!.used),
+    scope: left <= leftOverall ? "account" : "everyone",
+    bytesLeft: Math.max(0, Math.min(left, leftOverall)),
     resetsAt: today + DAY_MS,
   };
 }

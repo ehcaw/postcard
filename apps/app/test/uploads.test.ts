@@ -1,6 +1,7 @@
 import {
   MAX_FILE_BYTES,
   MAX_UPLOAD_BYTES_PER_DAY,
+  MAX_UPLOAD_BYTES_PER_DAY_OVERALL,
   MAX_UPLOADS_PER_CALL,
   blobKey,
   manifestKey,
@@ -138,23 +139,39 @@ describe("requesting uploads", () => {
     }
   });
 
-  it("limits the bytes asked for per UTC day, across all accounts", async () => {
+  it("limits the bytes asked for per UTC day, for each account", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2030, 0, 2, 23) });
-    const other = await newUser({ canCreate: true });
+    const [user, other] = [await newUser({ canCreate: true }), await newUser({ canCreate: true })];
     const most = files(MAX_UPLOADS_PER_CALL, MAX_FILE_BYTES);
     const calls = MAX_UPLOAD_BYTES_PER_DAY / (MAX_UPLOADS_PER_CALL * MAX_FILE_BYTES);
-    for (let i = 0; i < calls - 1; i++) expect(await requestUploads(env.DB, owner, most)).toMatchObject({ ok: true });
-    expect(await requestUploads(env.DB, owner, files(MAX_UPLOADS_PER_CALL, MAX_FILE_BYTES - 1))).toMatchObject({ ok: true });
+    for (let i = 0; i < calls - 1; i++) expect(await requestUploads(env.DB, user, most)).toMatchObject({ ok: true });
+    expect(await requestUploads(env.DB, user, files(MAX_UPLOADS_PER_CALL, MAX_FILE_BYTES - 1))).toMatchObject({ ok: true });
 
     const left = MAX_UPLOADS_PER_CALL;
-    expect(await requestUploads(env.DB, other, files(1, left + 1))).toEqual({
-      ok: false, error: "daily-limit", bytesLeft: left, resetsAt: Date.UTC(2030, 0, 3),
+    expect(await requestUploads(env.DB, user, files(1, left + 1))).toEqual({
+      ok: false, error: "daily-limit", scope: "account", bytesLeft: left, resetsAt: Date.UTC(2030, 0, 3),
     });
-    expect(await requestUploads(env.DB, other, files(1, left))).toMatchObject({ ok: true });
-    expect(await requestUploads(env.DB, other, files(1))).toMatchObject({ ok: false, bytesLeft: 0 });
+    expect(await requestUploads(env.DB, user, files(1, left))).toMatchObject({ ok: true });
+    expect(await requestUploads(env.DB, user, files(1))).toMatchObject({ ok: false, bytesLeft: 0 });
+    expect(await requestUploads(env.DB, other, files(1))).toMatchObject({ ok: true });
 
     vi.setSystemTime(Date.UTC(2030, 0, 3));
-    expect(await requestUploads(env.DB, other, files(1))).toMatchObject({ ok: true });
+    expect(await requestUploads(env.DB, user, files(1))).toMatchObject({ ok: true });
+  });
+
+  it("limits the bytes of all accounts together", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2031, 0, 2) });
+    const most = files(MAX_UPLOADS_PER_CALL, MAX_FILE_BYTES);
+    const total = MAX_UPLOADS_PER_CALL * MAX_FILE_BYTES;
+    for (let used = 0; used < MAX_UPLOAD_BYTES_PER_DAY_OVERALL; ) {
+      const user = await newUser({ canCreate: true });
+      for (let mine = 0; mine < MAX_UPLOAD_BYTES_PER_DAY; mine += total, used += total) {
+        expect(await requestUploads(env.DB, user, most)).toMatchObject({ ok: true });
+      }
+    }
+    expect(await requestUploads(env.DB, await newUser({ canCreate: true }), files(1))).toMatchObject({
+      ok: false, error: "daily-limit", scope: "everyone", bytesLeft: 0,
+    });
   });
 });
 

@@ -386,7 +386,7 @@ describe("daily limit", () => {
     await env.DB.prepare("UPDATE artifacts SET deleted_at = 1 WHERE id = ?").bind(last.artifactId).run();
 
     const before = await snapshot();
-    const refused = { ok: false, error: "daily-limit", resetsAt: midnight };
+    const refused = { ok: false, error: "daily-limit", scope: "account", resetsAt: midnight };
     expect(await publish(storage, owner, { title: "T", format: "html", files: [page("new")] })).toEqual(refused);
     expect(await publish(storage, owner, edit)).toEqual(refused);
     expect(await snapshot()).toEqual(before);

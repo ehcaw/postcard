@@ -53,12 +53,15 @@ header form { display: flex; align-items: center; gap: 12px; min-width: 0; max-w
 header form span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 header button { flex: none; min-height: 32px; padding: 4px 12px; }
 header .mode { width: 32px; padding: 0; }
-header form + .mode { margin-left: -12px; }
+header .report { flex: none; color: var(--s-ink-muted); }
+header form + .report, header form + .mode, header .report + .mode { margin-left: -12px; }
 iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: light-dark(#fff, var(--s-canvas)); }
 main { margin: auto; padding: 24px; width: 100%; max-width: 520px; overflow-wrap: anywhere; }
 main h1 { font-size: 26px; }
 main p { margin: 0 0 16px; color: var(--s-ink-soft); }
 main form { margin-top: 24px; }
+main form.report label:has(input) { display: flex; align-items: baseline; gap: 8px; font-weight: 400; }
+main form.report textarea { display: block; width: 100%; margin-bottom: 16px; }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
   header h1:has(+ form) { flex-basis: 100%; line-height: 24px; }

@@ -17,8 +17,12 @@ import {
   MAX_REPLACEMENTS_PER_EDIT,
   MAX_TEXT_BYTES_PER_CALL,
   MAX_UPLOAD_BYTES_PER_DAY,
+  MAX_UPLOAD_BYTES_PER_DAY_OVERALL,
   MAX_UPLOADS_PER_CALL,
+  MAX_STORED_BYTES,
   MAX_VERSIONS_PER_DAY,
+  MAX_VERSIONS_PER_DAY_OVERALL,
+  PURGE_AFTER_DAYS,
   type ManifestEntry,
 } from "@postcard/shared";
 import * as z from "zod/v4";
@@ -26,10 +30,13 @@ import { confirmUrl } from "./confirm";
 import { textContentType, uploadContentType } from "./content-type";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
+import { registerAdminTools } from "./mcp-admin";
 import { authenticate } from "./mcp-login";
+import { badEmail, failure, guard, noArtifact, success, text } from "./mcp-result";
 import { appOrigin } from "./origin";
 import { VISIBILITIES, type Refusal } from "./permissions";
 import { publish, type Issue, type PublishFile, type TextFile } from "./publish";
+import { findUsage, type DailyLimit, type StorageLimit } from "./quota";
 import { FORMATS } from "./render";
 import { revoke, share, type Sharing } from "./sharing";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
@@ -70,6 +77,7 @@ The format can't be changed later.
 Rules for the files:
 - No internet access. Scripts, styles, fonts, images and fetch calls to other sites are blocked, so CDNs and web fonts don't work. Put everything in the files, inline or separate.
 - Use relative paths between files, such as "css/site.css". Paths starting with "/" don't work.
+- To remember something in the viewer's browser, use localStorage, not cookies. Other artifacts can see and change some cookies.
 - Links to other sites work only if they open in a new tab: <a href="..." target="_blank">. Markdown links do this by themselves.
 - Send text files in content. For photos, video, audio, fonts, PDFs and Office files, call request_upload first, then give each one's upload_id instead of content. If you can't run commands to upload a file, use SVG, or a data: URI for a small image.
 - Link to PDFs and Office files as downloads: <a href="report.pdf" download>. They may not show inside the page.
@@ -162,7 +170,7 @@ const REQUEST_UPLOAD_DESCRIPTION = `Upload files that can't be sent as text, suc
 - Files are published exactly as they are. Photos can contain the place they were taken, so remove that first, for example with exiftool -all= --icc_profile:all -tagsfromfile @ -orientation -o clean.jpg photo.jpg. Make large photos smaller, and convert HEIC to JPEG, because most browsers can't show it.
 - Only upload files that the user wants in the artifact.
 - HTML and Markdown files, and the CSV of a sheet, can't be uploaded. Send them as text.
-- At most ${MAX_UPLOADS_PER_CALL} files per call and 5 MB per file. All accounts together can upload ${MAX_UPLOAD_BYTES_PER_DAY / 1024 / 1024} MB per day.
+- At most ${MAX_UPLOADS_PER_CALL} files per call and 5 MB per file. An account can upload ${MAX_UPLOAD_BYTES_PER_DAY / 1024 / 1024} MB per day.
 - A link works once, for 15 minutes. Keep it secret: whoever has it can send the file. After that, you can use the upload_id for a day, more than once.`;
 
 const requestUploadInput = z.object({
@@ -205,6 +213,7 @@ const listOutput = z.object({
       visibility: z.enum(VISIBILITIES),
       version: z.string().describe("ID of the live version"),
       created_at: z.string(),
+      taken_down: z.string().optional().describe("Only if Postcard's owner took it down: the reason. Nobody can open it"),
     }),
   ),
   next_cursor: z.string().optional(),
@@ -265,7 +274,7 @@ const DELETE_DESCRIPTION = `Delete an artifact, with all its versions. Its link 
 
 Only delete an artifact the user asked to delete. If it isn't clear which one they mean, ask first.
 
-A page that is already open may keep showing for up to an hour. Deleting an artifact again is harmless.`;
+Its files are erased for good after ${PURGE_AFTER_DAYS} days. A page that is already open may keep showing for up to an hour. Deleting an artifact again is harmless.`;
 
 const deleteInput = z.object({
   id: z.string().describe("Artifact ID, or its share link"),
@@ -325,13 +334,25 @@ const setVisibilityOutput = z.object({
   note: z.string().describe("What happened, and what to do next. Tell the user"),
 });
 
-const WHOAMI_DESCRIPTION = `Show which Postcard account this connection is signed in to, and whether it can create artifacts.
+const WHOAMI_DESCRIPTION = `Show which Postcard account this connection is signed in to, whether it can create artifacts, and how much of its limits it has used.
 
 Use it when the user asks which account they are using, or when an artifact they expect is missing: it may belong to another account.`;
 
 const whoamiOutput = z.object({
   email: z.string().nullable().describe("The account's verified email address"),
   can_create: z.boolean().describe("Whether this account may publish artifacts"),
+  is_admin: z.literal(true).optional().describe("Only for Postcard's admin"),
+  usage: z
+    .object({
+      versions_today: z.number().int(),
+      max_versions_per_day: z.number().int(),
+      uploaded_mb_today: z.number(),
+      max_upload_mb_per_day: z.number(),
+      stored_mb: z.number().describe(`Includes deleted artifacts, until ${PURGE_AFTER_DAYS} days after they were deleted`),
+      max_stored_mb: z.number(),
+    })
+    .optional()
+    .describe("Days start at midnight UTC. Only for accounts that can create"),
   note: z.string().optional().describe("Why there is no email address, and what to do. Tell the user"),
 });
 
@@ -500,22 +521,9 @@ export function buildServer(env: Env, user: User): McpServer {
     },
     () => guard("whoami", "Finding the account failed because of a server problem. Try again.", () => whoami(env, user)),
   );
+  if (user.isAdmin) registerAdminTools(server, env, user);
   return server;
 }
-
-/** Logs unexpected errors and hides them. The SDK would send their text to the client. */
-async function guard<T>(tool: string, message: string, run: () => Promise<T>) {
-  try {
-    return await run();
-  } catch (err) {
-    console.error(`${tool} failed`, err);
-    return failure(message);
-  }
-}
-
-const text = (value: string) => ({ type: "text" as const, text: value });
-
-const failure = (message: string) => ({ content: [text(message)], isError: true });
 
 const formatIssue = ({ path, message }: Issue) => (path === undefined ? `- ${message}` : `- ${path}: ${message}`);
 
@@ -565,9 +573,10 @@ async function create(env: Env, user: User, input: z.output<typeof createInput>)
         version: result.versionId,
         warnings: await warningsFor(result.changed),
       };
-      return { content: [text(JSON.stringify(output))], structuredContent: output };
+      return success(output);
     }
-    if (result.error === "daily-limit") return dailyLimitFailure(result.resetsAt);
+    if (result.error === "daily-limit") return dailyLimitFailure(result);
+    if (result.error === "storage-limit") return storageLimitFailure(result);
     if (result.error === "cannot-create") return cannotCreate(env, user);
     if (result.error !== "invalid") throw new Error(`unexpected create result: ${result.error}`);
     issues.push(...result.issues);
@@ -596,18 +605,21 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
   );
   if (result.ok) {
     const output = { url: shareUrl(id), version: result.versionId, warnings: await warningsFor(result.changed) };
-    return { content: [text(JSON.stringify(output))], structuredContent: output };
+    return success(output);
   }
   switch (result.error) {
     case "invalid":
       return invalidFailure(result.issues);
     case "no-artifact":
     case "not-creator":
+    case "taken-down":
       return refused(result.error);
     case "cannot-create":
       return cannotCreate(env, user);
     case "daily-limit":
-      return dailyLimitFailure(result.resetsAt);
+      return dailyLimitFailure(result);
+    case "storage-limit":
+      return storageLimitFailure(result);
     case "conflict":
       return failure(
         `Nothing was published, because base_version isn't the live version. The live version is ${result.liveVersionId}. ` +
@@ -627,7 +639,7 @@ async function requestUpload(env: Env, user: User, input: z.output<typeof reques
         expires_at: new Date(expiresAt).toISOString(),
       })),
     };
-    return { content: [text(JSON.stringify(output))], structuredContent: output };
+    return success(output);
   }
   switch (result.error) {
     case "cannot-create":
@@ -636,7 +648,10 @@ async function requestUpload(env: Env, user: User, input: z.output<typeof reques
       return failure(`No uploads were made. Fix these and try again:\n${result.issues.map(formatIssue).join("\n")}`);
     case "daily-limit":
       return failure(
-        `No uploads were made. All accounts together can upload ${MAX_UPLOAD_BYTES_PER_DAY} bytes per day, and ` +
+        "No uploads were made. " +
+          (result.scope === "account"
+            ? `This account can upload ${MAX_UPLOAD_BYTES_PER_DAY} bytes per day, and `
+            : `All accounts together can upload ${MAX_UPLOAD_BYTES_PER_DAY_OVERALL} bytes per day, and `) +
           `${result.bytesLeft} are left. The limit resets at ${new Date(result.resetsAt).toISOString()}. ` +
           "Until then, use fewer or smaller files.",
       );
@@ -646,9 +661,9 @@ async function requestUpload(env: Env, user: User, input: z.output<typeof reques
 async function cannotCreate(env: Env, user: User) {
   const email = await findEmail(env.DB, user);
   return failure(
-    `Nothing was published. This account${email ? ` (${email})` : ""} isn't allowed to create artifacts: for now, ` +
-      "Postcard's owner turns that on for each account. Trying again won't help, unless the user meant to connect " +
-      "with another account. The account can still read artifacts it has access to.",
+    `Nothing was published. This account${email ? ` (${email})` : ""} can't create or edit artifacts, because ` +
+      "Postcard is invite-only for now. Trying again won't help. The user can ask Postcard's owner to invite " +
+      "this address, or connect with the account that was invited. This account can still read artifacts it has access to.",
   );
 }
 
@@ -657,19 +672,33 @@ async function whoami(env: Env, user: User) {
   const output = {
     email,
     can_create: user.canCreate,
+    ...(user.isAdmin && { is_admin: true as const }),
+    ...(user.canCreate && { usage: await findUsage(env.DB, user) }),
     ...(email === null && {
       note:
         "This account has no email address, because another account has verified the one it had. " +
         "To update it, open any Postcard artifact link in a browser, sign out, and sign in again with this account.",
     }),
   };
-  return { content: [text(JSON.stringify(output))], structuredContent: output };
+  return success(output);
 }
 
-const dailyLimitFailure = (resetsAt: number) =>
+const dailyLimitFailure = ({ scope, resetsAt }: DailyLimit) =>
   failure(
-    `Nothing was published. The limit of ${MAX_VERSIONS_PER_DAY} published versions per day, across all artifacts, ` +
-      `has been reached. It resets at ${new Date(resetsAt).toISOString()}. Trying again before then won't work.`,
+    "Nothing was published. " +
+      (scope === "account"
+        ? `This account has reached its limit of ${MAX_VERSIONS_PER_DAY} published versions per day. `
+        : `All accounts together have reached the limit of ${MAX_VERSIONS_PER_DAY_OVERALL} published versions per day. `) +
+      `It resets at ${new Date(resetsAt).toISOString()}. Trying again before then won't work.`,
+  );
+
+const inMB = (bytes: number) => (bytes / 1024 / 1024).toFixed(1);
+
+const storageLimitFailure = ({ storedBytes, newBytes }: StorageLimit) =>
+  failure(
+    `Nothing was published. This account uses ${inMB(storedBytes)} of its ${inMB(MAX_STORED_BYTES)} MB, and this would add ` +
+      `${inMB(newBytes)} MB. Use smaller files, or ask the user which artifacts to delete. Deleting frees the space after ` +
+      `${PURGE_AFTER_DAYS} days, when the files are erased. Old versions count too.`,
   );
 
 /** The page is already live by now, so a scan that fails must not look like a failed publish. */
@@ -686,7 +715,7 @@ async function list(env: Env, user: User, input: z.output<typeof listInput>) {
   const page = await listArtifacts(env.DB, user, input.cursor);
   if (!page) return failure("That cursor isn't valid. Use next_cursor from the page before, or leave it out.");
   const output = {
-    artifacts: page.artifacts.map(({ id, title, format, visibility, versionId, createdAt }) => ({
+    artifacts: page.artifacts.map(({ id, title, format, visibility, versionId, createdAt, takedownReason }) => ({
       id,
       title,
       url: shareUrl(id),
@@ -694,10 +723,11 @@ async function list(env: Env, user: User, input: z.output<typeof listInput>) {
       visibility,
       version: versionId,
       created_at: new Date(createdAt).toISOString(),
+      ...(takedownReason === null ? {} : { taken_down: takedownReason }),
     })),
     ...(page.nextCursor ? { next_cursor: page.nextCursor } : {}),
   };
-  return { content: [text(JSON.stringify(output))], structuredContent: output };
+  return success(output);
 }
 
 async function read(env: Env, user: User, input: z.output<typeof readInput>) {
@@ -737,12 +767,19 @@ const fileDetails = (path: string, { size, contentType, source }: ManifestEntry)
   ...(source ? { rendered_from: source } : {}),
 });
 
-const noArtifact = () => failure("No artifact has that ID. Use list to find it.");
-
-const refused = (error: Refusal) =>
-  error === "no-artifact"
-    ? noArtifact()
-    : failure("Only the person who created this artifact can do that. You can read its live version.");
+function refused(error: Refusal) {
+  switch (error) {
+    case "no-artifact":
+      return noArtifact();
+    case "not-creator":
+      return failure("Only the person who created this artifact can do that. You can read its live version.");
+    case "taken-down":
+      return failure(
+        "Postcard's owner took this artifact down, so nobody can open or change it. If the user created it, " +
+          "list shows the reason, and delete still works.",
+      );
+  }
+}
 
 async function versionList(env: Env, user: User, input: z.output<typeof listVersionsInput>) {
   const id = parseArtifactId(input.id);
@@ -762,7 +799,7 @@ async function versionList(env: Env, user: User, input: z.output<typeof listVers
     })),
     ...(page.nextCursor ? { next_cursor: page.nextCursor } : {}),
   };
-  return { content: [text(JSON.stringify(output))], structuredContent: output };
+  return success(output);
 }
 
 async function rollBack(env: Env, user: User, input: z.output<typeof rollbackInput>) {
@@ -771,11 +808,12 @@ async function rollBack(env: Env, user: User, input: z.output<typeof rollbackInp
   const result = await rollback(env.DB, user, id, input.version, input.base_version);
   if (result.ok) {
     const output = { version: input.version, url: shareUrl(id) };
-    return { content: [text(JSON.stringify(output))], structuredContent: output };
+    return success(output);
   }
   switch (result.error) {
     case "no-artifact":
     case "not-creator":
+    case "taken-down":
       return refused(result.error);
     case "no-version":
       return failure("Nothing changed. This artifact has no version with that ID. Use list_versions to find it.");
@@ -795,14 +833,12 @@ async function remove(env: Env, user: User, input: z.output<typeof deleteInput>)
   if (!id || !deleted) return noArtifact();
   if (!deleted.ok) return refused(deleted.error);
   const output = { id, title: deleted.title, deleted: true as const };
-  return { content: [text(JSON.stringify(output))], structuredContent: output };
+  return success(output);
 }
-
-const badEmail = () => failure("Nothing changed. That isn't an email address. Give one address, such as ada@example.com.");
 
 function sharingResult(id: string, sharing: Sharing, note: string) {
   const output = { url: shareUrl(id), visibility: sharing.visibility, shared_with: sharing.sharedWith, note };
-  return { content: [text(JSON.stringify(output))], structuredContent: output };
+  return success(output);
 }
 
 async function shareWith(env: Env, user: User, input: z.output<typeof shareInput>) {
@@ -846,5 +882,5 @@ async function changeVisibility(env: Env, user: User, input: z.output<typeof set
         ? "It is private. People it is shared with can still open it. Pages opened before can keep working for up to an hour."
         : `It is ${visibility}. Anyone with the link can open it.`,
   };
-  return { content: [text(JSON.stringify(output))], structuredContent: output };
+  return success(output);
 }

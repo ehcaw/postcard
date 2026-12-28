@@ -92,7 +92,7 @@ claude mcp add --scope user --transport http postcard-local http://localhost:879
 claude mcp login postcard-local
 ```
 
-A new account can't create until it is allowed to. Its row appears after the first call:
+A new account can't create until it is allowed to. On the live site the admin uses the `invite` tool. Locally, set it by hand. The row appears after the first call:
 
 ```sh
 pnpm --filter @postcard/app exec wrangler d1 execute shard --local \

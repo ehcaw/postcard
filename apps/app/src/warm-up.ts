@@ -34,7 +34,7 @@ const MODERN_META = {
 
 /** Answers a tool list and a tool call. Returns the answers. */
 export async function warmUpMcp(): Promise<JSONRPCMessage[]> {
-  const server = buildServer(fakeEnv(), { id: "", workspaceId: "", canCreate: false });
+  const server = buildServer(fakeEnv(), { id: "", workspaceId: "", canCreate: false, isAdmin: false });
   const [client, transport] = InMemoryTransport.createLinkedPair();
   await server.connect(transport);
   const answers: JSONRPCMessage[] = [];

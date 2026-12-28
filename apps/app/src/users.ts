@@ -4,16 +4,19 @@ import { randomId } from "@postcard/shared";
 export type User = {
   id: string;
   workspaceId: string;
-  /** Set by hand in D1 until there are invites. */
+  /** Set by an invite (invites.ts). */
   canCreate: boolean;
+  /** Can invite people and take artifacts down. Only set by hand in D1. */
+  isAdmin: boolean;
 };
 
-export const USER_COLUMNS = "users.id, users.workspace_id, users.can_create";
-export type UserRow = { id: string; workspace_id: string; can_create: number };
+export const USER_COLUMNS = "users.id, users.workspace_id, users.can_create, users.is_admin";
+export type UserRow = { id: string; workspace_id: string; can_create: number; is_admin: number };
 export const toUser = (row: UserRow): User => ({
   id: row.id,
   workspaceId: row.workspace_id,
   canCreate: row.can_create === 1,
+  isAdmin: row.is_admin === 1,
 });
 
 /** The account for a WorkOS user, or null before their first sign-in. */
@@ -35,7 +38,7 @@ export const normalizeEmail = (email: string) => email.trim().replace(/[A-Z]+/g,
 /**
  * The account for a WorkOS user, created at the first sign-in. `email` must be verified. It never
  * decides which account someone gets, because an address can move to another person. It does link
- * the grants that were waiting for this address.
+ * the grants, and use the invite, that were waiting for this address.
  */
 export async function signInUser(db: D1Database, workosUserId: string, email: string): Promise<User> {
   const address = normalizeEmail(email);
@@ -46,9 +49,11 @@ export async function signInUser(db: D1Database, workosUserId: string, email: st
       .bind(address, workosUserId),
     db
       .prepare(
-        `INSERT INTO users (id, workos_user_id, email, workspace_id, created_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (workos_user_id) DO UPDATE SET email = excluded.email
-         RETURNING id, workspace_id, can_create`,
+        `INSERT INTO users (id, workos_user_id, email, workspace_id, can_create, created_at)
+         VALUES (?1, ?2, ?3, ?4, EXISTS (SELECT 1 FROM invites WHERE email = ?3), ?5)
+         ON CONFLICT (workos_user_id) DO UPDATE
+           SET email = excluded.email, can_create = MAX(users.can_create, excluded.can_create)
+         RETURNING id, workspace_id, can_create, is_admin`,
       )
       .bind(randomId(), workosUserId, address, randomId(), Date.now()),
     // Grants that are already linked stay with the person they were linked to.
@@ -58,6 +63,7 @@ export async function signInUser(db: D1Database, workosUserId: string, email: st
          WHERE email = ? AND user_id IS NULL`,
       )
       .bind(workosUserId, address),
+    db.prepare("DELETE FROM invites WHERE email = ?").bind(address),
   ]);
   return toUser(signedIn!.results[0] as UserRow);
 }

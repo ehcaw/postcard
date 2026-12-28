@@ -248,7 +248,13 @@ describe("whoami", () => {
     const [ada, bob] = [newId(), newId()];
     await whoami(ada);
     await env.DB.prepare("UPDATE users SET can_create = 1 WHERE workos_user_id = ?").bind(ada).run();
-    expect(await whoami(ada)).toEqual({ email: `${ada}@example.com`, can_create: true });
+    expect(await whoami(ada)).toEqual({
+      email: `${ada}@example.com`,
+      can_create: true,
+      usage: {
+        versions_today: 0, max_versions_per_day: 50, uploaded_mb_today: 0, max_upload_mb_per_day: 100, stored_mb: 0, max_stored_mb: 500,
+      },
+    });
     expect(await whoami(bob)).toEqual({ email: `${bob}@example.com`, can_create: false });
   });
 
@@ -276,7 +282,7 @@ describe("a second account", () => {
     const before = await env.DB.prepare("SELECT count(*) AS n FROM artifacts").first();
     const { isError, text } = await call(client, "create", { title: "x", files: [page] });
     expect(isError).toBe(true);
-    expect(text).toContain(`This account (${id}@example.com) isn't allowed to create artifacts`);
+    expect(text).toContain(`This account (${id}@example.com) can't create or edit artifacts`);
     expect(await env.DB.prepare("SELECT count(*) AS n FROM artifacts").first()).toEqual(before);
   });
 

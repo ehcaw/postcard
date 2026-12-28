@@ -25,7 +25,9 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **Rendering at publish,** not in the viewer's browser, with a size limit to keep CPU time down.
 - **Uploads go through the App Worker,** with a one-time link, instead of straight to R2 with a presigned URL. The reasons are in [DESIGN.md](DESIGN.md#uploads).
 - **WorkOS for OAuth.**
-- **Closed beta first,** to limit abuse.
+- **Closed beta first,** to limit abuse. Creating needs an invite. Viewing never does.
+- **The beta is managed over MCP,** with extra tools for the admin. No admin page.
+- **Deleted artifacts are erased after 30 days.** Their rows stay, so that links are never used again. Artifacts that were taken down are kept.
 
 ## Proposed (confirm or change)
 
@@ -88,14 +90,21 @@ Tickets 26 to 30 in [ISSUES.md](ISSUES.md#milestone-4-more-formats).
 
 ### 5. Closed beta
 
-- [ ] Invites required to create, but not to view
-- [ ] Quotas and rate limits
-- [ ] Reporting and takedowns
+Tickets 32 to 37 in [ISSUES.md](ISSUES.md#milestone-5-closed-beta).
+
+- [x] Invites required to create, but not to view
+- [x] Quotas and rate limits
+- [x] Reporting and takedowns
+- [ ] A few people use it ([ticket 37](ISSUES.md#37-prove-the-milestone))
 
 **Done when** a few people outside my workspace use it without my help.
+
+## Later
+
+- Share an artifact from its own page, not only over MCP
+- Editable and interactive artifacts. This changes the non-goals above about editing in the browser and runtime features.
 
 ## Open questions
 
 - What happens to private artifacts when their creator leaves a workspace?
-- When are deleted artifacts removed for good? Until this is decided, their files are kept but not served.
 - Do links always show the latest version, or can they be pinned?
