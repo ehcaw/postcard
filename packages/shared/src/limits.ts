@@ -14,9 +14,9 @@ export const MAX_TEXT_BYTES_PER_CALL = 1 * MiB;
 /** Most Markdown (UTF-8 bytes) rendered in one publish call, to limit CPU time. */
 export const MAX_MARKDOWN_BYTES_PER_CALL = 100 * 1024;
 
-/** Largest sheet: rows, not counting the header, and cells. */
-export const MAX_SHEET_ROWS = 5000;
-export const MAX_SHEET_CELLS = 100_000;
+/** Largest sheet: rows, not counting the header, and cells. Limits CPU time. */
+export const MAX_SHEET_ROWS = 2000;
+export const MAX_SHEET_CELLS = 40_000;
 
 /** Longest file path, in characters. */
 export const MAX_PATH_LENGTH = 256;
