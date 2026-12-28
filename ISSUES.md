@@ -483,3 +483,16 @@ Depends on: 20
 - [ ] A few people invited, who publish and share something without help
 
 **Accept when** what they got stuck on is written down here as tickets.
+
+## After the closed beta
+
+### 38. Add the Share popover
+
+Depends on: 22, 23
+
+- [x] Share button in the header of `/a/<id>`, only for the creator
+- [x] Copies the link, and adds and removes people by email address
+- [x] Changes the visibility. Its Save button counts as the confirmation.
+- [x] The artifact doesn't reload
+
+**Accept when** a creator can share a private artifact, and take it back, without an agent.

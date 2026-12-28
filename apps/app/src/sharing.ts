@@ -1,4 +1,4 @@
-/** View-only grants for email addresses, for the `share` and `revoke` MCP tools (DESIGN.md, "Sharing"). */
+/** View-only grants for email addresses, for the `share` and `revoke` MCP tools and the Share popover (DESIGN.md, "Sharing"). */
 import { authorize, type Refusal, type Visibility } from "./permissions";
 import { normalizeEmail, type User } from "./users";
 
@@ -20,6 +20,9 @@ const grantsQuery = (db: D1Database, artifactId: string) =>
   db.prepare("SELECT email FROM grants WHERE artifact_id = ? ORDER BY created_at, email").bind(artifactId);
 
 const toEmails = (result: D1Result | undefined) => (result!.results as { email: string }[]).map((row) => row.email);
+
+/** Every address with a grant, oldest first. The caller has checked access. */
+export const listGrants = async (db: D1Database, artifactId: string) => toEmails(await grantsQuery(db, artifactId).all());
 
 /**
  * Lets the person with this address view the artifact. The grant is linked to their account, or

@@ -101,7 +101,7 @@ Tickets 32 to 37 in [ISSUES.md](ISSUES.md#milestone-5-closed-beta).
 
 ## Later
 
-- Share an artifact from its own page, not only over MCP
+- [x] Share an artifact from its own page, not only over MCP ([ticket 38](ISSUES.md#38-add-the-share-popover))
 - Editable and interactive artifacts. This changes the non-goals above about editing in the browser and runtime features.
 
 ## Open questions

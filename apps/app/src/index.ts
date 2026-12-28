@@ -9,6 +9,7 @@ import { assetResponse, message } from "./page";
 import { purgeDeleted } from "./purge";
 import { handleReportRoute } from "./report-page";
 import { handleUpload } from "./uploads";
+import { handleShareRoute } from "./share-panel";
 import { warmUp } from "./warm-up";
 import { handleArtifactRoute } from "./wrapper";
 
@@ -47,6 +48,8 @@ export default {
     if (url.pathname.startsWith("/confirm/")) return handleConfirmRoute(request, url, env);
 
     if (url.pathname.startsWith("/report/")) return handleReportRoute(request, url, env);
+
+    if (url.pathname.startsWith("/share/")) return handleShareRoute(request, url, env);
 
     return json({ error: "not found" }, { status: 404 });
   },

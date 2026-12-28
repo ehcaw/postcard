@@ -73,7 +73,7 @@ describe("wrapper page /a/<id>", () => {
     }
   });
 
-  it("allows only the light and dark button's script", async () => {
+  it("allows only its own script", async () => {
     const { artifactId } = await create();
     const res = await open(`/a/${artifactId}`, await signedIn(owner));
     const scripts = [...(await res.text()).matchAll(/<script>([^]*?)<\/script>/g)].map((m) => m[1]!);

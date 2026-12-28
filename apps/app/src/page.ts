@@ -54,7 +54,24 @@ header form span { min-width: 0; overflow: hidden; text-overflow: ellipsis; whit
 header button { flex: none; min-height: 32px; padding: 4px 12px; }
 header .mode { width: 32px; padding: 0; }
 header .report { flex: none; color: var(--s-ink-muted); }
-header form + .report, header form + .mode, header .report + .mode { margin-left: -12px; }
+header form + .report, header form + .share, header .report + .mode, header .share + .mode { margin-left: -12px; }
+#share { position: fixed; inset: 56px 16px auto auto; width: min(320px, 100vw - 32px); max-height: calc(100dvh - 72px); margin: 0; padding: 16px; overflow: auto; border: 1px solid var(--s-hairline); border-radius: var(--s-radius); background: var(--s-canvas); color: var(--s-ink); box-shadow: var(--s-shadow); outline: none; }
+#share form + form { margin-top: 16px; }
+#share button, #share .add input { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
+#share .add, #share .end { display: flex; gap: 8px; }
+#share .add input { flex: 1; min-width: 0; }
+#share .end { justify-content: space-between; }
+#share ul { max-height: 160px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+#share li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; }
+#share li + li { margin-top: 8px; }
+#share li span { min-width: 0; overflow-wrap: anywhere; }
+#share li button { flex: none; }
+#share fieldset { margin: 0 0 16px; padding: 0; border: 0; }
+#share legend { padding: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; }
+#share fieldset label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 400; line-height: 20px; }
+#share fieldset label + label { margin-top: 8px; }
+#share fieldset input { margin: 0; }
+#toast { position: fixed; inset: auto 0 24px; width: fit-content; max-width: calc(100vw - 32px); margin: 0 auto; padding: 8px 16px; border: 0; border-radius: var(--s-radius); background: var(--s-ink); color: var(--s-canvas); overflow-wrap: anywhere; }
 iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: light-dark(#fff, var(--s-canvas)); }
 main { margin: auto; padding: 24px; width: 100%; max-width: 520px; overflow-wrap: anywhere; }
 main h1 { font-size: 26px; }
@@ -62,8 +79,11 @@ main p { margin: 0 0 16px; color: var(--s-ink-soft); }
 main form { margin-top: 24px; }
 main form.report label:has(input) { display: flex; align-items: baseline; gap: 8px; font-weight: 400; }
 main form.report textarea { display: block; width: 100%; margin-bottom: 16px; }
+/* Safari on iPhones zooms in on a field with smaller text. */
+@media (pointer: coarse) { #share .add input { font-size: 16px; } }
 @media (max-width: 600px) {
   header { flex-wrap: wrap; }
+  #share { top: 88px; max-height: calc(100dvh - 104px); }
   header h1:has(+ form) { flex-basis: 100%; line-height: 24px; }
   header form { flex: 1; max-width: 100%; justify-content: space-between; }
 }`;
@@ -88,10 +108,12 @@ export type PageOptions = {
   preview?: boolean;
   /** The SHA-256 of the only script in `body`, in base64. */
   scriptHash?: string;
+  /** Lets that script send requests to our own origin. */
+  connect?: boolean;
 };
 
 /** `title` is text; `body` is HTML. Search engines are kept out unless the caller removes X-Robots-Tag. */
-export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash, css = STYLE, description, preview }: PageOptions = {}): Response {
+export function page(env: Env, status: number, title: string, body: string, { mode, scriptHash, connect, css = STYLE, description, preview }: PageOptions = {}): Response {
   const html = `<!doctype html>
 <html lang="en"${mode ? ` data-theme="${mode}"` : ""}>
 <head>
@@ -113,7 +135,7 @@ ${body}
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": wrapperCsp(env.CONTENT_DOMAIN, scriptHash),
+      "content-security-policy": wrapperCsp(env.CONTENT_DOMAIN, scriptHash, connect),
       // Other sites get no referrer. "no-referrer" would make browsers send "Origin: null" with our own forms.
       "referrer-policy": "same-origin",
       "x-content-type-options": "nosniff",

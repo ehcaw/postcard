@@ -51,7 +51,7 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
     frame-ancestors https://usepostcard.app
   ```
 
-- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors. `img-src 'self'` is for the tab icon, served the same way at `/_brand/`. The page's one script, the light and dark button, is allowed by its hash (`script-src 'sha256-…'`). Our other pages allow no scripts.
+- Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors. `img-src 'self'` is for the tab icon, served the same way at `/_brand/`. The page's one script, for the light and dark button and the Share popover, is allowed by its hash (`script-src 'sha256-…'`). Only the creator's page has `connect-src 'self'`, which the popover needs. Our other pages allow no scripts.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
 ### No internet access
@@ -322,6 +322,12 @@ can(user, action, artifact) =
 - Only a web session counts on that page, never an MCP token.
 - Narrowing happens at once, and cancels a waiting request. So does setting the visibility it already has.
 - Private and unlisted pages send `X-Robots-Tag: noindex`, and so does every content file, because its URL expires. For a public artifact, search engines will therefore find little more than its title.
+
+### Share popover
+
+- The creator's own view of `/a/<id>` has a Share button in the header. It copies the link, adds and removes people by email address, and sets the visibility. Nobody else gets the button or the list of addresses.
+- The forms go to `POST /share/<id>` without reloading the artifact. It uses the same functions and access checks as the MCP tools, and like every web request that changes something, needs our own `Origin`.
+- **Save also counts as the confirmation for a wider visibility.** Only a web session works there, never an MCP token, and the artifact can't reach the popover, because it is on another origin. The visibility changes only with Save, not when an option is selected, because arrow keys select options too.
 
 ## Closed beta
 

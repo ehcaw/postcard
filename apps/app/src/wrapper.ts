@@ -2,14 +2,17 @@
  * The page behind a share link, /a/<id> (DESIGN.md, "Viewing an artifact").
  *
  * It signs a fresh token on every load and shows the artifact in a sandboxed
- * iframe on the artifact's own subdomain. Its only script is the light and dark button.
+ * iframe on the artifact's own subdomain. Its only script has the light and dark button and,
+ * for the creator, the Share popover.
  */
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
 import { accountForm, signInLink, switchForm } from "./login";
 import { escapeHtml, hashScript, message, page } from "./page";
-import { authorize, type Authorized } from "./permissions";
+import { authorize, can, type Authorized } from "./permissions";
 import { reportPath } from "./report-page";
 import { findSession, readCookie } from "./sessions";
+import { SHARE_BUTTON, sharePopover } from "./share-panel";
+import shareJs from "./theme/share.js";
 import toggleJs from "./theme/toggle.js";
 
 /** Set by toggle.js, so that the page has the chosen mode from the start. */
@@ -77,14 +80,16 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     // theme.js in the artifact reads the name.
     const name = mode ? ` name="theme-${mode}"` : "";
     const reportLink = session?.user.id === artifact.createdBy ? "" : `<a class="report" href="${reportPath(id)}">Report</a>`;
+    const sharing = can(session?.user ?? null, "share", artifact);
+    const script = sharing ? toggleJs + shareJs : toggleJs;
     const res = page(
       env,
       200,
       artifact.title,
-      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${MODE_BUTTON}</header>
+      `<header><h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${sharing ? SHARE_BUTTON : ""}${MODE_BUTTON}</header>${sharing ? await sharePopover(env.DB, id, artifact.visibility) : ""}
 <iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${name}${focus}></iframe>
-<script>${toggleJs}</script>`,
-      { mode, scriptHash: await hashScript(toggleJs) },
+<script>${script}</script>`,
+      { mode, scriptHash: await hashScript(script), connect: sharing },
     );
     if (artifact.visibility === "public") res.headers.delete("x-robots-tag");
     return res;
