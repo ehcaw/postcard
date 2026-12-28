@@ -64,9 +64,12 @@ describe("the Share popover", () => {
     expect((await authorize(env.DB, friend, "view", id)).ok).toBe(true);
 
     const removed = await send(id, { remove: email });
-    expect(removed.status).toBe(200);
+    expect(removed).toMatchObject({ status: 200, note: `Removed ${email}` });
     expect(removed.html).not.toContain(email);
     expect((await authorize(env.DB, friend, "view", id)).ok).toBe(false);
+
+    await send(id, { visibility: "unlisted" });
+    expect((await send(id, { remove: email })).note).toBe(`Removed ${email}. Anyone with the link can still open it.`);
   });
 
   it("widens and narrows the visibility at once, and leaves no request behind", async () => {

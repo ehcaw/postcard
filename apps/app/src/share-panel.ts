@@ -76,7 +76,8 @@ export async function handleShareRoute(request: Request, url: URL, env: Env): Pr
         return result.error === "bad-email" ? answer(400, "That isn't an email address.") : answer(404, GONE);
       }
       if (add !== null) note = `Added ${result.email}. Send them the link`;
-      else note = result.visibility === "private" ? "Removed" : "Removed. Anyone with the link can still open it.";
+      else if (result.visibility === "private") note = `Removed ${result.email}`;
+      else note = `Removed ${result.email}. Anyone with the link can still open it.`;
     } else {
       const visibility = VISIBILITIES.find((value) => value === wanted);
       if (!visibility) return answer(400, "Choose who can open it.");
