@@ -334,7 +334,7 @@ Firefox isn't tested. Pages with the theme don't depend on what it does with `co
 - **Numbers** can have a sign, `$`, `€`, `£` or `¥`, commas between thousands, and `%`. A column counts as numbers if every cell is one, or is blank, `-` or `n/a`. `007` isn't a number, so codes keep their text order. Other columns sort as text, with 2 before 10, which also puts dates like `2026-01-31` in order.
 - **Sorting** goes from low to high, then high to low, then back to the CSV's order. Rows without a value always go last. The headings only become buttons if the script runs.
 - **The table scrolls inside the window** in both directions, because a header can't stay in view while only the table scrolls sideways.
-- **At most 5,000 rows and 100,000 cells.** Measured on 2026-12-26 in Chromium with its CPU slowed 4 times, like a mid-range phone: 5,000 rows of 8 columns scroll at 60 frames per second. Putting all rows in a new order at once froze the page for 0.6 to 0.7 seconds, nearly all of it layout. So the script adds them in batches of about 4,000 cells: the first ones show after 0.2 to 0.3 seconds, no frame takes longer than that, and all are there after 1 second (3 seconds for 100,000 cells). WebKit on a Mac behaves the same. A real phone isn't tested yet.
+- **At most 2,000 rows and 40,000 cells,** to limit CPU time when publishing (see [CPU time](#cpu-time)). It was 5,000 rows and 100,000 cells until 2026-12-28. Viewing could handle that. Measured on 2026-12-26 in Chromium with its CPU slowed 4 times, like a mid-range phone: 5,000 rows of 8 columns scroll at 60 frames per second. Putting all rows in a new order at once froze the page for 0.6 to 0.7 seconds, nearly all of it layout. So the script adds them in batches of about 4,000 cells: the first ones show after 0.2 to 0.3 seconds, no frame takes longer than that, and all are there after 1 second (3 seconds for 100,000 cells). WebKit on a Mac behaves the same. A real phone isn't tested yet.
 - **Printing** only works well with the CSV or the page itself. Printing the wrapper prints the part on screen.
 
 ### Rendering cost
@@ -364,7 +364,7 @@ This adds to today's publishing time, which is already 6 ms at 100 KB and 18 ms 
 
 **Decision:** render at publish with `md4w`. A parser of our own isn't worth it: starting and parsing take about 6 of the 9.3 ms, and it would have to match all of GitHub's Markdown. Accept at most 100 KB of Markdown per call, lowered from 256 KB after measuring on Cloudflare.
 
-**Sheets** have no limit in bytes besides the one on text. `sheet.ts` is JavaScript, but simple: in fresh Node processes on a Mac (median of 11, 2026-12-26) it took 6 ms for 5,000 rows of 8 columns (375 KB), and 11 ms for 20 columns (490 KB). That is about what 100 KB of Markdown takes, so it should be accepted on Cloudflare too, but it isn't measured there yet: `node scripts/prove/cpu.mjs <token file> 6 sheet`. Cells and rows have no end tags in the page, which HTML allows, and which makes it about a third smaller. The scan for links that won't work is skipped, because cells are only text.
+**Sheets** have no limit in bytes besides the one on text. `sheet.ts` is JavaScript, but simple: in fresh Node processes on a Mac (median of 11, 2026-12-26) it took 6 ms for 5,000 rows of 8 columns (375 KB), and 11 ms for 20 columns (490 KB). That is about what 100 KB of Markdown takes, but on Cloudflare it takes about twice as long as Markdown: see [CPU time](#cpu-time). Cells and rows have no end tags in the page, which HTML allows, and which makes it about a third smaller. The scan for links that won't work is skipped, because cells are only text.
 
 ## Limits
 
@@ -446,9 +446,40 @@ Before the scan for links that won't work was made faster, publishing took 10, 3
 
 All 135 requests succeeded. `wrangler tail` showed only 42 of the 100 for 1 KB files. The size of an upload costs almost nothing when publishing, because its bytes only pass through the Worker. The number of files matters more. The last row is the most files that one `create` can have: it makes more than 70 calls to R2, so the free plan's limit of 50 subrequests doesn't apply to R2.
 
+**Every format at its size limit**, on 2026-12-28 (UTC), with `node scripts/prove/cpu.mjs <token file> 4 limits`:
+
+| Publish | Median | Range |
+| --- | --- | --- |
+| HTML, 1 MB | 38 ms | 29–85 ms |
+| Markdown, 100 KB | 32 ms | 25–39 ms |
+| Slides, 97 KB in about 500 slides | 35 ms | 28–43 ms |
+| Sheet, 5,000 rows of 8 columns (370 KB) | 68 ms | 54–168 ms |
+| Sheet, 100,000 cells: 5,000 rows of 20 columns (438 KB) | 68.5 ms | 65–93 ms |
+
+The sheets were at the limit of that time. All 20 succeeded, four of each. That is too few to compare with the earlier rows: the 1 MB page took 18 ms on 2026-12-24.
+
+**Decision: sheets get at most 2,000 rows and 40,000 cells,** lowered from 5,000 and 100,000, because they took about twice as long as the other formats. The new limit isn't measured on Cloudflare yet.
+
 **Decision: the free tier is enough for now.** Viewing fits in 10 ms, also with the new login, and so does publishing a normal HTML page. A 1 MB page, a page with 50 files, Markdown well over 10 KB, and, before the warm-up, many MCP requests after a quiet spell go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
 **Decision: `edit` keeps its 1 MB limit.** A small edit to a 1 MB file costs about as much as publishing one, and all six test edits succeeded. A lower limit on `edit` alone would allow pages that can be published but not edited. If `exceededCpu` errors show up and we stay on the free tier, lower both limits.
+
+## Format results (ticket 30)
+
+Checked on 2026-12-27 on usepostcard.app, with one private artifact for each format.
+
+| Check | HTML | Markdown | Slides | Sheet |
+| --- | --- | --- | --- | --- |
+| Edited, then rolled back, on the same link | Works | Works | Works | Works |
+| Opened signed out | Refused (403) | Refused (403) | Refused (403) | Refused (403) |
+| Opened signed in, in desktop Chromium | Works | Works | Works | Works |
+| Phone-size window (390 × 844) in Chromium | Not checked | Works | Works | Works |
+
+- **Markdown:** a link to a second page works, and long code scrolls inside its own box.
+- **Slides:** the arrow keys work without clicking the slide first, and so do both buttons. On a phone-size window, the slides are one scrolling column.
+- **Sheets:** amounts sort as numbers, and the CSV downloads. A sheet of 5,000 rows, the old limit, sorts and scrolls to the end with its header in view.
+- **Downloads:** a Word file and a PDF linked from an HTML page downloaded on a computer, identical to the uploaded files.
+- **Not checked yet:** a real iPhone or Android phone, including downloads there.
 
 ## To prove in milestone 1
 

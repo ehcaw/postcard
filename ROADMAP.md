@@ -79,10 +79,10 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 Tickets 26 to 30 in [ISSUES.md](ISSUES.md#milestone-4-more-formats).
 
-- [ ] Markdown
-- [ ] Uploads for images and other assets
-- [ ] Slideshows
-- [ ] Spreadsheets
+- [x] Markdown
+- [x] Uploads for images and other assets
+- [x] Slideshows
+- [x] Spreadsheets
 
 **Done when** I can send each format and it looks good on a phone.
 

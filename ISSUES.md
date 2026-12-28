@@ -329,8 +329,8 @@ Depends on: 24
 
 - [x] **26.** Add rendering and the Markdown format
 - [x] **27.** Add uploads
-- [ ] **28.** Add slideshows (after 26, 27)
-- [ ] **29.** Add spreadsheets (after 26)
+- [x] **28.** Add slideshows (after 26, 27)
+- [x] **29.** Add spreadsheets (after 26)
 - [ ] **30.** Prove the milestone (after 27, 28, 29)
 - [x] **31.** Add `whoami` (after 20)
 
@@ -394,7 +394,7 @@ Depends on: 26
 - [x] The header stays in view, and wide tables scroll sideways, also on a phone
 - [x] Sorting by column, both ways, usable with a keyboard. Numbers sort as numbers, and `2026-01-31` dates in order.
 - [x] A link that downloads the CSV
-- [x] At most 5,000 rows, changed if a phone can't handle that or can handle more
+- [x] At most 5,000 rows, changed if a phone can't handle that or can handle more (later lowered to 2,000 in ticket 30, for CPU time)
 
 **Accept when** an agent can publish a CSV and change one cell, and a 5,000-row sheet scrolls and sorts smoothly on a phone.
 
@@ -403,9 +403,11 @@ Depends on: 26
 Depends on: 27, 28, 29
 
 - [ ] Each format sent as a private link and opened on a real iPhone, and an Android phone if there is one
-- [ ] Each format revised and rolled back on one link
-- [ ] An Office file and a PDF downloaded from a page, on a computer and a phone. Browsers may refuse to show a PDF inside the sandboxed iframe, so pages should link to it as a download.
-- [ ] CPU time for publishing each format at its size limit
+- [x] Each format revised and rolled back on one link
+- [x] An Office file and a PDF downloaded from a page on a computer. Browsers may refuse to show a PDF inside the sandboxed iframe, so pages should link to it as a download.
+- [ ] The same two downloads on a phone
+- [x] CPU time for publishing each format at its size limit
+- [x] Limits on sheets lowered to 2,000 rows and 40,000 cells, because the old ones took about 68 ms
 
 **Accept when** the results are in DESIGN.md, and any limit that proves too loose for the free tier is lowered.
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // Measures CPU time on Cloudflare for publishing 10 KB, 100 KB, and 1 MB, or for
 // small edits to a 1 MB page, or for Markdown of 10, 50, and 100 KB, or for sheets
-// of 500 and 5,000 rows, or for uploads
+// of 500 and 2,000 rows, or for uploads
 // (DESIGN.md, "CPU time").
 //
-//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|sheet|upload]
+//   node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|sheet|upload|limits]
 //
 // The token file holds an OAuth access token for /mcp, from an account that can
 // create. Access tokens last about 5 minutes, so the file is read again for every call:
@@ -18,14 +18,16 @@
 // "upload" sends 25 MB in five files per run and publishes them, then publishes 20 small
 // uploads next to 30 text files, which makes the most calls to R2 and D1 that a create can.
 // Uploads are limited to 200 MB a day, so use at most 7 runs.
+//
+// "limits" publishes every format at its size limit: five publishes per run.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const [tokenFile, runs = "6", mode = "create"] = process.argv.slice(2);
-if (!tokenFile || !["create", "edit", "markdown", "sheet", "upload"].includes(mode)) {
-  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|sheet|upload]");
+if (!tokenFile || !["create", "edit", "markdown", "sheet", "upload", "limits"].includes(mode)) {
+  console.error("usage: node scripts/prove/cpu.mjs <token file> [runs per size] [create|edit|markdown|sheet|upload|limits]");
   process.exit(1);
 }
 const readToken = () => readFileSync(tokenFile, "utf8").trim();
@@ -62,7 +64,7 @@ function markdownOf(bytes) {
   return parts.join("");
 }
 
-const SHEET_SIZES = { "500 rows": 500, "5000 rows": 5000 };
+const SHEET_SIZES = { "500 rows": 500, "2000 rows": 2000 };
 
 /** A plausible sheet: numbers, dates, and text, some of it in quotes. */
 const sheetOf = (rows) =>
@@ -70,6 +72,28 @@ const sheetOf = (rows) =>
   Array.from({ length: rows }, (_, i) =>
     `${i + 1},"Item ${i % 90}, ""large""",2026-01-${10 + (i % 20)},${(Math.random() * 9000).toFixed(2)},${i % 100}%,SKU-${i * 7},Paris,note ${i}`,
   ).join("\n");
+
+/** The most cells a sheet can have: 2,000 rows of 20 columns, counting the header as one of them. */
+const widestSheet = () =>
+  Array.from({ length: 2000 }, (_, i) =>
+    Array.from({ length: 20 }, (_, c) => (i === 0 ? `Col ${c}` : c % 2 ? (i * c) % 9973 : `v${i % 97}`)).join(","),
+  ).join("\n");
+
+/** Markdown with a slide for each part. */
+const slidesOf = (bytes) => markdownOf(bytes - 8 * KB).replaceAll("\n## ", "\n---\n\n## ");
+
+const LIMITS = {
+  "HTML 1 MB": () => ["html", "index.html", pageOf(1023 * KB)],
+  "Markdown 100 KB": () => ["markdown", "index.md", markdownOf(100 * KB)],
+  "slides 100 KB": () => ["slides", "index.md", slidesOf(100 * KB)],
+  "sheet 2000x8": () => ["sheet", "index.csv", sheetOf(2000)],
+  "sheet 2000x20": () => ["sheet", "index.csv", widestSheet()],
+};
+
+const createAtLimit = (probe, label, source) => {
+  const [format, path, content] = source();
+  return callTool(probe, "create", { title: `CPU test ${label}`, format, files: [{ path, content }] });
+};
 
 /** Calls one MCP tool. `probe` is a query string that finds the call again in the tail. */
 async function callTool(probe, name, args) {
@@ -168,10 +192,10 @@ try {
       })) });
     }
   } else if (mode !== "edit") {
-    const [send, sizes] = { create: [create, SIZES], markdown: [createMarkdown, MARKDOWN_SIZES], sheet: [createSheet, SHEET_SIZES] }[mode];
+    const [send, sizes] = { create: [create, SIZES], markdown: [createMarkdown, MARKDOWN_SIZES], sheet: [createSheet, SHEET_SIZES], limits: [createAtLimit, LIMITS] }[mode];
     for (let run = 0; run < Number(runs); run++) {
       for (const [label, bytes] of Object.entries(sizes)) {
-        sent.push({ label, ...(await send(`/mcp?cpu=${label.replace(" ", "")}-${run}`, label, bytes)) });
+        sent.push({ label, ...(await send(`/mcp?cpu=${label.replaceAll(" ", "")}-${run}`, label, bytes)) });
       }
     }
   } else {

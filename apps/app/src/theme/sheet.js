@@ -28,7 +28,7 @@
   }
 
   /**
-   * Shows the rows in this order, some in each frame. All at once, 5,000 rows would freeze a phone
+   * Shows the rows in this order, some in each frame. All at once, thousands of rows would freeze a phone
    * for more than half a second. The browser spends that on layout, not on sorting.
    */
   const CELLS_PER_FRAME = 4000;
