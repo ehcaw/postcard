@@ -24,7 +24,7 @@ function chosenMode(request: Request): "light" | "dark" | null {
   return mode === "light" || mode === "dark" ? mode : null;
 }
 
-const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg></button>`;
+const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.86 7 7.93s-3.06 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>`;
 
 const LOGO = `<a class="logo" href="/" aria-label="Postcard" title="Postcard">${logo.trim()}</a>`;
 

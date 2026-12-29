@@ -8,6 +8,11 @@
  * only on seek and at scene changes (DESIGN.md, "Animations").
  */
 (() => {
+  // Material Icons SkipPrevious, PlayArrow, Pause and SkipNext (Apache 2.0).
+  const PREVIOUS_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" fill="currentColor"/></svg>`;
+  const PLAY_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>`;
+  const PAUSE_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" fill="currentColor"/></svg>`;
+  const NEXT_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" fill="currentColor"/></svg>`;
   const root = document.documentElement;
   root.classList.add("player");
 
@@ -119,7 +124,7 @@
     scrub.value = String(Math.round(state.time * 100) / 100);
     scrub.setAttribute("aria-valuetext", `${state.time.toFixed(1)} seconds of ${total.toFixed(1)}`);
     timeEl.textContent = `${fmt(state.time)} / ${fmt(total)}`;
-    playButton.textContent = state.playing ? "Pause" : "Play";
+    playButton.innerHTML = state.playing ? PAUSE_ICON : PLAY_ICON;
     playButton.setAttribute("aria-label", state.playing ? "Pause" : "Play");
     previous.disabled = state.scene <= 0;
     next.disabled = state.scene >= scenes.length - 1;
@@ -257,9 +262,9 @@
     nav.className = "player-controls";
     nav.setAttribute("aria-label", "Animation");
     nav.innerHTML =
-      `<button type="button" class="prev" aria-label="Previous scene">←</button>` +
-      `<button type="button" class="play" aria-label="Play">Play</button>` +
-      `<button type="button" class="next" aria-label="Next scene">→</button>` +
+      `<button type="button" class="prev" aria-label="Previous scene">${PREVIOUS_ICON}</button>` +
+      `<button type="button" class="play" aria-label="Play">${PLAY_ICON}</button>` +
+      `<button type="button" class="next" aria-label="Next scene">${NEXT_ICON}</button>` +
       `<input type="range" class="scrub" role="slider" aria-label="Time" min="0" max="${total}" step="0.01" value="0">` +
       `<output class="time"></output>` +
       `<span class="animation-hint">Click the animation to use the keys</span>`;
