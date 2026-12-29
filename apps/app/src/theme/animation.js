@@ -25,6 +25,8 @@
   let raf = 0;
   let printState = null;
   let printCancelled = [];
+  // Offsets of CSS animations made late, by element, pseudo-element and name, kept over printing.
+  let printOffsets = new Map();
 
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const fmt = (seconds) => {
@@ -53,7 +55,7 @@
       if (known.has(anim)) continue;
       const target = anim.effect?.target;
       if (!(target instanceof Element)) continue;
-      const sceneEl = target.closest?.(".scene");
+      const sceneEl = target.closest?.(".scenes > .scene");
       const scene = scenes.indexOf(sceneEl);
       if (scene < 0) continue;
       let offset = offsets.get(anim) ?? 0;
@@ -189,21 +191,49 @@
     if (playing) play();
   }
 
-  /** A link ending in #3 opens at scene 3, and one ending in #t=12 at 12 seconds. */
+  /** The scene holding the element with this id (a heading, say), or -1. */
+  function sceneOfId(hash) {
+    let id = hash;
+    try {
+      id = decodeURIComponent(id);
+    } catch {} // Not encoded properly, so use it as it is.
+    const sceneEl = id ? document.getElementById(id)?.closest(".scenes > .scene") : null;
+    return sceneEl ? scenes.indexOf(sceneEl) : -1;
+  }
+
+  /** A scene is fitted to the stage, so nothing in it should scroll, as a link to an element would. */
+  function resetScroll() {
+    for (const el of [document.scrollingElement, scenesEl.parentElement, scenesEl, ...scenes]) {
+      if (el) el.scrollTop = el.scrollLeft = 0;
+    }
+    for (const scene of scenes) {
+      const inner = scene.querySelector(":scope > .scene-inner");
+      if (inner) inner.scrollTop = inner.scrollLeft = 0;
+    }
+  }
+
+  /**
+   * A link ending in #3 opens at scene 3, and one ending in #t=12 at 12 seconds. One to an
+   * element, such as a heading, opens at the start of its scene. A number is a scene first.
+   */
   function applyHash() {
     const hash = location.hash.slice(1);
     let target = null;
     const sceneNumber = /^(\d+)$/.exec(hash);
-    if (sceneNumber) {
-      const index = Number(sceneNumber[1]) - 1;
-      if (index >= 0 && index < scenes.length) target = starts[index];
+    const seconds = /^t=(\d+(?:\.\d+)?)$/.exec(hash);
+    if (sceneNumber && Number(sceneNumber[1]) >= 1 && Number(sceneNumber[1]) <= scenes.length) {
+      target = starts[Number(sceneNumber[1]) - 1];
+    } else if (seconds) {
+      target = clamp(Number(seconds[1]), 0, total);
     } else {
-      const seconds = /^t=(\d+(?:\.\d+)?)$/.exec(hash);
-      if (seconds) target = clamp(Number(seconds[1]), 0, total);
+      const scene = sceneOfId(hash);
+      if (scene >= 0) target = starts[scene];
     }
     if (target === null) return;
     if (state.playing) seekTo(target);
     else applySeek(target);
+    resetScroll();
+    requestAnimationFrame(resetScroll);
   }
 
   function init() {
@@ -271,10 +301,22 @@
       seekTo(target);
     });
 
+    // A link to an element in a scene opens that scene, without the browser scrolling to it.
+    document.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target.closest?.('a[href^="#"]');
+      if (!link) return;
+      const hash = link.getAttribute("href").slice(1);
+      if (/^(\d+|t=\d+(?:\.\d+)?)$/.test(hash) || sceneOfId(hash) < 0) return;
+      event.preventDefault();
+      history.pushState(null, "", `#${hash}`);
+      applyHash();
+    });
+
     document.addEventListener("keydown", (event) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target;
-      if (target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (target.closest?.("input, textarea, select, video, audio, [contenteditable]")) return;
       if (event.key === " " && target.closest?.("button, summary, a")) return;
       if (event.key === " " || event.key === "Spacebar") {
         event.preventDefault();
@@ -308,7 +350,14 @@
       if (!printState) printState = { time: state.time, playing: state.playing };
       if (state.playing) stopClock();
       printCancelled = [];
+      printOffsets = new Map();
       for (const entry of entries) {
+        // The print stylesheet replaces CSS animations, so keep the offsets of late ones to give back.
+        if (entry.offset && entry.anim instanceof CSSAnimation && entry.anim.effect?.target) {
+          const target = entry.anim.effect.target;
+          if (!printOffsets.has(target)) printOffsets.set(target, new Map());
+          printOffsets.get(target).set(`${entry.anim.effect.pseudoElement ?? ""}|${entry.anim.animationName}`, entry.offset);
+        }
         const end = entry.anim.effect.getComputedTiming().endTime;
         if (Number.isFinite(end)) {
           entry.anim.pause();
@@ -334,6 +383,13 @@
       settled = false;
       collectAnimations(true);
       settled = wasSettled;
+      for (const entry of entries) {
+        if (!(entry.anim instanceof CSSAnimation)) continue;
+        const key = `${entry.anim.effect?.pseudoElement ?? ""}|${entry.anim.animationName}`;
+        const offset = printOffsets.get(entry.anim.effect?.target)?.get(key);
+        if (offset !== undefined) entry.offset = offset;
+      }
+      printOffsets = new Map();
       applySeek(time);
       if (playing) play();
     });

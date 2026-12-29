@@ -335,6 +335,11 @@ describe("rendering animations", () => {
     expect(page).toContain('<style>@charset "utf-8";\n@import "a;b.css";\n/* note */ \n@scope (.scene[data-scene="0"]) {\n.bar { color: red; }\n}');
   });
 
+  it("keeps @layer statements before an @import outside @scope, but not @layer blocks", () => {
+    const page = render('<style>@layer base, theme;\n@import "a.css" layer(base);\n@layer base { .bar { color: red; } }</style>\n\na', "index.md", "animation");
+    expect(page).toContain('<style>@layer base, theme;\n@import "a.css" layer(base);\n\n@scope (.scene[data-scene="0"]) {\n@layer base { .bar { color: red; } }\n}');
+  });
+
   it("leaves out empty scenes, and doesn't split code, scripts, or comments", () => {
     expect(scenes("---\n\n---\n\n---")).toEqual([]);
     const found = scenes("```\n---\n<!-- 2s -->\n```\n\n---\n<!-- 3s -->\nb");
