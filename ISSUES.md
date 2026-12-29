@@ -496,3 +496,92 @@ Depends on: 22, 23
 - [x] The artifact doesn't reload
 
 **Accept when** a creator can share a private artifact, and take it back, without an agent.
+
+## Milestone 6: Animations
+
+**Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone. See [ROADMAP.md](ROADMAP.md#6-animations).
+
+- [ ] **39.** Prototype the player (results in DESIGN.md; real iPhone still to check)
+- [ ] **40.** Add the animation format (after 39)
+- [ ] **41.** Prove the milestone (after 40)
+
+Why: people use animated explainers made by AI, such as Claude Motion, to send short visual stories. An animation made of HTML, CSS and SVG is a few KB, so it costs no more to store and serve than a slideshow. Hosting the same thing as video would quickly use up R2's free 10 GB.
+
+Not in this milestone: exporting to video or GIF, sound, voiceover, captions synced to time, syncing `<video>` or `<audio>` in a scene to the timeline, animations driven by `requestAnimationFrame`, larger video uploads, and editing in the browser. Don't use the name, look or wording of another company's product: the format is "animation", and its player follows our theme ([docs/theme.md](docs/theme.md)).
+
+## Milestone 6 details
+
+### 39. Prototype the player
+
+Depends on: nothing
+
+Answer the questions below with a hand-written `html` artifact, before the source format is fixed. The prototype is thrown away afterwards, as the one in ticket 3 was. Keep it out of `apps/`, for example in `prototype/animation/`, and delete it in ticket 40.
+
+Proposed model, to confirm or change: an animation is a list of scenes, played one after another. Each scene is HTML or inline SVG, animated with CSS `@keyframes` (and `element.animate()` from the scene's own script, which works the same way). The player owns time. When the page loads, it pauses every animation from `document.getAnimations()` and sets each one's `currentTime` from the timeline, relative to the start of its scene. So play, pause, scrub, and jumping to a scene all come from one function, `seek(t)`, and nothing needs an animation library.
+
+- [x] Three or more scenes, 20 to 40 seconds in all, with text, a bar chart in SVG, shapes that move, and an `<img>`. Include `transform`, `opacity`, a CSS custom property, an SVG attribute that CSS can animate (such as `stroke-dashoffset`), a delay, `animation-iteration-count: infinite`, and `animation-fill-mode` both set and unset
+- [x] Controls: play and pause, a scrub bar with the time, the previous and next scene, and the keys Space, ←, →, Home and End. The scrub bar has `role="slider"` and works with a keyboard
+- [x] Find out whether playing is smoother when the browser runs the animations on its own and the player only syncs on seek and at each scene change, or when the player sets `currentTime` on every frame. Measure both in Chromium with the CPU slowed 4 times, the way DESIGN.md measured sheets. Look for drift between scenes, and for jank while scrubbing
+- [x] Find out what SVG `<animate>` (SMIL) does. It isn't in `getAnimations()`, but `svg.setCurrentTime()` may control it. Decide whether to support it, or to tell agents to use CSS
+- [x] Find out how a scene that is hidden and later shown keeps its time (`display: none` cancels CSS animations, `visibility: hidden` and `content-visibility` don't)
+- [x] `prefers-reduced-motion`: nothing plays until someone presses play
+- [x] Without the script, every scene shows in a column, in its final state, like slides do
+- [x] The page is the size of the iframe: scenes keep one aspect ratio (16:9 at first) and scale to fit, on a computer and on a phone held either way
+- [ ] Tested in Chrome, Safari and Firefox on a computer, and on a real iPhone
+- [x] Results written up in DESIGN.md, in a new "Animations" section under "Formats": what worked in each browser, the numbers, and the decisions. Record any changes to the proposed model here, in ticket 40
+
+**Accept when** DESIGN.md says how the player keeps time, which kinds of animation are supported, and how the format behaves without its script, with the results that back each decision.
+
+Done in 39, with results in [DESIGN.md](DESIGN.md#animations). Tested on a computer in Chromium 161, Firefox 162, and WebKit 27.2 (Safari 27.2's engine), and in WebKit's iPhone 14 profile both ways up; a real iPhone wasn't available. Decisions for ticket 40: the list-of-scenes model stands, using native browser timing with syncs on seek and scene changes; hidden scenes use `visibility: hidden` plus `inert`/`aria-hidden`; only CSS animations and `element.animate()` are supported, not SMIL; every tested browser supports `@scope`, so scene styles use it; the player starts paused at 0, so reduced motion needs no special case; controls and keys are in DESIGN.md.
+
+### 40. Add the animation format
+
+Depends on: 39
+
+Follow how slides were added in ticket 28 (`git show 283eb00`): `apps/app/src/render.ts`, `apps/app/src/theme.ts`, `apps/app/src/theme/slides.*`, `apps/app/src/wrapper.ts`, the `create` and `edit` descriptions in `apps/app/src/mcp.ts`, and `apps/app/test/render.test.ts`. Unless ticket 39 changed it, the source is Markdown like slides, so an agent who knows slides already knows most of it:
+
+```md
+<!-- 6s -->
+# Revenue doubled
+
+<style>.bar { animation: grow 1.5s ease-out 0.5s both; transform-origin: bottom; }
+@keyframes grow { from { transform: scaleY(0); } }</style>
+<svg viewBox="0 0 160 90">…</svg>
+
+---
+
+<!-- 4s -->
+## Thanks
+```
+
+- [ ] `format: "animation"`, with one `index.md`, rendered to `index.html`. Add it to `FORMATS` in `render.ts`, which `create` and D1 already take as text (no migration). A `---` line starts a new scene, split as slides are, with the same rules for code and comments
+- [ ] A scene's length is an HTML comment on its first line, such as `<!-- 6s -->` or `<!-- 1.5s -->`. Without one it is 5 seconds. At most 60 seconds a scene, 50 scenes and 5 minutes in all. A wrong length is refused, and the error names the scene by its number and its line in `index.md`
+- [ ] The rendered page gives each scene its length and start in data attributes, so the player reads no Markdown
+- [ ] Each scene's `<style>` only applies to its own scene. Use `@scope` if every browser that ticket 39 tested supports it. Otherwise prefix the selectors at publish, or tell agents to use class names that don't repeat, and say which one DESIGN.md chose
+- [ ] Player: `_theme/animation.css` and `_theme/animation.js`, added to `FORMAT_FILES` in `theme.ts` and written again each time the source is rendered. It does what ticket 39 decided, with the same controls and keys
+- [ ] The wrapper's iframe gets `allow="focus-without-user-activation" autofocus` for animations too (`wrapper.ts:81`), so that keys work without a click. If the page doesn't have the focus, it asks for a click, as slides do
+- [ ] The link `#3` opens at scene 3, and `#t=12` at 12 seconds, so that a time can be shared
+- [ ] It starts paused at 0, showing the first frame and a play button. It doesn't loop
+- [ ] Light and dark follow the theme: scenes use the theme's CSS variables, and agents are told to as well
+- [ ] Printing gives each scene its own page, in its final state. As with slides, the page links to itself in a new tab for this
+- [ ] At most 100 KB of Markdown per call (`MAX_MARKDOWN_BYTES_PER_CALL`), as for Markdown and slides
+- [ ] Warnings for links that won't work are found in the rendered page, as for slides. Images can be uploaded with `request_upload`, as in any format
+- [ ] `create` and `edit` descriptions in `mcp.ts`: a short guide like the one for slides. Say when to use an animation instead of slides, give the format of a scene and its length, say to animate with CSS `@keyframes` and `animation-fill-mode: both`, to use SVG for charts, to keep text short, and that nothing can come from other sites. Say what ticket 39 found unsupported
+- [ ] Tests in `render.test.ts`: splitting into scenes, lengths with and without a comment, each limit and its error, a `---` inside code, scoped styles, and that the page links the player. Tests in `theme.test.ts` that the player's files are in the version and count toward no limit. A test in `wrapper.test.ts` for the iframe's focus
+- [ ] Add an animation to `scripts/prove/cpu.mjs` at the 100 KB limit, like `slides 100 KB`
+- [ ] DESIGN.md: the format added to the table in "Formats", and the "Animations" section brought up to date. ROADMAP.md: the box for this ticket ticked
+- [ ] The prototype from ticket 39 deleted
+
+**Accept when** an agent can publish an animation of three scenes, change one scene's length with `edit` at the same link, and roll back, and existing slides behave as before.
+
+### 41. Prove the milestone
+
+Depends on: 40
+
+- [ ] An agent, given only the tool descriptions and a brief of a few lines, makes a 30-second animation with a chart. Write down anything it got wrong, and fix the descriptions
+- [ ] Sent as a private link and opened on a real iPhone, and an Android phone if there is one. It plays, pauses, and scrubs smoothly, and fits the screen either way up
+- [ ] Opened in Chrome, Safari and Firefox on a computer, also in dark mode and with reduced motion
+- [ ] Revised and rolled back on one link
+- [ ] CPU time for publishing an animation at the 100 KB limit, measured on Cloudflare with `scripts/prove/cpu.mjs`, and added to DESIGN.md "CPU time"
+
+**Accept when** the results are in DESIGN.md, and anything that didn't work is a ticket here.

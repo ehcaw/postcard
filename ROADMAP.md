@@ -8,7 +8,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 - **MCP-forward.** Artifacts are managed through MCP. The web is only for signing in, viewing, small confirmation pages, and a front page that says what Postcard is.
 - **Static content only.** Artifacts have no backend of their own.
-- **Multiple formats.** HTML/CSS, Markdown, slideshows, and spreadsheets.
+- **Multiple formats.** HTML/CSS, Markdown, slideshows, spreadsheets, and animations.
 - **Immutable versions.** Every publish or edit creates a new version, so rollback is just moving a pointer.
 - **Edits, not resends.** Agents send text replacements against a base version. Binary assets are uploaded separately.
 - **Three visibility levels.** Public, unlisted link, and private. Private recipients must sign in. Anyone with the link can open an unlisted or public artifact, but unlisted ones ask search engines not to index them.
@@ -20,8 +20,9 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 - **Host-only login cookie.** The session cookie uses the `__Host-` prefix and is never set for the parent domain.
 - **D1 for metadata, R2 for files,** aiming to stay on Cloudflare's free tier.
 - **No internet access from artifacts.** They use preset themes and their own files instead of CDNs. We can loosen this later.
-- **Source formats:** slides are stored as Markdown and spreadsheets as CSV. Office files can be attached for download, but aren't shown.
+- **Source formats:** slides and animations are stored as Markdown, and spreadsheets as CSV. Office files can be attached for download, but aren't shown.
 - **Spreadsheet scope:** one sheet, with sorting. No formulas.
+- **Animations are code, not video.** Scenes of HTML, CSS and SVG play in a player in the page. They cost no more than a slideshow, where hosting video would use up the free tier's storage. No export to video, and no sound.
 - **Rendering at publish,** not in the viewer's browser, with a size limit to keep CPU time down.
 - **Uploads go through the App Worker,** with a one-time link, instead of straight to R2 with a presigned URL. The reasons are in [DESIGN.md](DESIGN.md#uploads).
 - **WorkOS for OAuth.**
@@ -99,9 +100,21 @@ Tickets 32 to 37 in [ISSUES.md](ISSUES.md#milestone-5-closed-beta).
 
 **Done when** a few people outside my workspace use it without my help.
 
+### 6. Animations
+
+Tickets 39 to 41 in [ISSUES.md](ISSUES.md#milestone-6-animations).
+
+- [x] Prototype of the player, to fix how it keeps time ([ticket 39](ISSUES.md#39-prototype-the-player))
+- [ ] `format: "animation"`, with scenes in one `index.md` and a player with play, pause, and scrubbing ([ticket 40](ISSUES.md#40-add-the-animation-format))
+- [ ] Prove it on a computer and a phone ([ticket 41](ISSUES.md#41-prove-the-milestone))
+
+**Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone.
+
 ## Later
 
 - [x] Share an artifact from its own page, not only over MCP ([ticket 38](ISSUES.md#38-add-the-share-popover))
+- Exporting animations to video, and sound in animations. Export would run in the viewer's browser, so that we store no video.
+- Larger video uploads, with their own quota, once people ask for them. They likely need the Workers paid plan and R2 storage past the free 10 GB.
 - Editable and interactive artifacts. This changes the non-goals above about editing in the browser and runtime features.
 
 ## Open questions
