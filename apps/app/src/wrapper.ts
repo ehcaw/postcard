@@ -28,6 +28,20 @@ const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch betwe
 
 const LOGO = `<a class="logo" href="/" aria-label="Postcard" title="Postcard">${logo.trim()}</a>`;
 
+/** Outer links like /a/<id>#3 and /a/<id>#t=12 pass the hash to the animation inside the iframe. */
+const HASH_SCRIPT = `
+(() => {
+  const iframe = document.querySelector("iframe");
+  if (!iframe) return;
+  const sync = () => {
+    const base = iframe.getAttribute("src").split("#")[0];
+    const next = base + location.hash;
+    if (iframe.getAttribute("src") !== next) iframe.setAttribute("src", next);
+  };
+  sync();
+  addEventListener("hashchange", sync);
+})();`;
+
 /**
  * For anyone who can't view the artifact. `email` is undefined when signed out.
  *
@@ -84,7 +98,7 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     const name = mode ? ` name="theme-${mode}"` : "";
     const reportLink = session?.user.id === artifact.createdBy ? "" : `<a class="report" href="${reportPath(id)}">Report</a>`;
     const sharing = can(session?.user ?? null, "share", artifact);
-    const script = sharing ? toggleJs + shareJs : toggleJs;
+    const script = (sharing ? toggleJs + shareJs : toggleJs) + (artifact.format === "animation" ? HASH_SCRIPT : "");
     const res = page(
       env,
       200,

@@ -34,9 +34,11 @@
     return index;
   };
 
-  function collectAnimations() {
-    entries = [];
+  function collectAnimations(reset = false) {
+    if (reset) entries = [];
+    const known = new Set(entries.map((entry) => entry.anim));
     for (const anim of document.getAnimations()) {
+      if (known.has(anim)) continue;
       const target = anim.effect?.target;
       if (!(target instanceof Element)) continue;
       const sceneEl = target.closest?.(".scene");
@@ -46,14 +48,11 @@
     }
   }
 
-  /** Picks up animations that a scene's script made in DOMContentLoaded or on load. */
+  /** Picks up animations that a scene's script makes after the player starts. */
   function refreshAnimations() {
-    const previous = entries;
+    const count = entries.length;
     collectAnimations();
-    const changed =
-      entries.length !== previous.length ||
-      entries.some((entry, i) => entry.anim !== previous[i]?.anim || entry.scene !== previous[i]?.scene);
-    if (!changed) return;
+    if (entries.length === count) return;
     const playing = state.playing;
     if (playing) stopClock();
     applySeek(state.time);
@@ -71,6 +70,7 @@
 
   /** Pause every animation and set its time from the scene it belongs to. */
   function applySeek(time) {
+    collectAnimations();
     time = clamp(time, 0, total);
     state.time = time;
     const scene = sceneAt(time);
@@ -176,14 +176,18 @@
   /** A link ending in #3 opens at scene 3, and one ending in #t=12 at 12 seconds. */
   function applyHash() {
     const hash = location.hash.slice(1);
+    let target = null;
     const sceneNumber = /^(\d+)$/.exec(hash);
     if (sceneNumber) {
       const index = Number(sceneNumber[1]) - 1;
-      if (index >= 0 && index < scenes.length) applySeek(starts[index]);
-      return;
+      if (index >= 0 && index < scenes.length) target = starts[index];
+    } else {
+      const seconds = /^t=(\d+(?:\.\d+)?)$/.exec(hash);
+      if (seconds) target = clamp(Number(seconds[1]), 0, total);
     }
-    const seconds = /^t=(\d+(?:\.\d+)?)$/.exec(hash);
-    if (seconds) applySeek(clamp(Number(seconds[1]), 0, total));
+    if (target === null) return;
+    if (state.playing) seekTo(target);
+    else applySeek(target);
   }
 
   function init() {
@@ -298,15 +302,16 @@
       const { time, playing } = printState;
       printState = null;
       // The print stylesheet turned CSS animations off, so find their replacements.
-      collectAnimations();
+      collectAnimations(true);
       applySeek(time);
       if (playing) play();
     });
 
     applySeek(0);
     applyHash();
+    addEventListener("hashchange", applyHash);
     root.classList.add("ready");
-    queueMicrotask(refreshAnimations);
+    setTimeout(refreshAnimations, 0);
     addEventListener("load", refreshAnimations);
     if (window.top !== window) takeFocus();
     setTimeout(checkFocus, 300);

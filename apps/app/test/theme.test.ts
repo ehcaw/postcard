@@ -56,7 +56,10 @@ describe("theme", () => {
     const result = await published(await create({ format: "animation", files: input }));
     expect(result.files["_theme/animation.css"]!.contentType).toBe("text/css; charset=utf-8");
     expect(result.files["_theme/animation.js"]!.contentType).toBe("text/javascript; charset=utf-8");
-    expect(await (await result.body("_theme/animation.js")).text()).toContain("DOMContentLoaded");
+    const js = await (await result.body("_theme/animation.js")).text();
+    expect(js).toContain("DOMContentLoaded");
+    expect(js).toContain("setTimeout(refreshAnimations, 0)");
+    expect(js).toContain('addEventListener("hashchange", applyHash)');
     expect(THEME_PATHS.has("_theme/animation.css")).toBe(true);
     expect(THEME_PATHS.has("_theme/animation.js")).toBe(true);
   });

@@ -172,14 +172,16 @@ const MAX_SCENE_SECONDS = 60;
 const MAX_SCENES = 50;
 const MAX_ANIMATION_SECONDS = 300;
 const SCENE_DURATION = /^(?:\d+(?:\.\d+)?|\.\d+)s$/;
-/** A length comment on a line by itself, such as <!-- 6s -->. */
+/** A comment on a line by itself, such as <!-- 6s --> or an ordinary note. */
 const LENGTH_COMMENT = /^\s*<!--([^]*?)-->\s*$/;
+/** A comment that looks like a length, including ones that are refused, such as 0s or 61s. */
+const LENGTH_LIKE = /^\s*[-+]?(?:\d+(?:\.\d+)?|\.\d+)\s*(?:s|sec|secs|seconds)?\s*$/i;
 /** A scene break marker, carrying the line of its "---" line in index.md. */
 const SCENE_BREAK = (line: number) => `\n<?postcard-scene-${line}?>`;
 /** A scene break, or HTML in which "---" isn't one. An element that never ends matches to the end. */
 const SCENE_BREAKS = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)|<\?postcard-scene-(\d+)\?>/gi;
 /** Scene break markers in the parsed HTML, including ones that code escaped. */
-const RESTORE_SCENE_BREAK = /&lt;\?postcard-scene-(\d+)\?&gt;|<\?postcard-scene-(\d+)\?>/g;
+const RESTORE_SCENE_BREAK = /\n?(?:&lt;\?postcard-scene-(\d+)\?&gt;|<\?postcard-scene-(\d+)\?>)/g;
 /** Style blocks in one scene, with the same rule for protecting code and comments as TAGS. */
 const SCENE_STYLES = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)/gi;
 
@@ -245,6 +247,13 @@ function toAnimation(markdown: Uint8Array, path: string, issues: Issue[]): strin
 
   const lines = source.split("\n");
   const lineOf = (number: number) => (lines[number - 1] ?? "").replace(/\r$/, "");
+  /** The first line with anything on it, from a scene's starting line on. */
+  const firstContentLine = (from: number): number => {
+    for (let number = from; number <= lines.length; number++) {
+      if (lineOf(number).trim() !== "") return number;
+    }
+    return from;
+  };
   const starts: number[] = [];
   const durations: number[] = [];
   let total = 0;
@@ -252,14 +261,14 @@ function toAnimation(markdown: Uint8Array, path: string, issues: Issue[]): strin
 
   for (const [index, scene] of found.entries()) {
     const number = index + 1;
-    const line = scene.line;
+    const line = firstContentLine(scene.line);
     if (number > MAX_SCENES) {
       firstError ??= { path, message: `scene ${number} (line ${line}): an animation has at most ${MAX_SCENES} scenes` };
       break;
     }
     const comment = LENGTH_COMMENT.exec(lineOf(line));
     let seconds = DEFAULT_SCENE_SECONDS;
-    if (comment) {
+    if (comment && LENGTH_LIKE.test(comment[1]!)) {
       const text = comment[1]!.trim();
       if (!SCENE_DURATION.test(text)) {
         firstError ??= { path, message: `scene ${number} (line ${line}): the length must be seconds, like <!-- 6s -->` };

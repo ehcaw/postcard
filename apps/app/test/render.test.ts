@@ -310,6 +310,15 @@ describe("rendering animations", () => {
     expect(found[2]!.html).toContain("<h2 id=\"three\">Three</h2>");
   });
 
+  it("takes a length after blank lines, and leaves ordinary comments alone", () => {
+    const found = scenes("<!-- intro: keep short -->\n<p>a</p>\n---\n\n<!-- 3s -->\n<p>b</p>");
+    expect(found.map(({ start, duration }) => [start, duration])).toEqual([
+      ["0", "5"],
+      ["5", "3"],
+    ]);
+    expect(found[0]!.html).toContain("<!-- intro: keep short -->");
+  });
+
   it("leaves out empty scenes, and doesn't split code, scripts, or comments", () => {
     expect(scenes("---\n\n---\n\n---")).toEqual([]);
     const found = scenes("```\n---\n<!-- 2s -->\n```\n\n---\n<!-- 3s -->\nb");
@@ -320,6 +329,7 @@ describe("rendering animations", () => {
     ]);
     expect(found[0]!.html).toContain("---");
     expect(found[0]!.html).toContain("&lt;!-- 2s --&gt;");
+    expect(found[0]!.html).not.toContain("\n\n---");
     for (const html of ["<!-- a\n---\nb -->", "<script>\n---\n</script>", "<pre>\na\n---\n</pre>"]) {
       const split = scenes(`${html}\n\n---\n<!-- 2s -->\nb`);
       expect(split, html).toHaveLength(2);
@@ -332,9 +342,10 @@ describe("rendering animations", () => {
     const cases: [string, number, number][] = [
       ["<!-- 0s -->\na", 1, 1],
       ["a\n---\n<!-- 61s -->\nb", 2, 3],
-      ["<!-- six -->\na", 1, 1],
+      ["<!-- 6 -->\na", 1, 1],
       ["a\n---\n<!-- -2s -->\nb", 2, 3],
       ["a\n\n---\n<!-- 1.5 -->\nb", 2, 4],
+      ["a\n---\n\n<!-- 61s -->\nb", 2, 4],
     ];
     for (const [source, scene, line] of cases) {
       const issues = issuesFor(source);

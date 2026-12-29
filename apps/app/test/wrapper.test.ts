@@ -93,6 +93,15 @@ describe("wrapper page /a/<id>", () => {
     }
   });
 
+  it("passes the page's hash on to an animation's iframe", async () => {
+    const animation = await create("Animation", "animation");
+    const animationHtml = await (await open(`/a/${animation.artifactId}`, await signedIn(owner))).text();
+    expect(animationHtml).toContain("location.hash");
+    const page = await create();
+    const pageHtml = await (await open(`/a/${page.artifactId}`, await signedIn(owner))).text();
+    expect(pageHtml).not.toContain("location.hash");
+  });
+
   it("shows the logo, linked to the front page", async () => {
     const { artifactId } = await create();
     const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
