@@ -185,8 +185,11 @@ const SCENE_BREAK = (line: number) => `\n<?postcard-scene-${line}?>`;
 const SCENE_BREAKS = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)|<\?postcard-scene-(\d+)\?>/gi;
 /** Scene break markers in the parsed HTML, including ones that code escaped. */
 const RESTORE_SCENE_BREAK = /\n?(?:&lt;\?postcard-scene-(\d+)\?&gt;|<\?postcard-scene-(\d+)\?>)/g;
-/** @charset and @import rules at the start of a stylesheet, which can't go inside @scope. */
-const LEADING_IMPORTS = /^(?:\s+|\/\*[^]*?\*\/|@(?:charset|import)\b(?:[^;"']|"[^"]*"|'[^']*')*;)*/i;
+/**
+ * @charset and @import rules at the start of a stylesheet, which can't go inside @scope, with the
+ * @layer statements that may come before an @import.
+ */
+const LEADING_IMPORTS = /^(?:\s+|\/\*[^]*?\*\/|@(?:charset|import)\b(?:[^;"']|"[^"]*"|'[^']*')*;|@layer\b[^;{"']*;)*/i;
 /** Style blocks in one scene, with the same rule for protecting code and comments as TAGS. */
 const SCENE_STYLES = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)/gi;
 
