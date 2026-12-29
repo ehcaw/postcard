@@ -13,7 +13,12 @@ flowchart LR
   App -->|read and write| R2[(R2<br/>files)]
   Content[Content Worker<br/>*.pointer.ink] -->|read only| R2
   App -->|sign-in| WorkOS
+  Viewer -->|WebSocket| App
+  App --> Room[(Room<br/>one per artifact)]
+  Content -->|DraftFiles, previews| App
 ```
+
+The room and the draft previews are planned for milestone 7 ([Editing together](#editing-together)).
 
 There are two Workers:
 
@@ -295,12 +300,15 @@ All access checks go through one function, used by both MCP and the web:
 ```
 can(user, action, artifact) =
   user created the artifact
+  or (action is edit
+      and the user has an editor grant on the artifact)
   or (action is view
       and (visibility is public or unlisted
            or the user has a grant on the artifact))
 ```
 
-- Viewing covers the page, and `read` for the live version. Everything else is only for the creator, including older versions, `list_versions`, and `share`. `list` shows only your own artifacts.
+- Viewing covers the page, and `read` for the live version. Editing covers `edit` and, from milestone 7, the editor page. Everything else is only for the creator, including older versions, `list_versions`, `rollback`, `share` and `delete`. `list` shows only your own artifacts.
+- The editor role is planned for milestone 7. A public or unlisted link never lets anyone edit.
 - A tool the user isn't allowed to use says so only if they can view the artifact. Otherwise it answers as if the artifact doesn't exist.
 - Being in the same workspace gives no access.
 - For a private artifact, a signed-out visitor is asked to sign in. Someone signed in without access sees the same page as for an ID that doesn't exist, so the page doesn't reveal which it is. It names the account in use and offers to switch.
@@ -310,7 +318,8 @@ can(user, action, artifact) =
 - A grant is made for an email address, in lowercase. It is linked to the account with that verified address, either right away or at that person's first sign-in.
 - If two accounts have had the same address, it belongs to the one that signed in with it last. A linked grant stays with its account. Sharing with the address again moves the grant to the account that has it now.
 - The results never say whether an address has an account.
-- `share` and `revoke` take effect on the next page load. A page that is already open can keep working for up to an hour, until its token expires. The same goes for making an artifact private again.
+- `share` and `revoke` take effect on the next page load. A page that is already open can keep working for up to an hour, until its token expires. The same goes for making an artifact private again. Milestone 7 closes that gap: open pages are told to check access again at once ([Editing together](#editing-together)).
+- A grant has a role, `viewer` or `editor` (milestone 7). `share` keeps an existing grant's role unless it is given one.
 - `share` needs no confirmation click. A misled agent could therefore share an artifact with one wrong address, which we accept because the result lists who has access.
 
 ### Visibility
@@ -338,7 +347,7 @@ Added in milestone 5. One account is the admin (`is_admin`), set by the migratio
 - An invite is for an email address, and lets that person create. Viewing never needs one.
 - If the address has an account, `invite` sets `can_create` at once. Otherwise the invite waits, and is used up when someone first signs in with that verified address, on the web or over MCP.
 - No email is sent. The result has instructions that the admin can pass on.
-- `uninvite` stops creating, editing and uploading. What the person made stays online, and they can still share, roll back and delete it.
+- `uninvite` stops creating, editing and uploading. What the person made stays online, and they can still share, roll back and delete it. From milestone 7, their artifacts' editors can't publish either: an editor needs no invite, but only publishes while the creator could.
 
 ### Reports and takedowns
 
@@ -349,6 +358,62 @@ Added in milestone 5. One account is the admin (`is_admin`), set by the migratio
 - **Being the admin gives no right to view private artifacts.** For those, the admin decides from the title and the report.
 - `take_down` sets `taken_down_at` and then writes the same R2 marker as `delete`, so files stop loading within about a minute. The creator sees the reason on the page and in `list`, and can only delete the artifact. Others who could view it see that it was taken down (410). For everyone else it doesn't exist.
 - `take_down` and `dismiss_reports` close all open reports about the artifact. `restore` undoes a takedown, with the visibility and grants it had.
+
+## Editing together
+
+Planned for milestone 7, tickets 42 to 53 in [ISSUES.md](ISSUES.md#milestone-7-editing-together). Not built yet; a prototype (below) proved the risky parts.
+
+```mermaid
+flowchart LR
+  V[Viewer page<br/>/a/id] -->|/live/id, WebSocket| App
+  E[Editor page<br/>/edit/id] -->|/edit/id/socket, Yjs| App
+  App -->|tag viewer or editor| Room[(Room<br/>Durable Object, SQLite)]
+  E -->|iframe /d/token| Content
+  Content -->|DRAFTS: DraftFiles.read| App
+  Content -->|base files| R2[(R2)]
+```
+
+### What people see
+
+- **Viewers always see a published version, from R2**, as today. The draft never reaches them.
+- When a new version is published, an open page shows a banner, "There's a new version", and shows it only after a click, so nobody loses their place. A page that lost access reloads, which shows why.
+- **Editors** (the creator, and people with an editor grant) open `/edit/<id>`: the artifact's text files in CodeMirror, other editors' cursors, and a live preview of the draft. Publish makes the draft the next version, as the editor who pressed it. It goes through the same `publish()` as `edit`, so it has the same limits and history, and counts against that editor's own limits.
+
+### The room
+
+- One Durable Object per artifact, `Room`, named by the artifact's ID, built on PartyServer's `YServer` (y-partyserver). It uses SQLite storage, which the free plan needs, and hibernates, so idle connections cost nothing.
+- Every open page connects to it. The Worker checks access and tags the connection `viewer` or `editor`. The browser's request never reaches the room; the Worker sends a new one with only the tag.
+- **Viewers only ever get the text `check`.** YServer sends every update to `getConnections()` with no tag, so the room overrides that to mean editors. Whatever viewers send is ignored. On `check`, the page asks `/live/<id>`, which checks access again and returns the live version and a fresh link.
+- `announce(env, id, "published" | "access")` is called after every change to what `/a/<id>` shows. "published" sends viewers `check` and editors a notice. "access" closes every connection with code 4000, so each page comes back through the Worker's access check. The room reads the artifact from D1 itself rather than trusting the caller.
+
+### The draft
+
+- A Yjs document with one text per file. It holds the live version's text files: not the theme, not pages rendered from a source, not pictures. Editors change files, and can't add or delete them; MCP still does that. At most 1 MiB of text.
+- Every update is stored in the room's SQLite as it arrives, and compacted into one row past 200 rows. So a restart or deploy loses nothing.
+- Each draft has an ID. A page for an older draft is closed, and reloads, so that Yjs can't merge old text back in.
+- **If a version is published elsewhere while there is a draft, the agent wins**: the draft is replaced by the new version, and editors reload with a notice. Unpublished browser edits are lost. Merging would be possible with Yjs, but would need a three-way merge of text and rules for files that changed on both sides; this is simpler and agents make most versions.
+- An unchanged draft is dropped an hour after the last editor leaves. A changed one waits for them.
+
+### The preview
+
+- **It is served from the artifact's own content origin**, `<contentId>.pointer.ink/d/<draft token>/<path>`, never from `usepostcard.app`, because artifacts run their own scripts.
+- A draft token is signed by the app like a view token, with four keys `{ c, a, d, exp }` (content, artifact, draft, expiry) instead of three. Each verifier accepts only its own set of keys, so neither passes for the other.
+- The content Worker gets one more binding, `DRAFTS`: a service binding to the app's `DraftFiles` entrypoint, whose only method reads one file of one draft. Still no D1 and no room. Files the draft doesn't hold come from the base version in R2. Nothing under `/d/` is cached.
+- Pages rendered from a source are rendered from the draft text with the same code as publishing, and an error page lists what's wrong.
+
+### Prototype results
+
+Built in a throwaway branch from commit 589ae46. Its patch is in [docs/tickets/prototype.patch](docs/tickets/prototype.patch). `pnpm check` passed: 552 app tests and 39 content tests, with:
+
+- Two editors sync and a viewer on the same room gets nothing, even after sending Yjs updates of its own.
+- An editor publishes as themself; viewers get `check` and editors a notice. An agent's `edit` meanwhile replaces the draft and closes editors with 4001.
+- The draft survives in storage. **Compacting after seeding is required**: without it, a second draft's stored updates refer to text of the first that is no longer stored.
+- A Markdown draft's preview is rendered from the draft. The `/d/` route and the service binding to an entrypoint work in tests, with a stand-in app Worker in Miniflare.
+- **A room's methods must be called through PartyServer's `getServerByName`**: through `getByName` they run before `onStart`, and the tables don't exist yet.
+- **YProvider must be given `disableBc: true`**, or tabs sync a stale draft between themselves with a BroadcastChannel.
+- CodeMirror, Yjs and the YProvider client bundled with esbuild: 700 KB minified, 240 KB gzipped. The app Worker is 530 KB gzipped today, and the free plan allows 3 MB, so the app serves the bundle itself.
+
+Not proven yet: the editor page and its bundle in a real browser, the banner, the deploy of the service binding, and two real browsers on the live site (ticket 53). Deploy the app with `DraftFiles` before the content Worker that binds to it.
 
 ## Formats
 

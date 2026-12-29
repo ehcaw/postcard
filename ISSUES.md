@@ -585,3 +585,154 @@ Depends on: 40
 - [ ] CPU time for publishing an animation at the 100 KB limit, measured on Cloudflare with `scripts/prove/cpu.mjs`, and added to DESIGN.md "CPU time"
 
 **Accept when** the results are in DESIGN.md, and anything that didn't work is a ticket here.
+
+## Milestone 7: Editing together
+
+**Done when** two people can change an artifact's text in the browser at the same time, see a live preview, and publish it, and everyone who has the page open sees that there is a new version. See [ROADMAP.md](ROADMAP.md#7-editing-together) and [DESIGN.md](DESIGN.md#editing-together).
+
+Each ticket has a long version in [docs/tickets/](docs/tickets/README.md), with the code to start from, the tests, and what to watch out for. Read [its README](docs/tickets/README.md) first.
+
+- [ ] **42.** One room per artifact
+- [ ] **43.** Announce changes (after 42)
+- [ ] **44.** New version banner on open pages (after 43)
+- [ ] **45.** Editor role
+- [ ] **46.** Roles in the Share popover (after 45)
+- [ ] **47.** Drafts in the room (after 42 and 45)
+- [ ] **48.** Publish and discard a draft (after 43 and 47)
+- [ ] **49.** Preview files from the room (after 47)
+- [ ] **50.** Preview route on the content Worker (after 49 is deployed)
+- [ ] **51.** Editor bundle
+- [ ] **52.** The editor page (after 46, 48, 50 and 51)
+- [ ] **53.** Prove the milestone (after 44 and 52)
+
+Why: today only an agent can change an artifact, and someone looking at it never learns that it changed. People want to fix a typo themselves, and to work on a page with someone else without passing an agent back and forth.
+
+Not in this milestone: adding, renaming or deleting files in the browser (MCP still does that), uploading pictures in the browser, comments, a history of who typed what, merging a browser draft with a version an agent published meanwhile (the agent wins, and the draft is replaced), editing artifacts with more than 1 MiB of text, rate limits on the editor routes, and offline editing.
+
+## Milestone 7 details
+
+### 42. One room per artifact
+
+Depends on: nothing. Details: [docs/tickets/42-room.md](docs/tickets/42-room.md)
+
+- [ ] A Durable Object `Room` (y-partyserver's `YServer`), one per artifact, named by its ID, on the free plan's SQLite storage
+- [ ] Connections tagged `viewer` or `editor` by the Worker, never by the browser. Viewers only ever get the text `check`
+- [ ] `/live/<id>`: a WebSocket to the room as a viewer, or a GET for the live version and a fresh link. Same access checks as `/a/<id>`, an Origin check, a rate limit
+- [ ] `connect-src` allows `wss://usepostcard.app`
+
+**Accept when** a test shows that nothing written to the room's document reaches a viewer.
+
+### 43. Announce changes
+
+Depends on: 42. Details: [docs/tickets/43-announce.md](docs/tickets/43-announce.md)
+
+- [ ] `announce(env, id, "published" | "access")`, which never throws
+- [ ] Called after `edit`, `rollback`, `delete`, `revoke`, `set_visibility` to private, `take_down`, and the Share popover's changes, on success only
+- [ ] "published" tells viewers to check. "access" closes every connection, so the Worker checks access again
+
+**Accept when** tests show an open page hears of each of these.
+
+### 44. New version banner on open pages
+
+Depends on: 43. Details: [docs/tickets/44-banner.md](docs/tickets/44-banner.md)
+
+- [ ] `theme/live.js` on `/a/<id>`, for everyone
+- [ ] A new version shows a banner, "There's a new version", and is only shown after a click. The back button doesn't go to the old one
+- [ ] Losing access reloads the page
+
+**Accept when** a page left open shows the banner a few seconds after a publish, and a private artifact's page reloads to "not found".
+
+### 45. Editor role
+
+Depends on: nothing. Details: [docs/tickets/45-editor-role.md](docs/tickets/45-editor-role.md)
+
+- [ ] Migration 0006: `grants.role`, `viewer` or `editor`
+- [ ] Editors may view and edit. Only the creator may share, roll back, read old versions or delete
+- [ ] An editor needs no invite, but can't publish once the creator is uninvited (`creator-cannot-create`). Their versions count against their own limits
+- [ ] MCP `share` takes a `role`, and returns `editors`
+
+**Accept when** an editor can publish with `edit`, and a viewer can't.
+
+### 46. Roles in the Share popover
+
+Depends on: 45. Details: [docs/tickets/46-share-roles.md](docs/tickets/46-share-roles.md)
+
+- [ ] "Can view" or "Can edit" for each person, sent when changed, and on the add form
+- [ ] A role change never adds a grant back
+- [ ] Taking edit rights away disconnects open pages
+
+**Accept when** a creator can make someone an editor and take it back, with the keyboard only.
+
+### 47. Drafts in the room
+
+Depends on: 42, 45. Details: [docs/tickets/47-draft.md](docs/tickets/47-draft.md)
+
+- [ ] A draft of the live version's text files, as one Yjs document, synced over `/edit/<id>/socket`
+- [ ] Every update stored in the room's SQLite as it happens, and compacted
+- [ ] A version published elsewhere replaces the draft, and closes editors with 4001 (the agent wins)
+- [ ] An unchanged draft is dropped an hour after the last editor leaves. A changed one is kept
+
+**Accept when** tests show two editors sync, a viewer gets nothing, and a draft survives a restart.
+
+### 48. Publish and discard a draft
+
+Depends on: 43, 47. Details: [docs/tickets/48-publish-draft.md](docs/tickets/48-publish-draft.md)
+
+- [ ] `POST /edit/<id>/publish` publishes the changed files as the editor, with the note "Edited in the browser"
+- [ ] Edits made during a publish stay in the draft. A conflict replaces the draft
+- [ ] `POST /edit/<id>/discard`
+
+**Accept when** a version published from the browser has the same checks and history as one from MCP.
+
+### 49. Preview files from the room
+
+Depends on: 47. Details: [docs/tickets/49-draft-files.md](docs/tickets/49-draft-files.md)
+
+- [ ] Draft tokens `{ c, a, d, exp }` in `packages/shared`, which a view token can never pass for
+- [ ] `Room.readFile`: the draft's text, a page rendered from the draft, or "use the base version"
+- [ ] A `DraftFiles` entrypoint in the app with one method, `read`
+- [ ] `GET /edit/<id>/preview` returns a fresh link
+
+**Accept when** a test renders a Markdown draft's page from the draft's text. Deploy it before merging 50.
+
+### 50. Preview route on the content Worker
+
+Depends on: 49, deployed. Details: [docs/tickets/50-preview-route.md](docs/tickets/50-preview-route.md)
+
+- [ ] `/d/<draft token>/<path>` on `*.pointer.ink`, through the `DRAFTS` service binding, never cached
+- [ ] Files the draft doesn't hold come from the base version in R2
+- [ ] No other new binding: no D1, no room
+
+**Accept when** tests with a stand-in app Worker pass for text, base files, a replaced draft and a view token.
+
+### 51. Editor bundle
+
+Depends on: nothing. Details: [docs/tickets/51-editor-bundle.md](docs/tickets/51-editor-bundle.md)
+
+- [ ] `apps/app/client/` built with esbuild into a git-ignored text module, before dev, deploy, typecheck and tests
+- [ ] Served at `/_editor/editor.js?v=<hash>`, cached for a year
+- [ ] The deploy workflow runs when `client/` changes
+
+**Accept when** `pnpm check` passes on a fresh clone and the Worker stays under 1.5 MB gzipped.
+
+### 52. The editor page
+
+Depends on: 46, 48, 50, 51. Details: [docs/tickets/52-editor-page.md](docs/tickets/52-editor-page.md)
+
+- [ ] `/edit/<id>`: CodeMirror for each file, other editors' cursors, a live preview, Publish and Discard
+- [ ] No inline script, and a CSP that allows only the bundle
+- [ ] Reloads with a notice when the agent wins, and reloads when access changes
+- [ ] An "Edit" link on `/a/<id>` for the creator and editors
+
+**Accept when** every box of "Test by hand" in its details is ticked.
+
+### 53. Prove the milestone
+
+Depends on: 44, 52. Details: [docs/tickets/53-prove.md](docs/tickets/53-prove.md)
+
+- [ ] Deployed in order: migration, app, content Worker, app
+- [ ] Tried in two browsers and on a phone, on the real domains
+- [ ] Durable Object costs after a day, in DESIGN.md
+- [ ] `docs/tickets/prototype.patch` deleted
+
+**Accept when** the results are in DESIGN.md, and anything that didn't work is a ticket here.

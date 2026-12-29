@@ -32,13 +32,12 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 ## Proposed (confirm or change)
 
-- [ ] **Editor role:** added together with editing for other people. Unlisted links only ever grant viewing.
+- [x] **Editor role:** added together with editing for other people, in milestone 7. Unlisted links only ever grant viewing.
 
 ## Non-goals for v1
 
 - Artifact backends or server-side code
 - Runtime features, such as shared storage, connectors, or AI calls from a page
-- Editing content in the browser
 - A management dashboard
 - Open signup
 
@@ -110,12 +109,26 @@ Tickets 39 to 41 in [ISSUES.md](ISSUES.md#milestone-6-animations).
 
 **Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone.
 
+### 7. Editing together
+
+Tickets 42 to 53 in [ISSUES.md](ISSUES.md#milestone-7-editing-together), with long versions in [docs/tickets/](docs/tickets/README.md).
+
+- [ ] One room per artifact, on Cloudflare's Durable Objects with PartyServer, that every open page connects to
+- [ ] Open pages show a banner when a new version is published, and reload when access is lost
+- [ ] An editor role, given with `share` or in the Share popover
+- [ ] Editors change the text files of an artifact in the browser, together, with a live preview, and publish it as the next version
+- [ ] A version published by an agent meanwhile wins, and replaces the browser's draft
+- [ ] Prove it in two browsers on the live site
+
+**Done when** two people can change an artifact's text in the browser at the same time, see a live preview, and publish it, and everyone who has the page open sees that there is a new version.
+
 ## Later
 
 - [x] Share an artifact from its own page, not only over MCP ([ticket 38](ISSUES.md#38-add-the-share-popover))
 - Exporting animations to video, and sound in animations. Export would run in the viewer's browser, so that we store no video.
 - Larger video uploads, with their own quota, once people ask for them. They likely need the Workers paid plan and R2 storage past the free 10 GB.
-- Editable and interactive artifacts. This changes the non-goals above about editing in the browser and runtime features.
+- Interactive artifacts. This changes the non-goal above about runtime features. Milestone 7's room may be a start.
+- More editing in the browser: adding and deleting files, uploading pictures, and merging a draft with an agent's version instead of replacing it.
 
 ## Open questions
 
