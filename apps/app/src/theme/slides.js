@@ -7,6 +7,9 @@
   // The same condition as in slides.css. Otherwise the slides are one scrolling column.
   const oneAtATime = matchMedia("screen and (min-width: 700px) and (min-height: 420px)");
   root.classList.add("deck");
+  // Material Icons ChevronLeft and ChevronRight (Apache 2.0).
+  const PREVIOUS_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15.41 7.41 14 6l-6 6 6 6 1.41-1.41L10.83 12z" fill="currentColor"/></svg>`;
+  const NEXT_ICON = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z" fill="currentColor"/></svg>`;
 
   addEventListener("DOMContentLoaded", () => {
     const slides = [...document.querySelectorAll(".slides > section")];
@@ -17,8 +20,8 @@
     nav.className = "slides-nav";
     nav.setAttribute("aria-label", "Slides");
     nav.innerHTML =
-      `<button type="button" aria-label="Previous slide">←</button><span role="status"></span>` +
-      `<button type="button" aria-label="Next slide">→</button>` +
+      `<button type="button" aria-label="Previous slide">${PREVIOUS_ICON}</button><span role="status"></span>` +
+      `<button type="button" aria-label="Next slide">${NEXT_ICON}</button>` +
       `<span class="slides-hint">Click the slide to use the arrow keys</span>`;
     const [previous, next] = nav.querySelectorAll("button");
     const status = nav.querySelector("[role=status]");
