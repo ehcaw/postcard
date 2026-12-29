@@ -4,9 +4,7 @@ These are the long versions of tickets 42 to 53 in [ISSUES.md](../../ISSUES.md#m
 
 The design was tried in a throwaway prototype before these were written. The code in the tickets comes from it, and it passed `pnpm check` (552 app tests and 39 content tests). Use it as a starting point, not as something to paste blindly: the code on `main` may have moved since, and each ticket says what to check.
 
-The whole prototype is in [prototype.patch](prototype.patch), made against commit 589ae46. It has the tests in full, which the tickets only describe. **Don't apply it whole**: it has the work of tickets 42 to 50 mixed together, and its `theme/live.js` reloads the page, which ticket 44 changes. Read the parts your ticket names (search for `diff --git a/<path>`). It has no editor page and no editor bundle (tickets 51 and 52); `GET /edit/<id>` in it returns JSON.
-
-Delete `prototype.patch` in ticket 53, when the milestone is done.
+The whole prototype is a patch in [this gist](https://gist.github.com/ehcaw/f7934b50d6dda50d19a52c8009506eeb), made against commit 589ae46. Download it with `gh gist view f7934b50d6dda50d19a52c8009506eeb --raw > /tmp/prototype.patch`. It has the tests in full, which the tickets only describe. **Don't apply it whole**: it has the work of tickets 42 to 50 mixed together, and its `theme/live.js` reloads the page, which ticket 44 changes. Read the parts your ticket names (search for `diff --git a/<path>`). It has no editor page and no editor bundle (tickets 51 and 52); `GET /edit/<id>` in it returns JSON.
 
 ## Order
 

@@ -403,7 +403,7 @@ flowchart LR
 
 ### Prototype results
 
-Built in a throwaway branch from commit 589ae46. Its patch is in [docs/tickets/prototype.patch](docs/tickets/prototype.patch). `pnpm check` passed: 552 app tests and 39 content tests, with:
+Built in a throwaway branch from commit 589ae46. Its patch is in [a gist](https://gist.github.com/ehcaw/f7934b50d6dda50d19a52c8009506eeb). `pnpm check` passed: 552 app tests and 39 content tests, with:
 
 - Two editors sync and a viewer on the same room gets nothing, even after sending Yjs updates of its own.
 - An editor publishes as themself; viewers get `check` and editors a notice. An agent's `edit` meanwhile replaces the draft and closes editors with 4001.

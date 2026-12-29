@@ -28,7 +28,6 @@ Deploy everything, try it in two real browsers on the real domains, and write do
    - README.md: one line on editing in the browser, where the README lists what Postcard does.
    - The MCP `guide` text (search `mcp.ts` for the guide or instructions), if it says anything about who can change an artifact.
    - ISSUES.md: tick tickets 42 to 53.
-   - Delete `docs/tickets/prototype.patch`.
 
 ## Accept when
 

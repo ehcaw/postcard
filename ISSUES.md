@@ -733,6 +733,5 @@ Depends on: 44, 52. Details: [docs/tickets/53-prove.md](docs/tickets/53-prove.md
 - [ ] Deployed in order: migration, app, content Worker, app
 - [ ] Tried in two browsers and on a phone, on the real domains
 - [ ] Durable Object costs after a day, in DESIGN.md
-- [ ] `docs/tickets/prototype.patch` deleted
 
 **Accept when** the results are in DESIGN.md, and anything that didn't work is a ticket here.

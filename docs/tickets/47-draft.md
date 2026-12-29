@@ -19,7 +19,7 @@ The room holds a draft: the text files of the live version, as a Yjs document th
 
 ## Steps
 
-1. `room.ts`. The full class is in [prototype.patch](prototype.patch) (`diff --git a/apps/app/src/room.ts`). Add, to what ticket 42 and 43 wrote:
+1. `room.ts`. The full class is in [the prototype patch](https://gist.github.com/ehcaw/f7934b50d6dda50d19a52c8009506eeb) (`diff --git a/apps/app/src/room.ts`). Add, to what ticket 42 and 43 wrote:
 
    Constants and types:
 

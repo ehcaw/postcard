@@ -111,7 +111,7 @@ Tickets 39 to 41 in [ISSUES.md](ISSUES.md#milestone-6-animations).
 
 ### 7. Editing together
 
-Tickets 42 to 53 in [ISSUES.md](ISSUES.md#milestone-7-editing-together), with long versions in [docs/tickets/](docs/tickets/README.md).
+Tickets 42 to 53 in [ISSUES.md](ISSUES.md#milestone-7-editing-together), with long versions in [docs/tickets/](docs/tickets/README.md). The prototype they start from is a patch in [a gist](https://gist.github.com/ehcaw/f7934b50d6dda50d19a52c8009506eeb).
 
 - [ ] One room per artifact, on Cloudflare's Durable Objects with PartyServer, that every open page connects to
 - [ ] Open pages show a banner when a new version is published, and reload when access is lost
