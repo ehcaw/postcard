@@ -16,12 +16,15 @@
   let starts = [];
   let durations = [];
   let total = 0;
-  let entries = []; // { anim, scene }
+  // offset: how far into its scene, in ms, an animation started that a script made after load.
+  let entries = []; // { anim, scene, offset }
+  let settled = false; // after load, new animations start where they are instead of jumping
   let nav, scrub, timeEl, playButton, previous, next;
   const state = { time: 0, playing: false, scene: -1 };
   const anchor = { time: 0, wall: 0 };
   let raf = 0;
   let printState = null;
+  let printCancelled = [];
 
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const fmt = (seconds) => {
@@ -34,9 +37,18 @@
     return index;
   };
 
+  const localMs = (scene) => Math.max(0, state.time - starts[scene]) * 1000;
+
+  /**
+   * Adds animations the player hasn't seen, and drops cancelled ones (such as a CSS animation whose
+   * class was removed), which would otherwise run again on the next pause() or play().
+   * Returns whether anything was added.
+   */
   function collectAnimations(reset = false) {
-    if (reset) entries = [];
+    const offsets = new Map(entries.map((entry) => [entry.anim, entry.offset]));
+    entries = reset ? [] : entries.filter((entry) => entry.anim.playState !== "idle");
     const known = new Set(entries.map((entry) => entry.anim));
+    let added = false;
     for (const anim of document.getAnimations()) {
       if (known.has(anim)) continue;
       const target = anim.effect?.target;
@@ -44,15 +56,21 @@
       const sceneEl = target.closest?.(".scene");
       const scene = scenes.indexOf(sceneEl);
       if (scene < 0) continue;
-      entries.push({ anim, scene });
+      let offset = offsets.get(anim) ?? 0;
+      if (!offsets.has(anim) && settled) {
+        // Made late, by a timer or a click: it starts now, in its scene's time.
+        if (scene === state.scene) offset = Math.max(0, localMs(scene) - (Number(anim.currentTime) || 0));
+        if (!state.playing || scene !== state.scene) anim.pause();
+      }
+      entries.push({ anim, scene, offset });
+      added = true;
     }
+    return added;
   }
 
   /** Picks up animations that a scene's script makes after the player starts. */
   function refreshAnimations() {
-    const count = entries.length;
-    collectAnimations();
-    if (entries.length === count) return;
+    if (!collectAnimations()) return;
     const playing = state.playing;
     if (playing) stopClock();
     applySeek(state.time);
@@ -79,20 +97,18 @@
       setScene(scene);
     }
     for (const entry of entries) {
-      const localMs = Math.max(0, time - starts[entry.scene]) * 1000;
       if (entry.anim.playState !== "paused") entry.anim.pause();
-      entry.anim.currentTime = localMs;
+      entry.anim.currentTime = localMs(entry.scene) - entry.offset;
     }
     updateUI();
   }
 
   /** Let the current scene's unfinished animations run on their own. */
   function resumeCurrentScene() {
-    const localMs = Math.max(0, state.time - starts[state.scene]) * 1000;
     for (const entry of entries) {
       if (entry.scene !== state.scene) continue;
       const timing = entry.anim.effect.getComputedTiming();
-      if (localMs < timing.endTime || !Number.isFinite(timing.endTime)) entry.anim.play();
+      if (localMs(entry.scene) - entry.offset < timing.endTime || !Number.isFinite(timing.endTime)) entry.anim.play();
     }
   }
 
@@ -291,18 +307,33 @@
     addEventListener("beforeprint", () => {
       if (!printState) printState = { time: state.time, playing: state.playing };
       if (state.playing) stopClock();
+      printCancelled = [];
       for (const entry of entries) {
         const end = entry.anim.effect.getComputedTiming().endTime;
-        entry.anim.pause();
-        entry.anim.currentTime = Number.isFinite(end) ? end : Math.max(0, durations[entry.scene]) * 1000;
+        if (Number.isFinite(end)) {
+          entry.anim.pause();
+          entry.anim.currentTime = end;
+        } else if (!(entry.anim instanceof CSSAnimation)) {
+          // A repeating element.animate() has no final state: print the base style, which is.
+          // (The print stylesheet already turns CSS animations off.)
+          entry.anim.cancel();
+          printCancelled.push(entry.anim);
+        }
       }
     });
     addEventListener("afterprint", () => {
       if (!printState) return;
       const { time, playing } = printState;
       printState = null;
+      // Cancelled for printing: pause() brings them back.
+      for (const anim of printCancelled) anim.pause();
+      printCancelled = [];
       // The print stylesheet turned CSS animations off, so find their replacements.
+      // They replace ones the player already had, so they don't count as made late.
+      const wasSettled = settled;
+      settled = false;
       collectAnimations(true);
+      settled = wasSettled;
       applySeek(time);
       if (playing) play();
     });
@@ -312,7 +343,18 @@
     addEventListener("hashchange", applyHash);
     root.classList.add("ready");
     setTimeout(refreshAnimations, 0);
-    addEventListener("load", refreshAnimations);
+    addEventListener("load", () => {
+      refreshAnimations();
+      // Animations made later, by a timer, a click or a class change, are found by
+      // animationstart (CSS) and a light check (element.animate()), and start where they are.
+      settled = true;
+      document.addEventListener("animationstart", () => {
+        if (!printState) collectAnimations();
+      }, true);
+      setInterval(() => {
+        if (!printState) collectAnimations();
+      }, 250);
+    });
     if (window.top !== window) takeFocus();
     setTimeout(checkFocus, 300);
   }

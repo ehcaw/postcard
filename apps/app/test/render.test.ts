@@ -319,6 +319,22 @@ describe("rendering animations", () => {
     expect(found[0]!.html).toContain("<!-- intro: keep short -->");
   });
 
+  it("doesn't take a length from an indented code block", () => {
+    const found = scenes("    <!-- 6s -->\n\na\n---\n   <!-- 2s -->\nb");
+    expect(found.map(({ duration }) => duration)).toEqual(["5", "2"]);
+    expect(found[0]!.html).toContain("&lt;!-- 6s --&gt;");
+    expect(issuesFor("    <!-- 0s -->\n\na")).toEqual([]);
+  });
+
+  it("keeps @import and @charset outside @scope", () => {
+    const page = render(
+      '<style>@charset "utf-8";\n@import "a;b.css";\n/* note */ .bar { color: red; }</style>\n\na',
+      "index.md",
+      "animation",
+    );
+    expect(page).toContain('<style>@charset "utf-8";\n@import "a;b.css";\n/* note */ \n@scope (.scene[data-scene="0"]) {\n.bar { color: red; }\n}');
+  });
+
   it("leaves out empty scenes, and doesn't split code, scripts, or comments", () => {
     expect(scenes("---\n\n---\n\n---")).toEqual([]);
     const found = scenes("```\n---\n<!-- 2s -->\n```\n\n---\n<!-- 3s -->\nb");

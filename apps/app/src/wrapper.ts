@@ -33,13 +33,25 @@ const HASH_SCRIPT = `
 (() => {
   const iframe = document.querySelector("iframe");
   if (!iframe) return;
-  const sync = () => {
-    const base = iframe.getAttribute("src").split("#")[0];
-    const next = base + location.hash;
-    if (iframe.getAttribute("src") !== next) iframe.setAttribute("src", next);
-  };
-  sync();
-  addEventListener("hashchange", sync);
+  const base = iframe.getAttribute("src").split("#")[0];
+  let current = iframe.getAttribute("src");
+  // Before the first load, setting src adds no history entry.
+  if (location.hash) {
+    current = base + location.hash;
+    iframe.setAttribute("src", current);
+  }
+  // Later changes are same-document navigations of the frame: an empty hash becomes "#", so the
+  // frame doesn't reload with its (possibly expired) token, and replace() adds no history entry.
+  addEventListener("hashchange", () => {
+    const next = base + (location.hash || "#");
+    if (next === current) return;
+    current = next;
+    try {
+      iframe.contentWindow.location.replace(next);
+    } catch {
+      iframe.setAttribute("src", next);
+    }
+  });
 })();`;
 
 /**

@@ -172,8 +172,11 @@ const MAX_SCENE_SECONDS = 60;
 const MAX_SCENES = 50;
 const MAX_ANIMATION_SECONDS = 300;
 const SCENE_DURATION = /^(?:\d+(?:\.\d+)?|\.\d+)s$/;
-/** A comment on a line by itself, such as <!-- 6s --> or an ordinary note. */
-const LENGTH_COMMENT = /^\s*<!--([^]*?)-->\s*$/;
+/**
+ * A comment on a line by itself, such as <!-- 6s --> or an ordinary note. Indented 4 spaces or more
+ * it is a code block in Markdown, not a comment.
+ */
+const LENGTH_COMMENT = /^ {0,3}<!--([^]*?)-->\s*$/;
 /** A comment that looks like a length, including ones that are refused, such as 0s or 61s. */
 const LENGTH_LIKE = /^\s*[-+]?(?:\d+(?:\.\d+)?|\.\d+)\s*(?:s|sec|secs|seconds)?\s*$/i;
 /** A scene break marker, carrying the line of its "---" line in index.md. */
@@ -182,6 +185,8 @@ const SCENE_BREAK = (line: number) => `\n<?postcard-scene-${line}?>`;
 const SCENE_BREAKS = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)|<\?postcard-scene-(\d+)\?>/gi;
 /** Scene break markers in the parsed HTML, including ones that code escaped. */
 const RESTORE_SCENE_BREAK = /\n?(?:&lt;\?postcard-scene-(\d+)\?&gt;|<\?postcard-scene-(\d+)\?>)/g;
+/** @charset and @import rules at the start of a stylesheet, which can't go inside @scope. */
+const LEADING_IMPORTS = /^(?:\s+|\/\*[^]*?\*\/|@(?:charset|import)\b(?:[^;"']|"[^"]*"|'[^']*')*;)*/i;
 /** Style blocks in one scene, with the same rule for protecting code and comments as TAGS. */
 const SCENE_STYLES = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)/gi;
 
@@ -213,7 +218,11 @@ function scopeSceneStyles(html: string, scene: number): string {
     const contentEnd = closeAt > openEnd ? closeAt : block.length;
     const content = block.slice(openEnd + 1, contentEnd);
     if (!content.trim()) return block;
-    return `${block.slice(0, openEnd + 1)}\n${scope} {\n${content}\n}\n${block.slice(contentEnd)}`;
+    // @import only works at the top of a stylesheet, so it stays outside, and applies to the whole page.
+    const imports = LEADING_IMPORTS.exec(content)![0];
+    const rules = content.slice(imports.length);
+    if (!rules.trim()) return block;
+    return `${block.slice(0, openEnd + 1)}${imports}\n${scope} {\n${rules}\n}\n${block.slice(contentEnd)}`;
   });
 }
 
