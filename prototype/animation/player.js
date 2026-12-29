@@ -179,8 +179,13 @@
   function init() {
     scenes = [...document.querySelectorAll(".scenes > .scene")];
     if (scenes.length === 0) return root.classList.remove("player");
-    starts = scenes.map((scene, i) => scene.dataset.start !== undefined ? Number(scene.dataset.start) : durations.slice(0, i).reduce((a, b) => a + b, 0));
     durations = scenes.map((scene) => Number(scene.dataset.duration ?? 5));
+    // A scene without data-start starts when the one before it ends.
+    starts = [];
+    for (let i = 0; i < scenes.length; i++) {
+      const start = scenes[i].dataset.start;
+      starts.push(start !== undefined ? Number(start) : i === 0 ? 0 : starts[i - 1] + durations[i - 1]);
+    }
     total = Math.max(...scenes.map((scene, i) => starts[i] + durations[i]));
 
     const mode = new URLSearchParams(location.search).get("mode");
