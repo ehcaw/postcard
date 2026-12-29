@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animation player prototype</title>
+<link rel="stylesheet" href="_theme/theme.css">
+<script src="_theme/theme.js"></script>
+<link rel="stylesheet" href="player.css">
+<script src="player.js"></script>
+<style>
+  /* Scene 1: text, moving shapes, an image, a CSS custom property, delay and infinite motion. */
+  @property --p { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+  .s1-inner { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4cqw; }
+  .s1-copy { min-width: 0; }
+  .s1-kicker { margin: 0 0 1.5cqh; font-size: 2.1cqw; letter-spacing: .08em; text-transform: uppercase; color: var(--s-ink-muted); animation: s1-rise .8s ease-out .1s both; }
+  .s1-title { margin: 0 0 2cqh; font-size: 8.6cqw; line-height: .98; letter-spacing: -.04em; animation: s1-rise 1.1s cubic-bezier(.2, .8, .2, 1) .35s both; }
+  .s1-lead { max-width: 30em; margin: 0; font-size: 2.9cqw; line-height: 1.35; color: var(--s-ink-soft); animation: s1-rise 1s ease-out .9s both; }
+  .s1-meter { position: relative; display: grid; place-items: center; width: 24cqw; aspect-ratio: 1; }
+  .s1-ring { position: absolute; inset: 0; --p: 100; border-radius: 50%; background: conic-gradient(var(--s-accent) calc(var(--p) * 1%), var(--s-raised) 0); animation: s1-fill 4.2s cubic-bezier(.2, .7, .2, 1) 1.2s both; }
+  .s1-ring::after { content: ""; position: absolute; inset: 16%; border-radius: 50%; background: var(--s-surface); }
+  .s1-mark { position: relative; z-index: 1; width: 9cqw; height: auto; animation: s1-pop 1s cubic-bezier(.2, 1.4, .4, 1) 1.5s both; }
+  .s1-blob { position: absolute; left: 6cqw; bottom: 7cqh; width: 7cqw; height: 7cqw; border-radius: 50%; background: var(--s-accent); opacity: .85; animation: s1-float 3.4s ease-in-out infinite; }
+  .s1-square { position: absolute; right: 7cqw; top: 8cqh; width: 4.5cqw; height: 4.5cqw; border: .45cqw solid var(--s-green); border-radius: 4px; animation: s1-spin 4.5s linear infinite; }
+  .s1-inner { position: relative; z-index: 1; }
+  .s1-orbit { position: absolute; inset: 0; }
+
+  @keyframes s1-rise { from { opacity: 0; transform: translateY(3cqh); } }
+  @keyframes s1-fill { from { --p: 0; } }
+  @keyframes s1-pop { from { opacity: 0; transform: scale(.4) rotate(-12deg); } }
+  @keyframes s1-float { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(3cqw, -3cqh) scale(1.18); } }
+  @keyframes s1-spin { to { transform: rotate(1turn); } }
+
+  /* Scene 2: SVG bar chart, an SVG attribute animated by CSS, delay, fill both, and no fill. */
+  .s2-inner { display: grid; grid-template-rows: auto 1fr; gap: 2cqh; }
+  .s2-head { display: flex; align-items: baseline; justify-content: space-between; gap: 3cqw; }
+  .s2-title { margin: 0; font-size: 5.6cqw; line-height: 1; letter-spacing: -.03em; animation: s2-fade .9s ease-out .1s both; }
+  .s2-sub { margin: 0; font-size: 2.3cqw; color: var(--s-ink-muted); animation: s2-fade .9s ease-out .35s both; }
+  .s2-chart { width: 100%; height: 100%; min-height: 0; overflow: visible; }
+  .s2-grid { stroke: var(--s-hairline-soft); stroke-width: 1; }
+  .s2-axis { stroke: var(--s-hairline-strong); stroke-width: 1.5; }
+  .s2-bar { fill: var(--s-ink); transform-box: fill-box; transform-origin: 50% 100%; animation: s2-grow 1.1s cubic-bezier(.2, .8, .2, 1) var(--delay) both; }
+  .s2-bar.accent { fill: var(--s-accent); }
+  .s2-trend { fill: none; stroke: var(--s-accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 460; stroke-dashoffset: 0; animation: s2-draw 1.7s ease-out 1.4s both; }
+  .s2-label { fill: var(--s-ink-muted); font: 400 11px var(--s-font); }
+  .s2-pulse { fill: var(--s-green); transform-box: fill-box; transform-origin: center; animation: s2-pulse 1.2s ease-in-out .9s infinite; }
+  .s2-note { position: absolute; right: 6cqw; bottom: 4cqh; padding: .5cqh 1.2cqw; border-radius: 4px; background: var(--s-accent); color: var(--s-canvas); font-size: 2cqw; animation: s2-flash .8s ease-in-out 2.5s; }
+
+  @keyframes s2-fade { from { opacity: 0; transform: translateY(-1.5cqh); } }
+  @keyframes s2-grow { from { transform: scaleY(0); } }
+  @keyframes s2-draw { from { stroke-dashoffset: 460; } }
+  @keyframes s2-pulse { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.9); opacity: .45; } }
+  @keyframes s2-flash { 0%, 100% { opacity: 1; transform: translateY(0); } 45% { opacity: .25; transform: translateY(-1.2cqh); } }
+
+  /* Scene 3: SVG shapes and a CSS-animated path, plus an element.animate() from the scene's script. */
+  .s3-inner { display: grid; grid-template-rows: auto 1fr; gap: 2cqh; }
+  .s3-title { margin: 0; font-size: 5.4cqw; line-height: 1; letter-spacing: -.03em; animation: s3-in .8s ease-out .1s both; }
+  .s3-lead { margin: .8cqh 0 0; font-size: 2.3cqw; color: var(--s-ink-muted); animation: s3-in .8s ease-out .3s both; }
+  .s3-shapes { position: relative; width: 100%; height: 100%; min-height: 0; overflow: visible; }
+  .s3-path { fill: none; stroke: var(--s-accent); stroke-width: 4; stroke-linecap: round; stroke-dasharray: 620; stroke-dashoffset: 0; animation: s3-draw 2.4s ease-in-out .5s both; }
+  .s3-square { fill: none; stroke: var(--s-ink); stroke-width: 3; transform-box: fill-box; transform-origin: center; animation: s3-tumble 2.6s ease-in-out .4s infinite alternate; }
+  .s3-orbit { fill: var(--s-green); transform-box: fill-box; transform-origin: center; animation: s3-hop 1.8s cubic-bezier(.4, 0, .2, 1) .7s infinite; }
+  .s3-dot { position: absolute; left: 12cqw; top: 19cqh; width: 2.6cqw; height: 2.6cqw; border-radius: 50%; background: var(--s-accent); opacity: 0; }
+  .s3-tag { position: absolute; right: 6cqw; bottom: 4cqh; font-size: 1.9cqw; color: var(--s-ink-muted); animation: s3-in .8s ease-out 1s both; }
+
+  @keyframes s3-in { from { opacity: 0; transform: translateY(-1.2cqh); } }
+  @keyframes s3-draw { from { stroke-dashoffset: 620; } }
+  @keyframes s3-tumble { from { transform: translate(0, 0) rotate(0deg); } to { transform: translate(3cqw, -2.5cqh) rotate(115deg); } }
+  @keyframes s3-hop { 0%, 100% { transform: translate(0, 0) scale(1); } 45% { transform: translate(4cqw, -7cqh) scale(1.15); } }
+
+  /* Scene 4: an image, text, and a final state that remains after the finite animations end. */
+  .s4-inner { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 5cqw; }
+  .s4-image { width: 16cqw; height: auto; animation: s4-arrive 1.2s cubic-bezier(.2, 1.2, .4, 1) .2s both; }
+  .s4-title { margin: 0 0 1.5cqh; font-size: 6.8cqw; line-height: 1; letter-spacing: -.03em; animation: s4-arrive 1s ease-out .45s both; }
+  .s4-lead { margin: 0; font-size: 2.7cqw; color: var(--s-ink-soft); animation: s4-arrive 1s ease-out .75s both; }
+  .s4-confetti span { position: absolute; width: 2.2cqw; height: 2.2cqw; border-radius: 50%; background: var(--s-accent); opacity: .7; animation: s4-bob 2.4s ease-in-out infinite; }
+  .s4-confetti span:nth-child(1) { left: 8cqw; top: 12cqh; }
+  .s4-confetti span:nth-child(2) { right: 10cqw; top: 16cqh; background: var(--s-green); animation-delay: -.8s; }
+  .s4-confetti span:nth-child(3) { right: 20cqw; bottom: 12cqh; background: var(--s-ink-muted); animation-delay: -1.5s; }
+
+  @keyframes s4-arrive { from { opacity: 0; transform: translateY(3cqh) scale(.96); } }
+  @keyframes s4-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(-3cqh) rotate(20deg); } }
+</style>
+</head>
+<body>
+<main class="animation-page">
+  <div class="stage">
+    <div class="scenes">
+      <section class="scene" data-scene="0" data-start="0" data-duration="8" aria-label="Scene 1 of 4: Ideas move">
+        <div class="s1-orbit" aria-hidden="true"><span class="s1-blob"></span><span class="s1-square"></span></div>
+        <div class="scene-inner s1-inner">
+          <div class="s1-copy">
+            <p class="s1-kicker">Postcard</p>
+            <h1 class="s1-title">Ideas move.</h1>
+            <p class="s1-lead">A short story, drawn in HTML, CSS and SVG.</p>
+          </div>
+          <div class="s1-meter">
+            <div class="s1-ring" aria-hidden="true"></div>
+            <img class="s1-mark" src="mark.svg" alt="">
+          </div>
+        </div>
+      </section>
+
+      <section class="scene" data-scene="1" data-start="8" data-duration="7" aria-label="Scene 2 of 4: Revenue doubled">
+        <div class="scene-inner s2-inner">
+          <header class="s2-head">
+            <h2 class="s2-title">Revenue doubled</h2>
+            <p class="s2-sub">Two years, one clear trend.</p>
+          </header>
+          <svg class="s2-chart" viewBox="0 0 480 220" role="img" aria-label="Bar chart showing revenue growing each year, with a trend line">
+            <line class="s2-grid" x1="34" y1="40" x2="456" y2="40"/>
+            <line class="s2-grid" x1="34" y1="105" x2="456" y2="105"/>
+            <line class="s2-grid" x1="34" y1="170" x2="456" y2="170"/>
+            <line class="s2-axis" x1="34" y1="200" x2="456" y2="200"/>
+            <g class="s2-bars">
+              <rect class="s2-bar" style="--delay: .25s" x="66" y="142" width="46" height="58" rx="3"/>
+              <rect class="s2-bar" style="--delay: .45s" x="150" y="116" width="46" height="84" rx="3"/>
+              <rect class="s2-bar" style="--delay: .65s" x="234" y="88" width="46" height="112" rx="3"/>
+              <rect class="s2-bar accent" style="--delay: .85s" x="318" y="54" width="46" height="146" rx="3"/>
+            </g>
+            <path class="s2-trend" d="M89 132 C 140 120, 160 108, 173 102 S 230 92, 257 76 S 320 56, 341 44 S 400 34, 438 28"/>
+            <circle class="s2-pulse" cx="438" cy="28" r="5"/>
+            <text class="s2-label" x="89" y="217" text-anchor="middle">2022</text>
+            <text class="s2-label" x="173" y="217" text-anchor="middle">2023</text>
+            <text class="s2-label" x="257" y="217" text-anchor="middle">2024</text>
+            <text class="s2-label" x="341" y="217" text-anchor="middle">2025</text>
+          </svg>
+        </div>
+        <span class="s2-note" aria-hidden="true">2×</span>
+      </section>
+
+      <section class="scene" data-scene="2" data-start="15" data-duration="8" aria-label="Scene 3 of 4: Watch it move">
+        <div class="scene-inner s3-inner">
+          <header>
+            <h2 class="s3-title">Watch it move</h2>
+            <p class="s3-lead">Shapes, paths, and a little script.</p>
+          </header>
+          <svg class="s3-shapes" viewBox="0 0 480 220" role="img" aria-label="A drawn path with a moving square and green dot">
+            <path class="s3-path" d="M42 176 C 132 62, 212 196, 292 96 S 386 42, 440 68"/>
+            <rect class="s3-square" x="78" y="124" width="42" height="42" rx="5"/>
+            <circle class="s3-orbit" cx="330" cy="146" r="10"/>
+          </svg>
+          <div class="s3-dot" aria-hidden="true"></div>
+          <span class="s3-tag">CSS + SVG + a little JS</span>
+        </div>
+        <script>
+          // element.animate() is collected from document.getAnimations() just like CSS animations.
+          if (document.documentElement.classList.contains("player")) {
+            document.querySelector(".s3-dot").animate(
+              [
+                { transform: "translateX(0) scale(.7)", opacity: 0 },
+                { transform: "translateX(46cqw) scale(1.25)", opacity: 1 },
+                { transform: "translateX(58cqw) scale(.8)", opacity: .3 },
+              ],
+              { duration: 2400, delay: 500, fill: "both", easing: "cubic-bezier(.2, .7, .2, 1)" },
+            );
+          }
+        </script>
+      </section>
+
+      <section class="scene" data-scene="3" data-start="23" data-duration="7" aria-label="Scene 4 of 4: Send it on">
+        <div class="s4-confetti" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div class="scene-inner s4-inner">
+          <img class="s4-image" src="mark.svg" alt="">
+          <div>
+            <h2 class="s4-title">Send it on.</h2>
+            <p class="s4-lead">Pause, scrub, or share the moment.</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+</body>
+</html>
