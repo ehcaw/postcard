@@ -14,7 +14,19 @@
   background: var(--s-surface); color: var(--s-ink);
   container-type: size;
 }
-.scene-inner { position: absolute; inset: 0; padding: 5cqh 6cqw; }
+/*
+ * Every scene is laid out on a fixed 960×540 frame and scaled to fit its box, as a video is, so
+ * px sizes look the same on a phone as on a computer. tan(atan2(a, b)) is a / b as a plain number,
+ * which calc() can't give from two lengths in every browser. The frame is a size container too,
+ * so an author's cqw and cqh still measure the frame.
+ */
+.scene-inner {
+  position: absolute; top: 0; left: 0; width: 960px; height: 540px; padding: 27px 58px;
+  box-sizing: border-box; overflow: hidden; container-type: size;
+  transform-origin: 0 0; scale: tan(atan2(100cqw, 960px));
+}
+/* theme.css sizes h1 by the window's width; in a frame it is fixed, like other text. */
+.scenes > .scene :where(h1) { font-size: 36px; }
 html:not(.player) .scenes > .scene *,
 html:not(.player) .scenes > .scene *::before,
 html:not(.player) .scenes > .scene *::after { animation: none !important; }
