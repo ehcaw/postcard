@@ -65,12 +65,13 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
   return handler.fetch(request);
 }
 
-const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, a Markdown document, a slideshow, or a spreadsheet. Returns a link to it.
+const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, a Markdown document, a slideshow, a spreadsheet, or an animation. Returns a link to it.
 
 Formats:
 - "html" (the default): you write the pages. index.html is required, and is the page that opens.
 - "markdown": for documents that are mostly text, such as notes, reports, and guides. index.md is required, and opens as a styled page. Other .md files become pages too, and can link to each other as "other.md". GitHub-style tables, task lists and heading links (#my-heading) work. HTML inside is kept. Leave out front matter. At most ${MAX_MARKDOWN_BYTES_PER_CALL / 1024} KB of Markdown per call. It always uses the default theme.
 - "slides": for presentations. index.md is required, and is the only .md file. It is Markdown as above, and each line with only --- starts a new slide. For a line across a slide, use *** instead. Slides show one at a time on a computer, and as one scrolling column on a phone. Keep each one short: a heading and up to about six lines, or a heading and one image. Text that doesn't fit scrolls, and images are made smaller to fit. Start with a # title slide, and use ## for the others. Everyone who can open it can read index.md, so don't put private notes in it.
+- "animation": for an animated explainer where things move over time. Use slides instead when people only need to read or step through it. index.md is required, and is the only .md file. It is Markdown as above, and each line with only --- starts a new scene (use *** for a line across a scene) in a 16:9 player with play, pause, and scrubbing. Put a scene's length in seconds on its first line as an HTML comment, like <!-- 6s --> or <!-- 1.5s -->; without one it is 5 seconds. At most 60 seconds a scene, 50 scenes, and 5 minutes in all. A wrong length is refused. Animate with CSS @keyframes, or element.animate() in a scene script, and use animation-fill-mode: both. Write the base style as the final state and put the starting state in from keyframes, so the scene shows its final state without the player and when printed. Each scene's <style> applies only to that scene. Use SVG for charts, and keep text short. Use the theme's CSS variables so light and dark both work. Nothing can come from other sites: put images in the files or upload them. SVG <animate> (SMIL) is not supported. If you use element.animate(), wrap it in if (document.documentElement.classList.contains("player")) so it doesn't run without the player. Links are #3 for scene 3 and #t=12 for 12 seconds.
 - "sheet": for a table of data that people sort and scroll. index.csv is required, and is the only .csv file. Its first row is the header, and every row needs the same number of cells. Put quotes around a cell with a comma, quote or line break in it, and write each quote inside it twice (""). People can sort by any column and download the CSV. Columns with only numbers, such as 1,200, $5 or 12%, sort as numbers. Write dates like 2026-01-31, so that they sort in order. Cells are plain text: no formulas, HTML or links. At most ${MAX_SHEET_ROWS} rows and ${MAX_SHEET_CELLS} cells.
 The format can't be changed later.
 
@@ -111,7 +112,7 @@ const noteInput = z
 
 const createInput = z.object({
   title: z.string().describe("Shown above the page and in the browser tab"),
-  format: z.enum(FORMATS).default("html").describe('"markdown" and "slides" need index.md, "sheet" needs index.csv, "html" needs index.html'),
+  format: z.enum(FORMATS).default("html").describe('"markdown", "slides" and "animation" need index.md, "sheet" needs index.csv, "html" needs index.html'),
   theme: z.enum(THEMES).default("default").describe('"none" for a page with its own complete design'),
   files: z.array(fileInput).min(1),
   note: noteInput,
@@ -137,7 +138,7 @@ Files you don't name stay as they are. All changes apply, or none do: if one fai
 - old_text must match the file exactly, and only once. Include enough of the text around it to make it unique. Edits apply in order, so a later one sees the result of earlier ones.
 - At most ${MAX_REPLACEMENTS_PER_EDIT} text replacements and ${MAX_CHANGED_FILES_PER_EDIT} added or changed files per call. The changed files, at their full new size, can hold 1 MB of text in total.
 - If the artifact has the default theme, pages in files get it too. The _theme/ folder can't be changed.
-- In a markdown or slides artifact, change the .md files. In a sheet, change index.csv: to change one cell, replace its whole row, so that old_text matches only once. The pages are rendered again for you.
+- In a markdown, slides or animation artifact, change the .md files. In a sheet, change index.csv: to change one cell, replace its whole row, so that old_text matches only once. The pages are rendered again for you.
 - The rules for files are the same as in create: no internet access, relative paths, and request_upload for files that aren't text.
 - If the result has warnings, parts of the page won't work. Fix them with another edit.`;
 

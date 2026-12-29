@@ -23,8 +23,8 @@ async function create(title = "My page", format = "html") {
 }
 
 describe("wrapper page /a/<id>", () => {
-  it("gives a slideshow the arrow keys, but leaves the focus alone for other formats", async () => {
-    for (const [format, focused] of [["slides", true], ["markdown", false], ["html", false]] as const) {
+  it("gives slideshows and animations the arrow keys, but leaves the focus alone for other formats", async () => {
+    for (const [format, focused] of [["slides", true], ["animation", true], ["markdown", false], ["html", false]] as const) {
       const { artifactId } = await create("T", format);
       const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
       expect(/<iframe [^>]* allow="focus-without-user-activation" autofocus>/.test(html), format).toBe(focused);

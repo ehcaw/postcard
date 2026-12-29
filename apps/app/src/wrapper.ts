@@ -76,9 +76,9 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     const token = await signToken(key, artifact.contentId, found.artifact.liveVersionId);
     const src = `https://${artifact.contentId}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
     const title = escapeHtml(artifact.title);
-    // Lets the slides take the focus, so that arrow keys work without a click (theme/slides.js).
+    // Lets slides and animations take the focus, so that their keys work without a click.
     // Chromium needs the permission, or it ignores focus() in a page from another site. WebKit needs autofocus.
-    const focus = artifact.format === "slides" ? ` allow="focus-without-user-activation" autofocus` : "";
+    const focus = artifact.format === "slides" || artifact.format === "animation" ? ` allow="focus-without-user-activation" autofocus` : "";
     const mode = chosenMode(request);
     // theme.js in the artifact reads the name.
     const name = mode ? ` name="theme-${mode}"` : "";

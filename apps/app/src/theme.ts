@@ -13,6 +13,8 @@ import aileronSemiBold from "./theme/aileron-semibold.woff2";
 import aileronSemiBoldItalic from "./theme/aileron-semibolditalic.woff2";
 import licenseText from "./theme/fonts-license.txt";
 import paperMono from "./theme/paper-mono.woff2";
+import animationCss from "./theme/animation.css";
+import animationJs from "./theme/animation.js";
 import sheetCss from "./theme/sheet.css";
 import sheetJs from "./theme/sheet.js";
 import slidesCss from "./theme/slides.css";
@@ -62,6 +64,9 @@ export const SLIDES_JS_PATH = `${THEME_FOLDER}slides.js`;
 export const SHEET_CSS_PATH = `${THEME_FOLDER}sheet.css`;
 export const SHEET_JS_PATH = `${THEME_FOLDER}sheet.js`;
 
+export const ANIMATION_CSS_PATH = `${THEME_FOLDER}animation.css`;
+export const ANIMATION_JS_PATH = `${THEME_FOLDER}animation.js`;
+
 const cssAndJs = (cssPath: string, css: string, jsPath: string, js: string) => [
   { path: cssPath, content: encoder.encode(css), contentType: "text/css; charset=utf-8" },
   { path: jsPath, content: encoder.encode(js), contentType: "text/javascript; charset=utf-8" },
@@ -71,6 +76,7 @@ const cssAndJs = (cssPath: string, css: string, jsPath: string, js: string) => [
 export const FORMAT_FILES: { readonly [format in Format]?: readonly { path: string; content: Uint8Array; contentType: string }[] } = {
   slides: cssAndJs(SLIDES_CSS_PATH, slidesCss, SLIDES_JS_PATH, slidesJs),
   sheet: cssAndJs(SHEET_CSS_PATH, sheetCss, SHEET_JS_PATH, sheetJs),
+  animation: cssAndJs(ANIMATION_CSS_PATH, animationCss, ANIMATION_JS_PATH, animationJs),
 };
 
 /** Our own files, which don't count toward file limits. */

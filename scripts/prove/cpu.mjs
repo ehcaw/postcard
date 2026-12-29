@@ -19,7 +19,7 @@
 // uploads next to 30 text files, which makes the most calls to R2 and D1 that a create can.
 // Uploads are limited to 200 MB a day, so use at most 7 runs.
 //
-// "limits" publishes every format at its size limit: five publishes per run.
+// "limits" publishes every format at its size limit: one publish for each format per run.
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -82,10 +82,29 @@ const widestSheet = () =>
 /** Markdown with a slide for each part. */
 const slidesOf = (bytes) => markdownOf(bytes - 8 * KB).replaceAll("\n## ", "\n---\n\n## ");
 
+/** Markdown with 20 scenes of 10 seconds each, with CSS keyframes and styled HTML. */
+const animationOf = (bytes) => {
+  const scenes = 20;
+  const budget = Math.floor(bytes / scenes) - 160;
+  const parts = [];
+  for (let i = 0; i < scenes; i++) {
+    const style = `<style>.s${i} { animation: rise${i} 1s ease-out both; } @keyframes rise${i} { from { opacity: 0; transform: translateY(2cqh); } }</style>\n`;
+    let body = `<!-- 10s -->\n# Scene ${i + 1}\n\n`;
+    for (let n = 0; body.length + style.length < budget; n++) {
+      const line = `<p class="s${i}">Step ${n + 1} of scene ${i + 1}: ${Math.random()} with <b>more text</b>.</p>\n`;
+      if (body.length + style.length + line.length > budget) break;
+      body += line;
+    }
+    parts.push(body + style);
+  }
+  return parts.join("\n---\n\n");
+};
+
 const LIMITS = {
   "HTML 1 MB": () => ["html", "index.html", pageOf(1023 * KB)],
   "Markdown 100 KB": () => ["markdown", "index.md", markdownOf(100 * KB)],
   "slides 100 KB": () => ["slides", "index.md", slidesOf(100 * KB)],
+  "animation 100 KB": () => ["animation", "index.md", animationOf(100 * KB)],
   "sheet 2000x8": () => ["sheet", "index.csv", sheetOf(2000)],
   "sheet 2000x20": () => ["sheet", "index.csv", widestSheet()],
 };

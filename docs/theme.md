@@ -23,7 +23,7 @@ In light mode, muted, green, red, and orange text are darker than in the referen
 - Element styles use `:where()`, so any CSS in the page overrides them.
 - `theme.js` makes pages follow the light and dark button ([DESIGN.md](../DESIGN.md), "Formats"). `toggle.js` is the button itself, and is only in our own page.
 - Colors use `light-dark(light, dark)`. Pages should use the variables, so both modes stay readable.
-- Slideshows also get `slides.css` and `slides.js`, and sheets get `sheet.css` and `sheet.js`. Unlike the theme, `edit` writes these again each time.
+- Slideshows also get `slides.css` and `slides.js`, sheets get `sheet.css` and `sheet.js`, and animations get `animation.css` and `animation.js`. Unlike the theme, `edit` writes these again each time.
 - Reading width is 800px. `<body class="s-wide">` gives 1300px.
 
 ## Classes
