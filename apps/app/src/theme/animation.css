@@ -7,16 +7,17 @@
 
 /* --- Without the script: final state in a column --- */
 .scenes { display: flex; flex-direction: column; gap: 24px; max-width: 960px; margin: 0 auto; }
-.scene {
+/* Only the player's own scenes: an author's class="scene" inside one is left alone. */
+.scenes > .scene {
   position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden;
   border: 1px solid var(--s-hairline-soft); border-radius: var(--s-radius);
   background: var(--s-surface); color: var(--s-ink);
   container-type: size;
 }
 .scene-inner { position: absolute; inset: 0; padding: 5cqh 6cqw; }
-html:not(.player) .scene *,
-html:not(.player) .scene *::before,
-html:not(.player) .scene *::after { animation: none !important; }
+html:not(.player) .scenes > .scene *,
+html:not(.player) .scenes > .scene *::before,
+html:not(.player) .scenes > .scene *::after { animation: none !important; }
 
 /* --- With the script: one scene at a time, 16:9, fitted to the iframe --- */
 html.player, html.player body { height: 100%; }
@@ -34,12 +35,12 @@ html.player .scenes {
   width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; max-width: none;
 }
 html.player .scenes:focus { outline: none; }
-html.player .scene {
+html.player .scenes > .scene {
   position: absolute; inset: 0; width: 100%; height: 100%;
   aspect-ratio: auto; border: 1px solid var(--s-hairline); border-radius: 0;
   visibility: hidden;
 }
-html.player .scene.current { visibility: visible; }
+html.player .scenes > .scene.current { visibility: visible; }
 
 .player-controls {
   display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 8px 10px;
@@ -62,7 +63,7 @@ html.player .scene.current { visibility: visible; }
 @page { size: landscape; margin: 0; }
 @media print {
   .player-controls { display: none; }
-  .scene *, .scene *::before, .scene *::after { animation: none !important; }
+  .scenes > .scene *, .scenes > .scene *::before, .scenes > .scene *::after { animation: none !important; }
   html.player, html.player body, body { display: block; height: auto; overflow: visible; max-width: none; margin: 0; padding: 0; }
   html.player .animation-page { display: block; }
   html.player .stage { display: block; padding: 0; container-type: normal; }
@@ -70,10 +71,10 @@ html.player .scene.current { visibility: visible; }
     position: static; display: block; width: auto; height: auto;
     aspect-ratio: auto; max-width: none; margin: 0;
   }
-  html.player .scene, .scene {
+  html.player .scenes > .scene, .scenes > .scene {
     position: relative; width: 100%; height: auto; aspect-ratio: 16 / 9;
     visibility: visible !important; border: 0; border-radius: 0;
     break-after: page;
   }
-  html.player .scene:last-child, .scene:last-child { break-after: auto; }
+  html.player .scenes > .scene:last-child, .scenes > .scene:last-child { break-after: auto; }
 }
