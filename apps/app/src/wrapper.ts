@@ -28,6 +28,32 @@ const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch betwe
 
 const LOGO = `<a class="logo" href="/" aria-label="Postcard" title="Postcard">${logo.trim()}</a>`;
 
+/** Outer links like /a/<id>#3 and /a/<id>#t=12 pass the hash to the animation inside the iframe. */
+const HASH_SCRIPT = `
+(() => {
+  const iframe = document.querySelector("iframe");
+  if (!iframe) return;
+  const base = iframe.getAttribute("src").split("#")[0];
+  let current = iframe.getAttribute("src");
+  // Before the first load, setting src adds no history entry.
+  if (location.hash) {
+    current = base + location.hash;
+    iframe.setAttribute("src", current);
+  }
+  // Later changes are same-document navigations of the frame: an empty hash becomes "#", so the
+  // frame doesn't reload with its (possibly expired) token, and replace() adds no history entry.
+  addEventListener("hashchange", () => {
+    const next = base + (location.hash || "#");
+    if (next === current) return;
+    current = next;
+    try {
+      iframe.contentWindow.location.replace(next);
+    } catch {
+      iframe.setAttribute("src", next);
+    }
+  });
+})();`;
+
 /**
  * For anyone who can't view the artifact. `email` is undefined when signed out.
  *
@@ -76,15 +102,15 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     const token = await signToken(key, artifact.contentId, found.artifact.liveVersionId);
     const src = `https://${artifact.contentId}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
     const title = escapeHtml(artifact.title);
-    // Lets the slides take the focus, so that arrow keys work without a click (theme/slides.js).
+    // Lets slides and animations take the focus, so that their keys work without a click.
     // Chromium needs the permission, or it ignores focus() in a page from another site. WebKit needs autofocus.
-    const focus = artifact.format === "slides" ? ` allow="focus-without-user-activation" autofocus` : "";
+    const focus = artifact.format === "slides" || artifact.format === "animation" ? ` allow="focus-without-user-activation" autofocus` : "";
     const mode = chosenMode(request);
     // theme.js in the artifact reads the name.
     const name = mode ? ` name="theme-${mode}"` : "";
     const reportLink = session?.user.id === artifact.createdBy ? "" : `<a class="report" href="${reportPath(id)}">Report</a>`;
     const sharing = can(session?.user ?? null, "share", artifact);
-    const script = sharing ? toggleJs + shareJs : toggleJs;
+    const script = (sharing ? toggleJs + shareJs : toggleJs) + (artifact.format === "animation" ? HASH_SCRIPT : "");
     const res = page(
       env,
       200,

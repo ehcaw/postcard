@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { publish, type PublishFile, type PublishResult } from "../src/publish";
 import { renderFiles, type Format } from "../src/render";
+import { rollback } from "../src/versions";
 import { connect } from "./mcp-client";
 import { owner } from "./users";
 
@@ -278,6 +279,193 @@ describe("slides artifacts", () => {
     const client = await connect({ versionNegotiation: { mode: "legacy" } });
     const files = [{ path: "index.md", content: "# Deck\n---\n## Two" }];
     const created = await client.callTool({ name: "create", arguments: { title: "Deck", format: "slides", files } });
+    expect(created.structuredContent).toMatchObject({ warnings: [] });
+  });
+});
+
+describe("rendering animations", () => {
+  /** Each scene's start, length, and rendered HTML. */
+  const scenes = (source: string) =>
+    [
+      ...render(source, "index.md", "animation").matchAll(
+        /<section class="scene" data-scene="(\d+)" data-start="([^"]+)" data-duration="([^"]+)"[^>]*>([^]*?)<\/section>/g,
+      ),
+    ].map((m) => ({ start: m[2]!, duration: m[3]!, html: m[4]! }));
+
+  const issuesFor = (source: string) => {
+    const issues: { path?: string; message: string }[] = [];
+    renderFiles("animation", [{ path: "index.md", bytes: new TextEncoder().encode(source) }], issues);
+    return issues;
+  };
+
+  it("splits scenes, defaults to 5 seconds, and writes starts and lengths", () => {
+    const found = scenes("<!-- 6s -->\n# One\n---\n<!-- 1.5s -->\n## Two\n---\n## Three");
+    expect(found.map(({ start, duration }) => [start, duration])).toEqual([
+      ["0", "6"],
+      ["6", "1.5"],
+      ["7.5", "5"],
+    ]);
+    expect(found[0]!.html).toContain("<h1 id=\"one\">One</h1>");
+    expect(found[1]!.html).toContain("<h2 id=\"two\">Two</h2>");
+    expect(found[2]!.html).toContain("<h2 id=\"three\">Three</h2>");
+  });
+
+  it("takes a length after blank lines, and leaves ordinary comments alone", () => {
+    const found = scenes("<!-- intro: keep short -->\n<p>a</p>\n---\n\n<!-- 3s -->\n<p>b</p>");
+    expect(found.map(({ start, duration }) => [start, duration])).toEqual([
+      ["0", "5"],
+      ["5", "3"],
+    ]);
+    expect(found[0]!.html).toContain("<!-- intro: keep short -->");
+  });
+
+  it("doesn't take a length from an indented code block", () => {
+    const found = scenes("    <!-- 6s -->\n\na\n---\n   <!-- 2s -->\nb");
+    expect(found.map(({ duration }) => duration)).toEqual(["5", "2"]);
+    expect(found[0]!.html).toContain("&lt;!-- 6s --&gt;");
+    expect(issuesFor("    <!-- 0s -->\n\na")).toEqual([]);
+  });
+
+  it("keeps @import and @charset outside @scope", () => {
+    const page = render(
+      '<style>@charset "utf-8";\n@import "a;b.css";\n/* note */ .bar { color: red; }</style>\n\na',
+      "index.md",
+      "animation",
+    );
+    expect(page).toContain('<style>@charset "utf-8";\n@import "a;b.css";\n/* note */ \n@scope (.scene[data-scene="0"]) {\n.bar { color: red; }\n}');
+  });
+
+  it("leaves out empty scenes, and doesn't split code, scripts, or comments", () => {
+    expect(scenes("---\n\n---\n\n---")).toEqual([]);
+    const found = scenes("```\n---\n<!-- 2s -->\n```\n\n---\n<!-- 3s -->\nb");
+    expect(found).toHaveLength(2);
+    expect(found.map(({ start, duration }) => [start, duration])).toEqual([
+      ["0", "5"],
+      ["5", "3"],
+    ]);
+    expect(found[0]!.html).toContain("---");
+    expect(found[0]!.html).toContain("&lt;!-- 2s --&gt;");
+    expect(found[0]!.html).not.toContain("\n\n---");
+    for (const html of ["<!-- a\n---\nb -->", "<script>\n---\n</script>", "<pre>\na\n---\n</pre>"]) {
+      const split = scenes(`${html}\n\n---\n<!-- 2s -->\nb`);
+      expect(split, html).toHaveLength(2);
+      expect(split[1]!.duration, html).toBe("2");
+      expect(split[0]!.html, html).toContain("---");
+    }
+  });
+
+  it("refuses a wrong scene length, naming the scene and its line in index.md", () => {
+    const cases: [string, number, number][] = [
+      ["<!-- 0s -->\na", 1, 1],
+      ["a\n---\n<!-- 61s -->\nb", 2, 3],
+      ["<!-- 6 -->\na", 1, 1],
+      ["a\n---\n<!-- -2s -->\nb", 2, 3],
+      ["a\n\n---\n<!-- 1.5 -->\nb", 2, 4],
+      ["a\n---\n\n<!-- 61s -->\nb", 2, 4],
+    ];
+    for (const [source, scene, line] of cases) {
+      const issues = issuesFor(source);
+      expect(issues, source).toHaveLength(1);
+      expect(issues[0]!.path, source).toBe("index.md");
+      expect(issues[0]!.message, source).toContain(`scene ${scene} (line ${line})`);
+    }
+  });
+
+  it("enforces the per-scene, scene-count, and total-time limits", () => {
+    expect(scenes("<!-- 60s -->\na")[0]!.duration).toBe("60");
+
+    const fifty = Array.from({ length: 50 }, (_, i) => `<!-- 6s -->\nscene ${i}`).join("\n---\n");
+    const all = scenes(fifty);
+    expect(all).toHaveLength(50);
+    expect(all[49]).toMatchObject({ start: "294", duration: "6" });
+
+    const tooMany = issuesFor(`${fifty}\n---\n<!-- 1s -->\nlast`);
+    expect(tooMany).toHaveLength(1);
+    expect(tooMany[0]!.message).toContain("scene 51");
+
+    const tooLong = Array.from({ length: 6 }, (_, i) => `<!-- 51s -->\nscene ${i}`).join("\n---\n");
+    const total = issuesFor(tooLong);
+    expect(total).toHaveLength(1);
+    expect(total[0]!.message).toContain("scene 6");
+    expect(total[0]!.message).toContain("5 minutes");
+  });
+
+  it("wraps each scene's styles in @scope for that scene, and leaves scripts alone", () => {
+    const page = render(
+      "<!-- 2s -->\n<style>.bar { color: red; }</style>\n<p class=\"bar\">a</p>\n" +
+        "---\n<style>.bar { color: blue; }</style>\n<p class=\"bar\">b</p>\n" +
+        "---\n<script>const x = '<style>.bad { color: green; }</style>';</script>",
+      "index.md",
+      "animation",
+    );
+    expect(page).toContain('@scope (.scene[data-scene="0"]) {\n.bar { color: red; }\n}');
+    expect(page).toContain('@scope (.scene[data-scene="1"]) {\n.bar { color: blue; }\n}');
+    expect(page.match(/@scope /g)).toHaveLength(2);
+    expect(page).not.toContain('@scope (.scene[data-scene="2"])');
+  });
+
+  it("makes one page, with the player linked and the stage around the scenes", () => {
+    const page = render("<!-- 6s -->\n# One\n---\n## One\n[x](https://x.test)", "index.md", "animation");
+    expect(page).toContain("<title>One</title>");
+    expect(page).toContain(`<main class="animation-page">`);
+    expect(page).toContain(`<div class="stage">`);
+    expect(page).toContain(`<div class="scenes">`);
+    expect(page).toContain(`<h2 id="one-1">One</h2>`);
+    expect(page).toContain(`<a target="_blank" rel="noopener" href="https://x.test">`);
+    expect(page).toMatch(
+      /theme\.css">\n<link rel="stylesheet" href="_theme\/animation\.css">\n<script src="_theme\/animation\.js"><\/script>/,
+    );
+  });
+});
+
+describe("animation artifacts", () => {
+  it("has one source, refuses hand-written pages, and limits Markdown", async () => {
+    expect(messages(await create([md("a.txt", "x")], "animation"))).toContain("every version needs index.md");
+    const issues = messages(await create([md("index.md", "x"), md("b.md", "x"), md("index.html", "x")], "animation"));
+    expect(issues).toMatch(/b\.md: an animation artifact has one \.md file/);
+    expect(issues).toMatch(/index\.html: an animation artifact can't have its own HTML/);
+    expect(messages(await create([md("index.md", "x".repeat(MAX_MARKDOWN_BYTES_PER_CALL + 1))], "animation"))).toMatch(
+      /bytes of Markdown/,
+    );
+  });
+
+  it("stores its CSS and script, writes them again, edits a scene's length, and rolls back", async () => {
+    const first = expectOk(
+      await create(
+        [md("index.md", "<!-- 2s -->\n# One\n---\n<!-- 3s -->\n# Two\n---\n<!-- 4s -->\n# Three")],
+        "animation",
+      ),
+    );
+    const files = await filesOf(first);
+    expect(files.paths).toEqual(["_theme/animation.css", "_theme/animation.js", "index.html", "index.md"]);
+    expect(files.manifest["_theme/animation.js"]!.contentType).toBe("text/javascript; charset=utf-8");
+    const page1 = await files.text("index.html");
+    expect(page1).toContain('data-start="0" data-duration="2"');
+    expect(page1).toContain('data-start="2" data-duration="3"');
+    expect(page1).toContain('data-start="5" data-duration="4"');
+
+    // As if it was published before the player changed.
+    const key = manifestKey(first.contentId, first.versionId);
+    files.manifest["_theme/animation.js"] = files.manifest["index.md"]!;
+    await env.FILES.put(key, JSON.stringify({ files: files.manifest }));
+    const second = expectOk(await edit(first, { edits: [{ path: "index.md", oldText: "<!-- 3s -->", newText: "<!-- 6s -->" }] }));
+    const after = await filesOf(second);
+    expect(await after.text("_theme/animation.js")).toContain("DOMContentLoaded");
+    const page2 = await after.text("index.html");
+    expect(page2).toContain('data-start="2" data-duration="6"');
+    expect(page2).toContain('data-start="8" data-duration="4"');
+
+    expect(await rollback(env.DB, owner, first.artifactId, first.versionId, second.versionId)).toEqual({ ok: true });
+    const live = await env.DB.prepare("SELECT current_version_id FROM artifacts WHERE id = ?")
+      .bind(first.artifactId)
+      .first<{ current_version_id: string }>();
+    expect(live?.current_version_id).toBe(first.versionId);
+  });
+
+  it("works through the tools, without warnings about its own script", async () => {
+    const client = await connect({ versionNegotiation: { mode: "legacy" } });
+    const files = [{ path: "index.md", content: "<!-- 2s -->\n# One\n---\n<!-- 2s -->\n## Two\n---\n## Three" }];
+    const created = await client.callTool({ name: "create", arguments: { title: "Motion", format: "animation", files } });
     expect(created.structuredContent).toMatchObject({ warnings: [] });
   });
 });

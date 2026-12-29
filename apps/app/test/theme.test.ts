@@ -1,7 +1,7 @@
-import { blobKey, manifestKey, type Manifest } from "@postcard/shared";
+import { MAX_FILES_PER_CREATE, blobKey, manifestKey, type Manifest } from "@postcard/shared";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
-import { linkTheme } from "../src/theme";
+import { linkTheme, THEME_PATHS } from "../src/theme";
 import css from "../src/theme/theme.css";
 import { findWarnings, MAX_WARNINGS } from "../src/warnings";
 import { connect } from "./mcp-client";
@@ -46,6 +46,22 @@ describe("theme", () => {
       expect(new TextDecoder().decode(font.slice(0, 4))).toBe("wOF2");
       expect(files[`_theme/${name}`]!.contentType).toBe("font/woff2");
     }
+  });
+
+  it("adds the animation player's files, without counting them toward a limit", async () => {
+    const input = [
+      { path: "index.md", content: "<!-- 1s -->\n# Hi" },
+      ...Array.from({ length: MAX_FILES_PER_CREATE - 1 }, (_, i) => ({ path: `f${i}.txt`, content: "x" })),
+    ];
+    const result = await published(await create({ format: "animation", files: input }));
+    expect(result.files["_theme/animation.css"]!.contentType).toBe("text/css; charset=utf-8");
+    expect(result.files["_theme/animation.js"]!.contentType).toBe("text/javascript; charset=utf-8");
+    const js = await (await result.body("_theme/animation.js")).text();
+    expect(js).toContain("DOMContentLoaded");
+    expect(js).toContain("setTimeout(refreshAnimations, 0)");
+    expect(js).toContain('addEventListener("hashchange", applyHash)');
+    expect(THEME_PATHS.has("_theme/animation.css")).toBe(true);
+    expect(THEME_PATHS.has("_theme/animation.js")).toBe(true);
   });
 
   it("leaves the page alone with theme none", async () => {

@@ -1,29 +1,30 @@
 /*
- * Animation player prototype. A copy would live in _theme/ and be written for each render.
+ * Plays animation scenes. A copy is saved into each one when it is rendered.
  * It runs in <head>, so .player is there before the scenes' own scripts and the first paint.
  *
  * The player owns the timeline. All CSS and WAAPI animations are paused with
  * document.getAnimations() and their currentTime is set from the scene's start.
- *
- * Two timing modes, for measuring (ticket 39):
- *   native (default): the browser runs the current scene's animations itself. The player
- *     reads the clock for the controls and syncs all animations only on seek and at scene changes.
- *   frame (?mode=frame): the player sets every animation's currentTime on every animation frame.
+ * The current scene's animations then run on the browser's clock; the player syncs
+ * only on seek and at scene changes (DESIGN.md, "Animations").
  */
 (() => {
   const root = document.documentElement;
   root.classList.add("player");
 
   let scenes = [];
+  let scenesEl = null;
   let starts = [];
   let durations = [];
   let total = 0;
-  let entries = []; // { anim, scene, name }
+  // offset: how far into its scene, in ms, an animation started that a script made after load.
+  let entries = []; // { anim, scene, offset }
+  let settled = false; // after load, new animations start where they are instead of jumping
   let nav, scrub, timeEl, playButton, previous, next;
-  const state = { time: 0, playing: false, scene: -1, mode: "native" };
+  const state = { time: 0, playing: false, scene: -1 };
   const anchor = { time: 0, wall: 0 };
   let raf = 0;
-  const stats = { seekCalls: 0, seekTotal: 0, seekMax: 0 };
+  let printState = null;
+  let printCancelled = [];
 
   const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
   const fmt = (seconds) => {
@@ -36,20 +37,44 @@
     return index;
   };
 
-  function collectAnimations() {
-    entries = [];
+  const localMs = (scene) => Math.max(0, state.time - starts[scene]) * 1000;
+
+  /**
+   * Adds animations the player hasn't seen, and drops cancelled ones (such as a CSS animation whose
+   * class was removed), which would otherwise run again on the next pause() or play().
+   * Returns whether anything was added.
+   */
+  function collectAnimations(reset = false) {
+    const offsets = new Map(entries.map((entry) => [entry.anim, entry.offset]));
+    entries = reset ? [] : entries.filter((entry) => entry.anim.playState !== "idle");
+    const known = new Set(entries.map((entry) => entry.anim));
+    let added = false;
     for (const anim of document.getAnimations()) {
+      if (known.has(anim)) continue;
       const target = anim.effect?.target;
       if (!(target instanceof Element)) continue;
       const sceneEl = target.closest?.(".scene");
       const scene = scenes.indexOf(sceneEl);
       if (scene < 0) continue;
-      entries.push({
-        anim, scene,
-        name: anim.animationName ?? (anim.constructor?.name === "CSSAnimation" ? "css" : "script"),
-        target,
-      });
+      let offset = offsets.get(anim) ?? 0;
+      if (!offsets.has(anim) && settled) {
+        // Made late, by a timer or a click: it starts now, in its scene's time.
+        if (scene === state.scene) offset = Math.max(0, localMs(scene) - (Number(anim.currentTime) || 0));
+        if (!state.playing || scene !== state.scene) anim.pause();
+      }
+      entries.push({ anim, scene, offset });
+      added = true;
     }
+    return added;
+  }
+
+  /** Picks up animations that a scene's script makes after the player starts. */
+  function refreshAnimations() {
+    if (!collectAnimations()) return;
+    const playing = state.playing;
+    if (playing) stopClock();
+    applySeek(state.time);
+    if (playing) play();
   }
 
   function setScene(scene) {
@@ -63,7 +88,7 @@
 
   /** Pause every animation and set its time from the scene it belongs to. */
   function applySeek(time) {
-    const t0 = performance.now();
+    collectAnimations();
     time = clamp(time, 0, total);
     state.time = time;
     const scene = sceneAt(time);
@@ -72,24 +97,18 @@
       setScene(scene);
     }
     for (const entry of entries) {
-      const localMs = Math.max(0, time - starts[entry.scene]) * 1000;
       if (entry.anim.playState !== "paused") entry.anim.pause();
-      entry.anim.currentTime = localMs;
+      entry.anim.currentTime = localMs(entry.scene) - entry.offset;
     }
     updateUI();
-    const elapsed = performance.now() - t0;
-    stats.seekCalls++;
-    stats.seekTotal += elapsed;
-    stats.seekMax = Math.max(stats.seekMax, elapsed);
   }
 
-  /** Native mode: let the current scene's unfinished animations run on their own. */
+  /** Let the current scene's unfinished animations run on their own. */
   function resumeCurrentScene() {
-    const localMs = Math.max(0, state.time - starts[state.scene]) * 1000;
     for (const entry of entries) {
       if (entry.scene !== state.scene) continue;
       const timing = entry.anim.effect.getComputedTiming();
-      if (localMs < timing.endTime || !Number.isFinite(timing.endTime)) entry.anim.play();
+      if (localMs(entry.scene) - entry.offset < timing.endTime || !Number.isFinite(timing.endTime)) entry.anim.play();
     }
   }
 
@@ -100,10 +119,8 @@
     timeEl.textContent = `${fmt(state.time)} / ${fmt(total)}`;
     playButton.textContent = state.playing ? "Pause" : "Play";
     playButton.setAttribute("aria-label", state.playing ? "Pause" : "Play");
-    const first = state.scene <= 0;
-    const last = state.scene >= scenes.length - 1;
-    previous.disabled = first;
-    next.disabled = last;
+    previous.disabled = state.scene <= 0;
+    next.disabled = state.scene >= scenes.length - 1;
   }
 
   function stopClock() {
@@ -115,20 +132,16 @@
   function tick(now) {
     if (!state.playing) return;
     const time = Math.min(total, anchor.time + (now - anchor.wall) / 1000);
-    if (state.mode === "frame") {
+    const scene = sceneAt(time);
+    if (scene !== state.scene) {
+      // Sync at each scene change: exact local time for the new scene, then run it.
       applySeek(time);
+      anchor.time = time;
+      anchor.wall = now;
+      resumeCurrentScene();
     } else {
       state.time = time;
-      const scene = sceneAt(time);
-      if (scene !== state.scene) {
-        // Sync at each scene change: exact local time for the new scene, then run it.
-        applySeek(time);
-        anchor.time = time;
-        anchor.wall = now;
-        resumeCurrentScene();
-      } else {
-        updateUI();
-      }
+      updateUI();
     }
     if (time >= total) {
       stopClock();
@@ -145,7 +158,7 @@
     anchor.time = state.time;
     anchor.wall = performance.now();
     applySeek(state.time);
-    if (state.mode === "native" && state.time < total) resumeCurrentScene();
+    resumeCurrentScene();
     updateUI();
     raf = requestAnimationFrame(tick);
   }
@@ -176,9 +189,27 @@
     if (playing) play();
   }
 
+  /** A link ending in #3 opens at scene 3, and one ending in #t=12 at 12 seconds. */
+  function applyHash() {
+    const hash = location.hash.slice(1);
+    let target = null;
+    const sceneNumber = /^(\d+)$/.exec(hash);
+    if (sceneNumber) {
+      const index = Number(sceneNumber[1]) - 1;
+      if (index >= 0 && index < scenes.length) target = starts[index];
+    } else {
+      const seconds = /^t=(\d+(?:\.\d+)?)$/.exec(hash);
+      if (seconds) target = clamp(Number(seconds[1]), 0, total);
+    }
+    if (target === null) return;
+    if (state.playing) seekTo(target);
+    else applySeek(target);
+  }
+
   function init() {
+    scenesEl = document.querySelector(".scenes");
     scenes = [...document.querySelectorAll(".scenes > .scene")];
-    if (scenes.length === 0) return root.classList.remove("player");
+    if (scenes.length === 0 || !scenesEl) return root.classList.remove("player");
     durations = scenes.map((scene) => Number(scene.dataset.duration ?? 5));
     // A scene without data-start starts when the one before it ends.
     starts = [];
@@ -188,11 +219,9 @@
     }
     total = Math.max(...scenes.map((scene, i) => starts[i] + durations[i]));
 
-    const mode = new URLSearchParams(location.search).get("mode");
-    if (mode === "frame") state.mode = "frame";
-
     collectAnimations();
     document.body.classList.add("animation-body");
+    scenesEl.tabIndex = -1;
 
     nav = document.createElement("nav");
     nav.className = "player-controls";
@@ -202,17 +231,20 @@
       `<button type="button" class="play" aria-label="Play">Play</button>` +
       `<button type="button" class="next" aria-label="Next scene">→</button>` +
       `<input type="range" class="scrub" role="slider" aria-label="Time" min="0" max="${total}" step="0.01" value="0">` +
-      `<output class="time"></output>`;
+      `<output class="time"></output>` +
+      `<span class="animation-hint">Click the animation to use the keys</span>`;
     document.body.append(nav);
     [previous, playButton, next] = nav.querySelectorAll("button");
     scrub = nav.querySelector(".scrub");
     timeEl = nav.querySelector(".time");
 
     if (window.top !== window) {
+      // Printing the page around this one would only print the scene on screen.
       const print = document.createElement("a");
       print.className = "print";
       print.href = location.pathname;
       print.target = "_blank";
+      print.rel = "noopener";
       print.textContent = "Open in a new tab to print";
       nav.append(print);
     }
@@ -262,42 +294,69 @@
       }
     });
 
-    applySeek(0);
-    root.classList.add("ready");
-
-    window.__player = {
-      play, pause, toggle, seek: seekTo,
-      next: () => goToScene(state.scene + 1),
-      prev: () => goToScene(state.scene - 1),
-      setMode(mode) {
-        state.mode = mode === "frame" ? "frame" : "native";
-        if (state.playing) { pause(); play(); }
-      },
-      get time() { return state.time; },
-      get playing() { return state.playing; },
-      get scene() { return state.scene; },
-      get mode() { return state.mode; },
-      total, starts, durations, scenes,
-      stats,
-      resetStats() { stats.seekCalls = 0; stats.seekTotal = 0; stats.seekMax = 0; },
-      animations() {
-        return entries.map((e) => ({
-          scene: e.scene, name: e.name, playState: e.anim.playState,
-          currentTime: e.anim.currentTime, target: e.target.tagName,
-          className: e.target.getAttribute?.("class") ?? "",
-        }));
-      },
-      drift() {
-        const local = Math.max(0, state.time - starts[state.scene]) * 1000;
-        return entries.filter((e) => e.scene === state.scene).flatMap((e) => {
-          const end = e.anim.effect.getComputedTiming().endTime;
-          // A finished finite animation is supposed to stay at its end, not keep the scene's time.
-          if (Number.isFinite(end) && local >= end) return [];
-          const actual = e.anim.currentTime ?? 0;
-          return [{ name: e.name, actual, expected: local, drift: actual - local }];
-        });
-      },
+    const checkFocus = () => root.classList.toggle("unfocused", !document.hasFocus());
+    addEventListener("focus", checkFocus);
+    addEventListener("blur", checkFocus);
+    // So that the keys work without a click. The iframe around this page has to allow it (wrapper.ts).
+    const takeFocus = () => {
+      window.focus();
+      scenesEl.focus({ preventScroll: true });
     };
+
+    // Printing shows every scene in its final state, and leaves the player as it was.
+    addEventListener("beforeprint", () => {
+      if (!printState) printState = { time: state.time, playing: state.playing };
+      if (state.playing) stopClock();
+      printCancelled = [];
+      for (const entry of entries) {
+        const end = entry.anim.effect.getComputedTiming().endTime;
+        if (Number.isFinite(end)) {
+          entry.anim.pause();
+          entry.anim.currentTime = end;
+        } else if (!(entry.anim instanceof CSSAnimation)) {
+          // A repeating element.animate() has no final state: print the base style, which is.
+          // (The print stylesheet already turns CSS animations off.)
+          entry.anim.cancel();
+          printCancelled.push(entry.anim);
+        }
+      }
+    });
+    addEventListener("afterprint", () => {
+      if (!printState) return;
+      const { time, playing } = printState;
+      printState = null;
+      // Cancelled for printing: pause() brings them back.
+      for (const anim of printCancelled) anim.pause();
+      printCancelled = [];
+      // The print stylesheet turned CSS animations off, so find their replacements.
+      // They replace ones the player already had, so they don't count as made late.
+      const wasSettled = settled;
+      settled = false;
+      collectAnimations(true);
+      settled = wasSettled;
+      applySeek(time);
+      if (playing) play();
+    });
+
+    applySeek(0);
+    applyHash();
+    addEventListener("hashchange", applyHash);
+    root.classList.add("ready");
+    setTimeout(refreshAnimations, 0);
+    addEventListener("load", () => {
+      refreshAnimations();
+      // Animations made later, by a timer, a click or a class change, are found by
+      // animationstart (CSS) and a light check (element.animate()), and start where they are.
+      settled = true;
+      document.addEventListener("animationstart", () => {
+        if (!printState) collectAnimations();
+      }, true);
+      setInterval(() => {
+        if (!printState) collectAnimations();
+      }, 250);
+    });
+    if (window.top !== window) takeFocus();
+    setTimeout(checkFocus, 300);
   }
 
   addEventListener("DOMContentLoaded", init);

@@ -104,7 +104,7 @@ Tickets 32 to 37 in [ISSUES.md](ISSUES.md#milestone-5-closed-beta).
 Tickets 39 to 41 in [ISSUES.md](ISSUES.md#milestone-6-animations).
 
 - [x] Prototype of the player, to fix how it keeps time ([ticket 39](ISSUES.md#39-prototype-the-player))
-- [ ] `format: "animation"`, with scenes in one `index.md` and a player with play, pause, and scrubbing ([ticket 40](ISSUES.md#40-add-the-animation-format))
+- [x] `format: "animation"`, with scenes in one `index.md` and a player with play, pause, and scrubbing ([ticket 40](ISSUES.md#40-add-the-animation-format))
 - [ ] Prove it on a computer and a phone ([ticket 41](ISSUES.md#41-prove-the-milestone))
 
 **Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone.

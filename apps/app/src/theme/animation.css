@@ -1,5 +1,6 @@
 /*
- * Animation player prototype, on top of theme.css.
+ * Animation scenes, on top of theme.css. A copy is saved into each one when it is rendered.
+ *
  * Without .player (no script), the scenes are one column showing their final state.
  * animation.js adds .player in <head>, then lays out one 16:9 scene at a time.
  */
@@ -16,10 +17,6 @@
 html:not(.player) .scene *,
 html:not(.player) .scene *::before,
 html:not(.player) .scene *::after { animation: none !important; }
-html:not(.player) .s1-mark,
-html:not(.player) .s4-image { opacity: 1; transform: none; }
-html:not(.player) .s2-note { opacity: 1; transform: none; }
-html:not(.player) .s3-dot { display: none; }
 
 /* --- With the script: one scene at a time, 16:9, fitted to the iframe --- */
 html.player, html.player body { height: 100%; }
@@ -36,6 +33,7 @@ html.player .scenes {
   position: relative; display: block; flex: none; gap: 0; margin: 0;
   width: min(100cqw, calc(100cqh * 16 / 9)); aspect-ratio: 16 / 9; max-width: none;
 }
+html.player .scenes:focus { outline: none; }
 html.player .scene {
   position: absolute; inset: 0; width: 100%; height: 100%;
   aspect-ratio: auto; border: 1px solid var(--s-hairline); border-radius: 0;
@@ -55,3 +53,27 @@ html.player .scene.current { visibility: visible; }
   font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap;
 }
 .player-controls .print { margin-left: auto; padding-block: 8px; color: inherit; }
+.player-controls .animation-hint { display: none; color: var(--s-ink-muted); }
+@media (hover: hover) {
+  html.player.unfocused .player-controls .animation-hint { display: inline; }
+}
+
+/* --- Printing: one scene per page, in its final state --- */
+@page { size: landscape; margin: 0; }
+@media print {
+  .player-controls { display: none; }
+  .scene *, .scene *::before, .scene *::after { animation: none !important; }
+  html.player, html.player body, body { display: block; height: auto; overflow: visible; max-width: none; margin: 0; padding: 0; }
+  html.player .animation-page { display: block; }
+  html.player .stage { display: block; padding: 0; container-type: normal; }
+  html.player .scenes, .scenes {
+    position: static; display: block; width: auto; height: auto;
+    aspect-ratio: auto; max-width: none; margin: 0;
+  }
+  html.player .scene, .scene {
+    position: relative; width: 100%; height: auto; aspect-ratio: 16 / 9;
+    visibility: visible !important; border: 0; border-radius: 0;
+    break-after: page;
+  }
+  html.player .scene:last-child, .scene:last-child { break-after: auto; }
+}

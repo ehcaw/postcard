@@ -502,7 +502,7 @@ Depends on: 22, 23
 **Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone. See [ROADMAP.md](ROADMAP.md#6-animations).
 
 - [ ] **39.** Prototype the player (results in DESIGN.md; real iPhone still to check)
-- [ ] **40.** Add the animation format (after 39)
+- [x] **40.** Add the animation format (after 39)
 - [ ] **41.** Prove the milestone (after 40)
 
 Why: people use animated explainers made by AI, such as Claude Motion, to send short visual stories. An animation made of HTML, CSS and SVG is a few KB, so it costs no more to store and serve than a slideshow. Hosting the same thing as video would quickly use up R2's free 10 GB.
@@ -554,23 +554,23 @@ Follow how slides were added in ticket 28 (`git show 283eb00`): `apps/app/src/re
 ## Thanks
 ```
 
-- [ ] `format: "animation"`, with one `index.md`, rendered to `index.html`. Add it to `FORMATS` in `render.ts`, which `create` and D1 already take as text (no migration). A `---` line starts a new scene, split as slides are, with the same rules for code and comments
-- [ ] A scene's length is an HTML comment on its first line, such as `<!-- 6s -->` or `<!-- 1.5s -->`. Without one it is 5 seconds. At most 60 seconds a scene, 50 scenes and 5 minutes in all. A wrong length is refused, and the error names the scene by its number and its line in `index.md`
-- [ ] The rendered page gives each scene its length and start in data attributes, so the player reads no Markdown
-- [ ] Each scene's `<style>` only applies to its own scene. Use `@scope` if every browser that ticket 39 tested supports it. Otherwise prefix the selectors at publish, or tell agents to use class names that don't repeat, and say which one DESIGN.md chose
-- [ ] Player: `_theme/animation.css` and `_theme/animation.js`, added to `FORMAT_FILES` in `theme.ts` and written again each time the source is rendered. It does what ticket 39 decided, with the same controls and keys
-- [ ] The wrapper's iframe gets `allow="focus-without-user-activation" autofocus` for animations too (`wrapper.ts:81`), so that keys work without a click. If the page doesn't have the focus, it asks for a click, as slides do
-- [ ] The link `#3` opens at scene 3, and `#t=12` at 12 seconds, so that a time can be shared
-- [ ] It starts paused at 0, showing the first frame and a play button. It doesn't loop
-- [ ] Light and dark follow the theme: scenes use the theme's CSS variables, and agents are told to as well
-- [ ] Printing gives each scene its own page, in its final state. As with slides, the page links to itself in a new tab for this
-- [ ] At most 100 KB of Markdown per call (`MAX_MARKDOWN_BYTES_PER_CALL`), as for Markdown and slides
-- [ ] Warnings for links that won't work are found in the rendered page, as for slides. Images can be uploaded with `request_upload`, as in any format
-- [ ] `create` and `edit` descriptions in `mcp.ts`: a short guide like the one for slides. Say when to use an animation instead of slides, give the format of a scene and its length, say to animate with CSS `@keyframes` and `animation-fill-mode: both`, to use SVG for charts, to keep text short, and that nothing can come from other sites. Say what ticket 39 found unsupported
-- [ ] Tests in `render.test.ts`: splitting into scenes, lengths with and without a comment, each limit and its error, a `---` inside code, scoped styles, and that the page links the player. Tests in `theme.test.ts` that the player's files are in the version and count toward no limit. A test in `wrapper.test.ts` for the iframe's focus
-- [ ] Add an animation to `scripts/prove/cpu.mjs` at the 100 KB limit, like `slides 100 KB`
-- [ ] DESIGN.md: the format added to the table in "Formats", and the "Animations" section brought up to date. ROADMAP.md: the box for this ticket ticked
-- [ ] The prototype from ticket 39 deleted
+- [x] `format: "animation"`, with one `index.md`, rendered to `index.html`. Add it to `FORMATS` in `render.ts`, which `create` and D1 already take as text (no migration). A `---` line starts a new scene, split as slides are, with the same rules for code and comments
+- [x] A scene's length is an HTML comment on its first line, such as `<!-- 6s -->` or `<!-- 1.5s -->`. Without one it is 5 seconds. At most 60 seconds a scene, 50 scenes and 5 minutes in all. A wrong length is refused, and the error names the scene by its number and its line in `index.md`
+- [x] The rendered page gives each scene its length and start in data attributes, so the player reads no Markdown
+- [x] Each scene's `<style>` only applies to its own scene. Use `@scope` if every browser that ticket 39 tested supports it. Otherwise prefix the selectors at publish, or tell agents to use class names that don't repeat, and say which one DESIGN.md chose
+- [x] Player: `_theme/animation.css` and `_theme/animation.js`, added to `FORMAT_FILES` in `theme.ts` and written again each time the source is rendered. It does what ticket 39 decided, with the same controls and keys
+- [x] The wrapper's iframe gets `allow="focus-without-user-activation" autofocus` for animations too (`wrapper.ts:81`), so that keys work without a click. If the page doesn't have the focus, it asks for a click, as slides do
+- [x] The link `#3` opens at scene 3, and `#t=12` at 12 seconds, so that a time can be shared
+- [x] It starts paused at 0, showing the first frame and a play button. It doesn't loop
+- [x] Light and dark follow the theme: scenes use the theme's CSS variables, and agents are told to as well
+- [x] Printing gives each scene its own page, in its final state. As with slides, the page links to itself in a new tab for this
+- [x] At most 100 KB of Markdown per call (`MAX_MARKDOWN_BYTES_PER_CALL`), as for Markdown and slides
+- [x] Warnings for links that won't work are found in the rendered page, as for slides. Images can be uploaded with `request_upload`, as in any format
+- [x] `create` and `edit` descriptions in `mcp.ts`: a short guide like the one for slides. Say when to use an animation instead of slides, give the format of a scene and its length, say to animate with CSS `@keyframes` and `animation-fill-mode: both`, to use SVG for charts, to keep text short, and that nothing can come from other sites. Say what ticket 39 found unsupported
+- [x] Tests in `render.test.ts`: splitting into scenes, lengths with and without a comment, each limit and its error, a `---` inside code, scoped styles, and that the page links the player. Tests in `theme.test.ts` that the player's files are in the version and count toward no limit. A test in `wrapper.test.ts` for the iframe's focus
+- [x] Add an animation to `scripts/prove/cpu.mjs` at the 100 KB limit, like `slides 100 KB`
+- [x] DESIGN.md: the format added to the table in "Formats", and the "Animations" section brought up to date. ROADMAP.md: the box for this ticket ticked
+- [x] The prototype from ticket 39 deleted
 
 **Accept when** an agent can publish an animation of three scenes, change one scene's length with `edit` at the same link, and roll back, and existing slides behave as before.
 

@@ -9,13 +9,22 @@ import { init, mdToHtml, type ParseFlags } from "md4w";
 import { escapeHtml } from "./page";
 import type { Issue } from "./publish";
 import { sheetToHtml } from "./sheet";
-import { SHEET_CSS_PATH, SHEET_JS_PATH, SLIDES_CSS_PATH, SLIDES_JS_PATH, THEME_CSS_PATH, THEME_JS_PATH } from "./theme";
+import {
+  ANIMATION_CSS_PATH,
+  ANIMATION_JS_PATH,
+  SHEET_CSS_PATH,
+  SHEET_JS_PATH,
+  SLIDES_CSS_PATH,
+  SLIDES_JS_PATH,
+  THEME_CSS_PATH,
+  THEME_JS_PATH,
+} from "./theme";
 
-export const FORMATS = ["html", "markdown", "slides", "sheet"] as const;
+export const FORMATS = ["html", "markdown", "slides", "sheet", "animation"] as const;
 export type Format = (typeof FORMATS)[number];
 
 /** The extension of the files that are rendered. An unknown format, which publish.ts refuses, has none. */
-const SOURCE_EXTENSIONS: { [format in Format]?: string } = { markdown: ".md", slides: ".md", sheet: ".csv" };
+const SOURCE_EXTENSIONS: { [format in Format]?: string } = { markdown: ".md", slides: ".md", sheet: ".csv", animation: ".md" };
 
 /** The file that an artifact of this format must have. */
 export function sourceEntry(format: Format): string {
@@ -42,16 +51,22 @@ export function checkSourcePaths(
   const extension = SOURCE_EXTENSIONS[format];
   if (!extension) return [];
   const issues: Issue[] = [];
+  const article = format === "animation" ? "an" : "a";
   for (const path of new Set(paths)) {
     const source = base.get(path)?.source;
     if (source) issues.push({ path, message: `this file is rendered from ${source}. Change that file instead` });
     else if (/\.html?$/i.test(path)) {
       const instead = format === "sheet" ? "Send index.csv" : "Send a .md file, which can contain HTML";
-      issues.push({ path, message: `a ${format} artifact can't have its own HTML files. ${instead}` });
+      issues.push({ path, message: `${article} ${format} artifact can't have its own HTML files. ${instead}` });
     } else if (!path.toLowerCase().endsWith(extension)) continue;
     else if (format !== "markdown" && path !== sourceEntry(format)) {
-      const advice = format === "sheet" ? "Publish another table as its own artifact" : "Put every slide in it";
-      issues.push({ path, message: `a ${format} artifact has one ${extension} file, ${sourceEntry(format)}. ${advice}` });
+      const advice =
+        format === "sheet"
+          ? "Publish another table as its own artifact"
+          : format === "animation"
+            ? "Put every scene in it"
+            : "Put every slide in it";
+      issues.push({ path, message: `${article} ${format} artifact has one ${extension} file, ${sourceEntry(format)}. ${advice}` });
     } else if (!isSource(format, path)) {
       // Otherwise a.md and a.MD would render to the same file.
       issues.push({ path, message: "the extension must be .md, in lowercase" });
@@ -72,6 +87,10 @@ export function renderFiles(format: Format, files: { path: string; bytes: Uint8A
       const table = sheetToHtml(path, bytes, issues);
       if (table === null) continue;
       content = pageOf(path, "", SHEET_HEAD, table);
+    } else if (format === "animation") {
+      const body = toAnimation(bytes, path, issues);
+      if (body === null) continue;
+      content = finishPage(path, body, ANIMATION_HEAD);
     } else {
       const body = format === "slides" ? toSlides(bytes) : toHtml(bytes);
       if (body === null) {
@@ -115,6 +134,7 @@ function toHtml(markdown: Uint8Array): string | null {
 
 const SHEET_HEAD = `<link rel="stylesheet" href="${SHEET_CSS_PATH}">\n<script defer src="${SHEET_JS_PATH}"></script>\n`;
 const SLIDES_HEAD = `<link rel="stylesheet" href="${SLIDES_CSS_PATH}">\n<script src="${SLIDES_JS_PATH}"></script>\n`;
+const ANIMATION_HEAD = `<link rel="stylesheet" href="${ANIMATION_CSS_PATH}">\n<script src="${ANIMATION_JS_PATH}"></script>\n`;
 
 /**
  * Stands in for each "---" line while parsing. Markdown would make the text above such a line a heading.
@@ -145,6 +165,158 @@ function toSlides(markdown: Uint8Array): string | null {
   }
   add(html.length);
   return `<main class="slides">\n${slides.join("")}</main>\n`;
+}
+
+const DEFAULT_SCENE_SECONDS = 5;
+const MAX_SCENE_SECONDS = 60;
+const MAX_SCENES = 50;
+const MAX_ANIMATION_SECONDS = 300;
+const SCENE_DURATION = /^(?:\d+(?:\.\d+)?|\.\d+)s$/;
+/**
+ * A comment on a line by itself, such as <!-- 6s --> or an ordinary note. Indented 4 spaces or more
+ * it is a code block in Markdown, not a comment.
+ */
+const LENGTH_COMMENT = /^ {0,3}<!--([^]*?)-->\s*$/;
+/** A comment that looks like a length, including ones that are refused, such as 0s or 61s. */
+const LENGTH_LIKE = /^\s*[-+]?(?:\d+(?:\.\d+)?|\.\d+)\s*(?:s|sec|secs|seconds)?\s*$/i;
+/** A scene break marker, carrying the line of its "---" line in index.md. */
+const SCENE_BREAK = (line: number) => `\n<?postcard-scene-${line}?>`;
+/** A scene break, or HTML in which "---" isn't one. An element that never ends matches to the end. */
+const SCENE_BREAKS = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)|<\?postcard-scene-(\d+)\?>/gi;
+/** Scene break markers in the parsed HTML, including ones that code escaped. */
+const RESTORE_SCENE_BREAK = /\n?(?:&lt;\?postcard-scene-(\d+)\?&gt;|<\?postcard-scene-(\d+)\?>)/g;
+/** @charset and @import rules at the start of a stylesheet, which can't go inside @scope. */
+const LEADING_IMPORTS = /^(?:\s+|\/\*[^]*?\*\/|@(?:charset|import)\b(?:[^;"']|"[^"]*"|'[^']*')*;)*/i;
+/** Style blocks in one scene, with the same rule for protecting code and comments as TAGS. */
+const SCENE_STYLES = /<(script|style|pre|textarea)(?=[\s/>])[^]*?(?:<\/\1|$)|<!--[^]*?(?:-->|$)/gi;
+
+/** Replaces each "---" line with a marker that remembers its line number. */
+function markSceneBreaks(source: string): string {
+  let marked = "";
+  let last = 0;
+  let line = 1;
+  for (const match of source.matchAll(/^---[ \t]*$/gm)) {
+    const at = match.index;
+    for (let i = last; i < at; i++) if (source.charCodeAt(i) === 10) line++;
+    marked += source.slice(last, at) + SCENE_BREAK(line);
+    last = at + match[0].length;
+  }
+  return marked + source.slice(last);
+}
+
+/**
+ * Wraps each <style> in a scene in @scope, so its rules only apply to that scene.
+ * @scope doesn't scope @keyframes, @property or @font-face, which are global anyway.
+ */
+function scopeSceneStyles(html: string, scene: number): string {
+  const scope = `@scope (.scene[data-scene="${scene}"])`;
+  return html.replace(SCENE_STYLES, (block, tag: string | undefined) => {
+    if (tag?.toLowerCase() !== "style") return block;
+    const openEnd = block.indexOf(">");
+    if (openEnd < 0) return block;
+    const closeAt = block.toLowerCase().lastIndexOf("</style");
+    const contentEnd = closeAt > openEnd ? closeAt : block.length;
+    const content = block.slice(openEnd + 1, contentEnd);
+    if (!content.trim()) return block;
+    // @import only works at the top of a stylesheet, so it stays outside, and applies to the whole page.
+    const imports = LEADING_IMPORTS.exec(content)![0];
+    const rules = content.slice(imports.length);
+    if (!rules.trim()) return block;
+    return `${block.slice(0, openEnd + 1)}${imports}\n${scope} {\n${rules}\n}\n${block.slice(contentEnd)}`;
+  });
+}
+
+/** Renders Markdown split into scenes with lengths, as one animation page. */
+function toAnimation(markdown: Uint8Array, path: string, issues: Issue[]): string | null {
+  let source = new TextDecoder().decode(markdown);
+  if (source.charCodeAt(0) === 0xfeff) source = source.slice(1);
+  const prepared = markSceneBreaks(source);
+  const html = toHtml(new TextEncoder().encode(prepared));
+  if (html === null) {
+    issues.push({ path, message: "this Markdown can't be rendered" });
+    return null;
+  }
+
+  /** The rendered HTML and starting line in index.md of each scene. */
+  const found: { html: string; line: number }[] = [];
+  let start = 0;
+  let startLine = 1;
+  const add = (end: number) => {
+    const scene = html.slice(start, end).replace(RESTORE_SCENE_BREAK, "---").trim();
+    if (scene) found.push({ html: scene, line: startLine });
+  };
+  for (const match of html.matchAll(SCENE_BREAKS)) {
+    const breakLine = match[2];
+    if (breakLine === undefined) continue;
+    add(match.index);
+    start = match.index + match[0].length;
+    startLine = Number(breakLine) + 1;
+  }
+  add(html.length);
+
+  const lines = source.split("\n");
+  const lineOf = (number: number) => (lines[number - 1] ?? "").replace(/\r$/, "");
+  /** The first line with anything on it, from a scene's starting line on. */
+  const firstContentLine = (from: number): number => {
+    for (let number = from; number <= lines.length; number++) {
+      if (lineOf(number).trim() !== "") return number;
+    }
+    return from;
+  };
+  const starts: number[] = [];
+  const durations: number[] = [];
+  let total = 0;
+  let firstError: Issue | null = null;
+
+  for (const [index, scene] of found.entries()) {
+    const number = index + 1;
+    const line = firstContentLine(scene.line);
+    if (number > MAX_SCENES) {
+      firstError ??= { path, message: `scene ${number} (line ${line}): an animation has at most ${MAX_SCENES} scenes` };
+      break;
+    }
+    const comment = LENGTH_COMMENT.exec(lineOf(line));
+    let seconds = DEFAULT_SCENE_SECONDS;
+    if (comment && LENGTH_LIKE.test(comment[1]!)) {
+      const text = comment[1]!.trim();
+      if (!SCENE_DURATION.test(text)) {
+        firstError ??= { path, message: `scene ${number} (line ${line}): the length must be seconds, like <!-- 6s -->` };
+        continue;
+      }
+      seconds = Number(text.slice(0, -1));
+    }
+    if (!(seconds > 0) || seconds > MAX_SCENE_SECONDS) {
+      firstError ??= {
+        path,
+        message: `scene ${number} (line ${line}): a scene must be longer than 0 and at most ${MAX_SCENE_SECONDS} seconds`,
+      };
+      continue;
+    }
+    if (total + seconds > MAX_ANIMATION_SECONDS + 1e-9) {
+      firstError ??= {
+        path,
+        message: `scene ${number} (line ${line}): the animation would be longer than ${MAX_ANIMATION_SECONDS / 60} minutes`,
+      };
+      break;
+    }
+    starts.push(total);
+    durations.push(seconds);
+    total += seconds;
+  }
+  if (firstError) {
+    issues.push(firstError);
+    return null;
+  }
+
+  const sections = found.map((scene, index) => {
+    const inner = scopeSceneStyles(scene.html, index);
+    return (
+      `<section class="scene" data-scene="${index}" data-start="${starts[index]}" data-duration="${durations[index]}" ` +
+      `aria-label="Scene ${index + 1} of ${found.length}">\n` +
+      `<div class="scene-inner">\n${inner}\n</div>\n</section>\n`
+    );
+  });
+  return `<main class="animation-page">\n<div class="stage">\n<div class="scenes">\n${sections.join("")}</div>\n</div>\n</main>\n`;
 }
 
 /**
