@@ -1,4 +1,5 @@
 import { json, type HealthBody } from "@postcard/shared";
+import { CLI_CLIENT_PATH, cliClientMetadata } from "./cli-client";
 import { handleConfirmRoute } from "./confirm";
 import { landingPage } from "./landing";
 import { handleAuthRoute } from "./login";
@@ -30,6 +31,7 @@ export default {
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (url.pathname.startsWith("/upload/")) return handleUpload(request, url, env);
     if (METADATA_PATHS.includes(url.pathname)) return resourceMetadata(env);
+    if (url.pathname === CLI_CLIENT_PATH) return cliClientMetadata();
 
     // Everything below uses cookies, so another site must not be able to change anything through them.
     if (request.method !== "GET" && request.method !== "HEAD" && !isSameOrigin(request, env)) {

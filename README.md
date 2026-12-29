@@ -11,12 +11,33 @@ claude mcp login postcard
 
 The second command opens the browser to sign in. Only accounts that the owner has allowed can create artifacts. To try this against a local server, see [docs/workos-setup.md](docs/workos-setup.md#7-connect-claude-code).
 
+## Command line
+
+The CLI does the same things as MCP, without an agent. It needs Node 26 and a clone of this repo:
+
+```sh
+pnpm install
+pnpm add --global ./packages/cli
+postcard login
+```
+
+```sh
+postcard list
+postcard create "My page" ./site                       # a folder with an index.html
+postcard edit <id> <base-version> css/site.css=new.css  # a new version, at the same link
+postcard read <id> --path index.html > index.html
+postcard --help
+```
+
+Its commands are the tools that the server lists, with the server's descriptions and rules, so a change in `apps/app/src/mcp.ts` shows up in the CLI by itself. Answers are JSON. For a local server, set `POSTCARD_URL=http://localhost:8790`.
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `apps/app` | App Worker (`usepostcard.app`). Trusted. Binds D1 (`DB`) and R2 (`FILES`). |
 | `apps/content` | Content Worker (`*.pointer.ink`). Serves untrusted files. Binds R2 (`FILES`) only, never D1. |
+| `packages/cli` | The `postcard` command, an MCP client for the App Worker. |
 | `packages/shared` | Code used by both Workers. |
 
 ## Development
