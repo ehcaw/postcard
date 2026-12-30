@@ -39,6 +39,7 @@ import { publish, type Issue, type PublishFile, type TextFile } from "./publish"
 import { findUsage, type DailyLimit, type StorageLimit } from "./quota";
 import { FORMATS } from "./render";
 import { revoke, share, type Sharing } from "./sharing";
+import { SKILL_TEXT } from "./skill";
 import { applyTheme, checkThemePaths, THEMES } from "./theme";
 import { requestUploads, uploadUrl } from "./uploads";
 import { findEmail, type User } from "./users";
@@ -88,6 +89,11 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
     authInfo: { token: "", clientId: "", scopes: [], extra: { postcard: context } },
   });
 }
+
+/** Sent in the MCP initialize response, so clients can put it in the agent's context. */
+const SERVER_INSTRUCTIONS = `Postcard publishes artifacts over MCP: web pages, Markdown documents, slideshows, sortable spreadsheets, and animated explainers. New artifacts start private.
+
+Call get_skill before creating or editing an artifact. It has Postcard's design system, format recipes, and a final checklist so even a short request becomes a polished result. The same guide is at https://usepostcard.app/SKILL.md.`;
 
 const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, a Markdown document, a slideshow, a spreadsheet, or an animation. Returns a link to it.
 
@@ -359,6 +365,12 @@ const setVisibilityOutput = z.object({
   note: z.string().describe("What happened, and what to do next. Tell the user"),
 });
 
+const GET_SKILL_DESCRIPTION = `Read Postcard's design and format guide.
+
+Call this once before creating or editing an artifact, especially when the user asks for something to look good or gives only a short brief. It explains the visual style, theme classes and variables, when to use each format, recipes and examples for web pages, Markdown, slideshows, spreadsheets, and animations, uploads, and a final quality checklist.
+
+The same guide is at https://usepostcard.app/SKILL.md.`;
+
 const WHOAMI_DESCRIPTION = `Show which Postcard account this connection is signed in to, whether it can create artifacts, and how much of its limits it has used.
 
 Use it when the user asks which account they are using, or when an artifact they expect is missing: it may belong to another account.`;
@@ -384,7 +396,7 @@ const whoamiOutput = z.object({
 });
 
 export function buildServer(env: Env, user: User): McpServer {
-  const server = new McpServer({ name: "postcard", version: "0.1.0" });
+  const server = new McpServer({ name: "postcard", version: "0.1.0" }, { instructions: SERVER_INSTRUCTIONS });
   const readOnly = { readOnlyHint: true, openWorldHint: false };
   server.registerTool(
     "create",
@@ -547,6 +559,12 @@ export function buildServer(env: Env, user: User): McpServer {
       annotations: readOnly,
     },
     () => guard("whoami", "Finding the account failed because of a server problem. Try again.", () => whoami(env, user)),
+  );
+  server.registerTool(
+    "get_skill",
+    // No output schema: the guide is plain Markdown, not JSON.
+    { title: "Read design guide", description: GET_SKILL_DESCRIPTION, inputSchema: z.object({}), annotations: readOnly },
+    () => ({ content: [text(SKILL_TEXT)] }),
   );
   if (user.isAdmin) registerAdminTools(server, env, user);
   return server;

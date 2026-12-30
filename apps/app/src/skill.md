@@ -79,6 +79,7 @@ Most artifacts should use `theme: "default"`. Pass `theme: "none"` only for an `
 | Change visibility | `set_visibility` | `id`, `private` \| `unlisted` \| `public` |
 | Delete | `delete` | `id` |
 | Check account | `whoami` | none |
+| Read this guide | `get_skill` | none |
 
 Key rules:
 
