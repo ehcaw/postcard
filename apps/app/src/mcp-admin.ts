@@ -13,6 +13,7 @@ import { VISIBILITIES } from "./permissions";
 import { dismissReports, listReports, REPORT_REASONS, restore, takeDown } from "./reports";
 import type { User } from "./users";
 
+const emptyInput = z.object({});
 const emailInput = z.object({ email: z.string().describe("One email address") });
 const idInput = z.object({ id: z.string().describe("Artifact ID, or its share link") });
 
@@ -164,7 +165,7 @@ export function registerAdminTools(server: McpServer, env: Env, user: User): voi
     {
       title: "List who can create",
       description: LIST_INVITES_DESCRIPTION,
-      inputSchema: z.object({}),
+      inputSchema: emptyInput,
       outputSchema: listInvitesOutput,
       annotations: readOnly,
     },
@@ -183,7 +184,7 @@ export function registerAdminTools(server: McpServer, env: Env, user: User): voi
     {
       title: "List reports",
       description: LIST_REPORTS_DESCRIPTION,
-      inputSchema: z.object({}),
+      inputSchema: emptyInput,
       outputSchema: listReportsOutput,
       annotations: readOnly,
     },

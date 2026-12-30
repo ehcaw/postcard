@@ -725,6 +725,70 @@ describe("R2 calls", () => {
     expectOk(await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files }));
     expect(calls).toEqual(["get manifest", "put blob", "put manifest"]);
   });
+
+  it("caches manifests, returns a fresh map, and reuses the cache from edit", async () => {
+    const v1 = await create([page("x")]);
+    const { calls, storage } = recorded();
+    const first = await openVersion(storage, owner, v1.artifactId);
+    expect(first.ok).toBe(true);
+    if (first.ok) first.version.files.delete("index.html");
+    const second = await openVersion(storage, owner, v1.artifactId);
+    expect(second.ok && second.version.files.has("index.html")).toBe(true);
+    expect(calls).toEqual(["get manifest"]);
+
+    const edited = await publish(storage, owner, {
+      artifactId: v1.artifactId,
+      baseVersionId: v1.versionId,
+      edits: [{ path: "index.html", oldText: "x", newText: "y" }],
+    });
+    expect(edited.ok).toBe(true);
+    expect(calls).toEqual(["get manifest", "get blob", "put blob", "put manifest"]);
+  });
+
+  it("edit reads a blob shared by two paths only once", async () => {
+    const v1 = await create([page("x"), file("a.txt", "same"), file("b.txt", "same")]);
+    const { calls, storage } = recorded();
+    const edited = await publish(storage, owner, {
+      artifactId: v1.artifactId,
+      baseVersionId: v1.versionId,
+      edits: [
+        { path: "a.txt", oldText: "same", newText: "new" },
+        { path: "b.txt", oldText: "same", newText: "new" },
+      ],
+    });
+    expect(edited.ok).toBe(true);
+    expect(calls).toEqual(["get manifest", "get blob", "put blob", "put manifest"]);
+  });
+
+  it("edit fetches independent files in parallel", async () => {
+    const v1 = await create([page("x"), file("a.txt", "a"), file("b.txt", "b")]);
+    const pending: { key: string; resolve: (value: R2ObjectBody | null) => void }[] = [];
+    const files = {
+      get: (key: string) => {
+        if (key.includes("/blobs/")) {
+          return new Promise<R2ObjectBody | null>((resolve) => pending.push({ key, resolve }));
+        }
+        return env.FILES.get(key);
+      },
+      put: (key: string, value: string | Uint8Array | ReadableStream, options?: R2PutOptions) =>
+        env.FILES.put(key, value, options),
+    } as unknown as R2Bucket;
+    const edited = publish(
+      { DB: env.DB, FILES: files },
+      owner,
+      {
+        artifactId: v1.artifactId,
+        baseVersionId: v1.versionId,
+        edits: [
+          { path: "a.txt", oldText: "a", newText: "A" },
+          { path: "b.txt", oldText: "b", newText: "B" },
+        ],
+      },
+    );
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    for (const { key, resolve } of pending.splice(0)) resolve(await env.FILES.get(key));
+    expect(await edited).toMatchObject({ ok: true });
+  });
 });
 
 describe("failed publishes leave the live version unchanged", () => {
