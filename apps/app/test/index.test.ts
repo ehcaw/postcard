@@ -35,6 +35,27 @@ describe("app Worker", () => {
     }
   });
 
+  it("serves the artifact skill at /SKILL.md and /skill.md", async () => {
+    for (const path of ["/SKILL.md", "/skill.md"]) {
+      const res = await exports.default.fetch(`https://usepostcard.app${path}`);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=300");
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      const text = await res.text();
+      expect(text.startsWith("---\nname: postcard\n")).toBe(true);
+      expect(text).toContain("## The design bar");
+      expect(text).toContain("## Animation playbook");
+    }
+    const head = await exports.default.fetch("https://usepostcard.app/SKILL.md", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+    expect(await head.text()).toBe("");
+    const post = await exports.default.fetch("https://usepostcard.app/SKILL.md", { method: "POST" });
+    expect(post.status).toBe(405);
+    expect(post.headers.get("allow")).toBe("GET, HEAD");
+  });
+
   it("returns 404 for unknown paths", async () => {
     const res = await exports.default.fetch("http://postcard.test/nope");
     expect(res.status).toBe(404);

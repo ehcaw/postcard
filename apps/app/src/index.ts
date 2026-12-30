@@ -11,6 +11,7 @@ import { purgeDeleted } from "./purge";
 import { handleReportRoute } from "./report-page";
 import { handleUpload } from "./uploads";
 import { handleShareRoute } from "./share-panel";
+import { SKILL_PATHS, skillResponse } from "./skill";
 import { warmUp } from "./warm-up";
 import { handleArtifactRoute } from "./wrapper";
 
@@ -31,6 +32,8 @@ export default {
     if (url.pathname === "/mcp") return handleMcp(request, env);
     if (url.pathname.startsWith("/upload/")) return handleUpload(request, url, env);
     if (METADATA_PATHS.includes(url.pathname)) return resourceMetadata(env);
+    // Public and cookie-free, like /mcp and the metadata routes.
+    if (SKILL_PATHS.includes(url.pathname)) return skillResponse(request);
 
     // Everything below uses cookies, so another site must not be able to change anything through them.
     if (request.method !== "GET" && request.method !== "HEAD" && !isSameOrigin(request, env)) {
