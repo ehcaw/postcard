@@ -7,7 +7,7 @@ function withSecurityHeaders(res: Response): Response {
   return out;
 }
 
-async function route(request: Request, env: Env): Promise<Response> {
+async function route(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
 
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -25,16 +25,16 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json(body);
   }
 
-  if (url.pathname.startsWith("/t/")) return serveFile(request, url, env);
+  if (url.pathname.startsWith("/t/")) return serveFile(request, url, env, ctx);
 
   return errorResponse(404, "not found");
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     let res: Response;
     try {
-      res = await route(request, env);
+      res = await route(request, env, ctx);
     } catch (err) {
       console.error(err);
       res = errorResponse(500, "internal error");
