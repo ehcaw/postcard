@@ -130,6 +130,7 @@ async function scanHtml(html: string, report: Report): Promise<void> {
         else if (scriptType === "" || scriptType === "module" || scriptType.endsWith("javascript")) scanJs(text, report);
       }),
     });
-  // The handlers run as the output is read. The output itself isn't used.
-  await rewriter.transform(new Response(html)).arrayBuffer();
+  // The handlers run as the output is read. Discard the chunks as they come instead of buffering the page.
+  const output = rewriter.transform(new Response(html));
+  await output.body?.pipeTo(new WritableStream());
 }

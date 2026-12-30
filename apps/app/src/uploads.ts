@@ -20,7 +20,7 @@ import {
 } from "@postcard/shared";
 import { mustBeText } from "./content-type";
 import { DAY_MS, startOfDay } from "./day";
-import { sha256Hex } from "./hash";
+import { sha256HexStream, toHex } from "./hash";
 import { appOrigin } from "./origin";
 import type { Issue } from "./publish";
 import type { User } from "./users";
@@ -128,17 +128,65 @@ export async function handleUpload(request: Request, url: URL, env: Env): Promis
   const wrongSize = (size: string | number) =>
     refuse(400, `the file has ${size} bytes, but the upload was requested for ${row.size}. Request another upload if the file changed`);
   if (Number(length) !== row.size) return wrongSize(length);
-  const bytes = new Uint8Array(await request.arrayBuffer());
-  if (bytes.byteLength !== row.size) return wrongSize(bytes.byteLength);
+  const body = request.body;
+  if (!body) return wrongSize(0);
 
-  const hash = await sha256Hex(bytes);
+  // Stream the file through the hasher and into R2, so it never sits whole in memory. A fixed-length
+  // stream gives R2 the body's size up front and rejects a body that doesn't match Content-Length.
   const key = uploadKey(id);
+  const digest = new crypto.DigestStream("SHA-256");
+  const digestWriter = digest.getWriter();
+  // Avoid an unhandled rejection if we abort the digest after a length error.
+  const digestPromise = digest.digest;
+  digestPromise.catch(() => {});
+  const fixed = new FixedLengthStream(row.size);
+  const fixedWriter = fixed.writable.getWriter();
   // Only the first file is kept, so the hash in D1 always describes the file in R2.
-  const stored = await env.FILES.put(key, bytes, { sha256: hash, onlyIf: new Headers({ "if-none-match": "*" }) });
+  const storedPromise = env.FILES.put(key, fixed.readable, { onlyIf: new Headers({ "if-none-match": "*" }) });
+  const reader = body.getReader();
+  let received = 0;
+  let tooBig = false;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > row.size) {
+        tooBig = true;
+        break;
+      }
+      await digestWriter.write(value);
+      await fixedWriter.write(value);
+    }
+    if (tooBig || received !== row.size) {
+      await reader.cancel().catch(() => {});
+      await digestWriter.abort().catch(() => {});
+      await fixedWriter.abort().catch(() => {});
+      await storedPromise.catch(() => null);
+      return wrongSize(received);
+    }
+    await digestWriter.close();
+    await fixedWriter.close();
+  } catch (err) {
+    await reader.cancel().catch(() => {});
+    await digestWriter.abort().catch(() => {});
+    await fixedWriter.abort().catch(() => {});
+    await storedPromise.catch(() => null);
+    throw err;
+  }
+  const stored = await storedPromise;
+  const hash = toHex(await digestPromise);
   if (!stored) {
     // Sent before, but D1 has no hash: that request may have failed halfway. The same file can finish it.
-    const checksums = (await env.FILES.head(key))?.checksums.toJSON();
-    if (checksums?.sha256 !== hash) return alreadyUsed();
+    const existing = await env.FILES.head(key);
+    let existingHash = existing?.checksums.toJSON().sha256 ?? null;
+    // R2 only records a SHA-256 checksum when the put provided one. For files put without it,
+    // hash the stored bytes instead; this only runs after an interrupted upload.
+    if (existing && existingHash === null) {
+      const object = await env.FILES.get(key);
+      if (object) existingHash = await sha256HexStream(object.body);
+    }
+    if (existingHash !== hash) return alreadyUsed();
   }
   await env.DB.prepare("UPDATE uploads SET hash = ? WHERE id = ?").bind(hash, id).run();
   return json({ upload_id: id, size: row.size }, { status: 201, headers: { "cache-control": "no-store" } });

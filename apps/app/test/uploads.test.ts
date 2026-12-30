@@ -182,6 +182,35 @@ describe("sending a file", () => {
     expect(new Uint8Array(await (await env.FILES.get(uploadKey(id)))!.arrayBuffer())).toEqual(PHOTO);
   });
 
+  it("streams the body, hashing and storing it as it arrives", async () => {
+    const id = await request();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const chunk of [PHOTO.slice(0, 2), PHOTO.slice(2, 5), PHOTO.slice(5)]) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+    const res = await put(id, PHOTO, { body: stream, headers: { "content-length": String(PHOTO.length) } });
+    expect(res.status).toBe(201);
+    expect(await hashOf(id)).toBe(await sha256Hex(PHOTO));
+    expect(new Uint8Array(await (await env.FILES.get(uploadKey(id)))!.arrayBuffer())).toEqual(PHOTO);
+  });
+
+  it("refuses a stream whose Content-Length is the wrong size, before reading it", async () => {
+    const id = await request();
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(PHOTO);
+        controller.close();
+      },
+    });
+    const res = await put(id, PHOTO, { body: stream, headers: { "content-length": String(PHOTO.length + 1) } });
+    expect(res.status).toBe(400);
+    expect(await env.FILES.head(uploadKey(id))).toBeNull();
+    expect(await hashOf(id)).toBeNull();
+    expect((await put(id)).status).toBe(201);
+  });
+
   it("refuses a used link, and keeps the first file", async () => {
     const id = await upload();
     const other = PHOTO.map((byte) => byte ^ 1);

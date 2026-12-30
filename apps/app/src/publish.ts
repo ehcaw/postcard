@@ -39,7 +39,7 @@ import { loadFiles, readText } from "./library";
 import { authorize, type Refusal } from "./permissions";
 import { checkQuota, type DailyLimit, type StorageLimit } from "./quota";
 import { checkSourcePaths, FORMATS, isSource, renderFiles, sourceEntry, type Format, type RenderedFile } from "./render";
-import { checkThemePaths, FORMAT_FILES, linkPages, THEME_CSS_PATH, THEME_PATHS, THEME_SCRIPT } from "./theme";
+import { cachedThemeHash, checkThemePaths, FORMAT_FILES, linkPages, THEME_CSS_PATH, THEME_PATHS, THEME_SCRIPT } from "./theme";
 import { findUploads, type Upload } from "./uploads";
 import type { User } from "./users";
 
@@ -556,7 +556,7 @@ function checkVersion(format: Format, manifest: Map<string, ManifestEntry>): Iss
 async function hashFiles(files: PreparedFile[], manifest: Map<string, ManifestEntry>) {
   const blobs = new Map<string, Blob>();
   for (const { path, blob, contentType, source } of files) {
-    const hash = blob instanceof Uint8Array ? await sha256Hex(blob) : blob.hash;
+    const hash = blob instanceof Uint8Array ? await (cachedThemeHash(blob) ?? sha256Hex(blob)) : blob.hash;
     manifest.set(path, { hash, size: sizeOf(blob), contentType, source });
     blobs.set(hash, blob);
   }
@@ -570,9 +570,26 @@ function bytesIn(blobs: Map<string, Blob>): number {
   return total;
 }
 
+/** R2 uploads can overlap, but a cap keeps many files from opening too many connections at once. */
+const WRITE_CONCURRENCY = 8;
+
+/** Runs `task` for each item with at most `limit` in flight at a time. */
+async function forEachLimited<T>(items: T[], limit: number, task: (item: T) => Promise<void>): Promise<void> {
+  let next = 0;
+  const worker = async () => {
+    for (;;) {
+      const index = next++;
+      if (index >= items.length) return;
+      await task(items[index]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+}
+
 /**
- * Writes the blobs, then the manifest. Writing a blob that exists is harmless: its name is its hash.
- * Returns an issue for each upload that is no longer in R2. The manifest isn't written if there are any.
+ * Writes the blobs, then the manifest. Blobs are content-addressed, so one already in R2 has the same
+ * bytes and can be skipped. Returns an issue for each upload that is no longer in R2. The manifest
+ * isn't written if there are any.
  */
 async function writeFiles(
   bucket: R2Bucket,
@@ -582,23 +599,25 @@ async function writeFiles(
   manifest: Map<string, ManifestEntry>,
 ): Promise<Issue[]> {
   const gone: Issue[] = [];
-  await Promise.all(
-    Array.from(blobs, async ([hash, blob]) => {
-      let body: Uint8Array | ReadableStream;
-      if (blob instanceof Uint8Array) body = blob;
-      else {
-        // Streamed from R2 to R2, so its bytes cost almost no CPU or memory here.
-        const object = await bucket.get(uploadKey(blob.id));
-        if (!object) {
-          gone.push({ message: `upload ${blob.id} is no longer stored, because uploads are deleted after a day. Upload the file again` });
-          return;
-        }
-        body = object.body;
+  await forEachLimited(Array.from(blobs), WRITE_CONCURRENCY, async ([hash, blob]) => {
+    const key = blobKey(contentId, hash);
+    // A blob with this hash is the same file, such as one kept by an older version or a retried publish.
+    // Checked first, so an upload's body is only opened when it will be read.
+    if (await bucket.head(key)) return;
+    let body: Uint8Array | ReadableStream;
+    if (blob instanceof Uint8Array) body = blob;
+    else {
+      // Streamed from R2 to R2, so its bytes cost almost no CPU or memory here.
+      const object = await bucket.get(uploadKey(blob.id));
+      if (!object) {
+        gone.push({ message: `upload ${blob.id} is no longer stored, because uploads are deleted after a day. Upload the file again` });
+        return;
       }
-      // R2 checks the hash, so a corrupted file fails instead of being stored.
-      await bucket.put(blobKey(contentId, hash), body, { sha256: hash });
-    }),
-  );
+      body = object.body;
+    }
+    // R2 checks the hash, so a corrupted file fails instead of being stored.
+    await bucket.put(key, body, { sha256: hash });
+  });
   if (gone.length > 0) return gone;
   // Object.fromEntries defines own properties, so a path like "__proto__" is safe.
   const body: Manifest = { files: Object.fromEntries(manifest) };

@@ -102,10 +102,18 @@ main form.report textarea { display: block; width: 100%; margin-bottom: 16px; }
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
 
-/** For `scriptHash` below. */
-export async function hashScript(script: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(script));
-  return btoa(String.fromCharCode(...new Uint8Array(digest)));
+const scriptHashes = new Map<string, Promise<string>>();
+
+/** For `scriptHash` below. Our scripts come from a few fixed strings, so cache per isolate. */
+export function hashScript(script: string): Promise<string> {
+  let hash = scriptHashes.get(script);
+  if (!hash) {
+    hash = crypto.subtle.digest("SHA-256", new TextEncoder().encode(script)).then((digest) =>
+      btoa(String.fromCharCode(...new Uint8Array(digest))),
+    );
+    scriptHashes.set(script, hash);
+  }
+  return hash;
 }
 
 export type PageOptions = {

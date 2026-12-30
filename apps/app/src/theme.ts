@@ -5,6 +5,7 @@
  * later never alters a published page.
  */
 import { ENTRY_PATH } from "@postcard/shared";
+import { sha256Hex } from "./hash";
 import type { Issue, PublishFile } from "./publish";
 import type { Format } from "./render";
 import aileronItalic from "./theme/aileron-italic.woff2";
@@ -81,6 +82,24 @@ export const FORMAT_FILES: { readonly [format in Format]?: readonly { path: stri
 
 /** Our own files, which don't count toward file limits. */
 export const THEME_PATHS: ReadonlySet<string> = new Set([...THEME_FILES, ...Object.values(FORMAT_FILES).flat()].map((file) => file.path));
+
+// Theme files never change while an isolate lives. Hash each one once, on its first publish.
+const themeContents = new WeakSet<Uint8Array>();
+for (const file of [...THEME_FILES, ...Object.values(FORMAT_FILES).flat()]) {
+  if (file.content instanceof Uint8Array) themeContents.add(file.content);
+}
+const themeHashes = new WeakMap<Uint8Array, Promise<string>>();
+
+/** The cached hash of one of the theme's files, or null for any other bytes. */
+export function cachedThemeHash(content: Uint8Array): Promise<string> | null {
+  if (!themeContents.has(content)) return null;
+  let hash = themeHashes.get(content);
+  if (!hash) {
+    hash = sha256Hex(content);
+    themeHashes.set(content, hash);
+  }
+  return hash;
+}
 
 const isTheme = (path: string) => path.startsWith(THEME_FOLDER);
 const isHtml = (path: string) => /\.html?$/i.test(path);
