@@ -3,6 +3,7 @@ import { handleConfirmRoute } from "./confirm";
 import { landingPage } from "./landing";
 import { handleAuthRoute } from "./login";
 import { handleMcp } from "./mcp";
+import { handleOgRoute, OG_FOLDER } from "./og";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
 import { assetResponse, message } from "./page";
@@ -17,7 +18,7 @@ import { handleArtifactRoute } from "./wrapper";
 void warmUp();
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/health") {
@@ -38,6 +39,8 @@ export default {
 
     const asset = assetResponse(url.pathname);
     if (asset) return asset;
+
+    if (url.pathname.startsWith(OG_FOLDER)) return handleOgRoute(request, url, env, ctx);
 
     if (url.pathname === "/" && (request.method === "GET" || request.method === "HEAD")) return landingPage(env);
 

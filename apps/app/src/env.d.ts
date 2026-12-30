@@ -66,6 +66,14 @@ declare module "*.txt" {
   const text: string;
   export default text;
 }
+declare module "*.otf" {
+  const bytes: ArrayBuffer;
+  export default bytes;
+}
+declare module "*.wasm" {
+  const module: WebAssembly.Module;
+  export default module;
+}
 declare module "*.woff2" {
   const bytes: ArrayBuffer;
   export default bytes;

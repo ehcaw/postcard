@@ -8,7 +8,8 @@
 import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
 import logo from "./brand/logo.svg";
 import { accountForm, signInLink, switchForm } from "./login";
-import { escapeHtml, hashScript, message, page } from "./page";
+import { canDraw, FORMAT_NAMES, ogImageUrl, versionLine } from "./og";
+import { BRAND_PREVIEW, escapeHtml, hashScript, message, page, type PreviewImage } from "./page";
 import { authorize, can, type Authorized } from "./permissions";
 import { reportPath } from "./report-page";
 import { findSession, readCookie } from "./sessions";
@@ -82,6 +83,23 @@ export function refusedPage(env: Env, path: string, email: string | undefined, f
   );
 }
 
+/**
+ * The link preview of an artifact that a chat app's crawler can open, or nothing for a private one,
+ * which crawlers can't see anyway. A title the picture's font can't draw gets our own picture.
+ */
+async function artifactPreview(db: D1Database, id: string, artifact: Authorized & { ok: true }): Promise<{ preview?: PreviewImage; description?: string }> {
+  const { title, format, visibility, liveVersionId } = artifact.artifact;
+  if (visibility === "private" || !liveVersionId) return {};
+  const version = await db
+    .prepare("SELECT number, created_at AS createdAt FROM versions WHERE id = ?1")
+    .bind(liveVersionId)
+    .first<{ number: number; createdAt: number }>();
+  if (!version) return {};
+  const name = FORMAT_NAMES[format];
+  const preview = canDraw(title) ? { url: ogImageUrl(id, liveVersionId), alt: `${name}: ${title}` } : BRAND_PREVIEW;
+  return { preview, description: `${name} · ${versionLine(version.number, version.createdAt)}` };
+}
+
 /** Handles /a and everything under it. */
 export async function handleArtifactRoute(request: Request, url: URL, env: Env): Promise<Response> {
   try {
@@ -118,7 +136,7 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
       `<header>${LOGO}<h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${sharing ? SHARE_BUTTON : ""}${MODE_BUTTON}</header>${sharing ? await sharePopover(env.DB, id, artifact.visibility) : ""}
 <iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${name}${focus}></iframe>
 <script>${script}</script>`,
-      { mode, scriptHash: await hashScript(script), connect: sharing },
+      { mode, scriptHash: await hashScript(script), connect: sharing, ...(await artifactPreview(env.DB, id, found)) },
     );
     if (artifact.visibility === "public") res.headers.delete("x-robots-tag");
     return res;

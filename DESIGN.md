@@ -59,6 +59,13 @@ The Content Worker decodes the path, maps `""` and paths ending in `/` to that f
 - Wrapper: `Content-Security-Policy` with `frame-src https://*.pointer.ink blob: data:`, so an artifact can't navigate its iframe to another site. `blob:` and `data:` let Firefox and Safari download files that an artifact generates. Pages opened that way keep the artifact's own policy. `font-src 'self'` is for the theme's font, which the App Worker serves at `/_theme/`, outside `/a`, so that it also loads for signed-out visitors. `img-src 'self'` is for the tab icon, served the same way at `/_brand/`. The page's one script, for the light and dark button and the Share popover, is allowed by its hash (`script-src 'sha256-…'`). Only the creator's page has `connect-src 'self'`, which the popover needs. Our other pages allow no scripts.
 - Iframe: `sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads"`. `allow-same-origin` is safe because the content is on a different origin from the wrapper. Top-level navigation stays blocked.
 
+### Link previews
+
+- Public and unlisted artifacts have link preview tags, with a picture made for each version at `/_og/<id>/<version id>.png`. It shows the title, the format, the version, and its date, next to an outline of the format, and never the content. Private artifacts get no preview tags, because a chat app's crawler can't open them anyway.
+- The route checks access like the page does, so it works signed out only for public and unlisted artifacts, and only for the live version. Making an artifact private stops it at once. Chat apps and browsers may keep a copy for a day (`max-age=86400`).
+- The App Worker draws it as SVG and turns it into a PNG with resvg (`@resvg/resvg-wasm`), which adds about 1 MB, compressed, to the Worker. Drawing takes 15 to 50 ms. Pictures are kept in Cloudflare's cache by version, after the access check.
+- The font is Aileron, which covers Latin only. A title with other characters gets our own picture instead.
+
 ### No internet access
 
 Artifacts can only load their own files. Scripts, styles, fonts, images, and `fetch` calls to other sites are blocked. Inline code works, and links to other sites work if they open in a new tab.

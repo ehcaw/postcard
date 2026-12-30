@@ -7,7 +7,9 @@
   // The default theme (src/theme) is part of the Worker, which copies it into artifacts.
   "rules": [
     { "type": "Text", "globs": ["**/*.css", "**/*.txt", "**/*.html", "**/*.svg", "**/theme/*.js", "**/landing/*.js"] },
-    { "type": "Data", "globs": ["**/*.woff2", "**/*.png"] }
+    { "type": "Data", "globs": ["**/*.woff2", "**/*.png", "**/*.otf"] },
+    // resvg, which draws link preview pictures (src/og.ts).
+    { "type": "CompiledWasm", "globs": ["**/*.wasm"] }
   ],
   // The app has one address only. Cookies, sign-in, and Cloudflare Access (if it is put back) all depend on it.
   "workers_dev": false,
