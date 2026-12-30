@@ -32,16 +32,24 @@ const ICONS = `<link rel="icon" type="image/png" sizes="180x180" href="${BRAND_F
 <link rel="apple-touch-icon" href="${BRAND_FOLDER}icon.png">`;
 
 /** What chat apps and social sites show for a link. They need full URLs. */
-const previewTags = (title: string, description = "") => `
+const previewTags = (title: string, description: string, image: PreviewImage) => `
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Postcard">
 <meta property="og:title" content="${escapeHtml(title)}">
 <meta property="og:description" content="${escapeHtml(description)}">
-<meta property="og:image" content="${APP_ORIGIN}${BRAND_FOLDER}link-preview.png">
+<meta property="og:image" content="${escapeHtml(image.url)}">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A red suspension bridge over blue water, above the Postcard logo.">
+<meta property="og:image:alt" content="${escapeHtml(image.alt)}">
 <meta name="twitter:card" content="summary_large_image">`;
+
+export type PreviewImage = { url: string; alt: string };
+
+/** Our own picture: the bridge and the logo. */
+export const BRAND_PREVIEW: PreviewImage = {
+  url: `${APP_ORIGIN}${BRAND_FOLDER}link-preview.png`,
+  alt: "A red suspension bridge over blue water, above the Postcard logo.",
+};
 
 const THEME = css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")`);
 
@@ -107,8 +115,8 @@ export type PageOptions = {
   description?: string;
   /** Fixes one mode. Otherwise the page follows the device. */
   mode?: "light" | "dark" | null;
-  /** Adds the link preview picture, with the title and description. */
-  preview?: boolean;
+  /** Adds a link preview with this picture (or ours, for `true`), the title, and the description. */
+  preview?: boolean | PreviewImage;
   /** The SHA-256 of the only script in `body`, in base64. */
   scriptHash?: string;
   /** Lets that script send requests to our own origin. */
@@ -123,7 +131,7 @@ export function page(env: Env, status: number, title: string, body: string, { mo
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>${description ? `
-<meta name="description" content="${escapeHtml(description)}">` : ""}${preview ? previewTags(title, description) : ""}
+<meta name="description" content="${escapeHtml(description)}">` : ""}${preview ? previewTags(title, description ?? "", preview === true ? BRAND_PREVIEW : preview) : ""}
 ${ICONS}
 <style>
 ${THEME}

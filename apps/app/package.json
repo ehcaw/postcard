@@ -11,6 +11,7 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
     "@postcard/shared": "workspace:*",
+    "@resvg/resvg-wasm": "2.6.2",
     "md4w": "0.2.7",
     "zod": "4.6.7"
   },
