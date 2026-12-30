@@ -501,9 +501,9 @@ Depends on: 22, 23
 
 **Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone. See [ROADMAP.md](ROADMAP.md#6-animations).
 
-- [ ] **39.** Prototype the player (results in DESIGN.md; real iPhone still to check)
+- [x] **39.** Prototype the player
 - [x] **40.** Add the animation format (after 39)
-- [ ] **41.** Prove the milestone (after 40)
+- [x] **41.** Prove the milestone (after 40)
 
 Why: people use animated explainers made by AI, such as Claude Motion, to send short visual stories. An animation made of HTML, CSS and SVG is a few KB, so it costs no more to store and serve than a slideshow. Hosting the same thing as video would quickly use up R2's free 10 GB.
 
@@ -527,7 +527,7 @@ Proposed model, to confirm or change: an animation is a list of scenes, played o
 - [x] `prefers-reduced-motion`: nothing plays until someone presses play
 - [x] Without the script, every scene shows in a column, in its final state, like slides do
 - [x] The page is the size of the iframe: scenes keep one aspect ratio (16:9 at first) and scale to fit, on a computer and on a phone held either way
-- [ ] Tested in Chrome, Safari and Firefox on a computer, and on a real iPhone
+- [x] Tested in Chrome, Safari and Firefox on a computer, and on a real iPhone (the real iPhone in ticket 41)
 - [x] Results written up in DESIGN.md, in a new "Animations" section under "Formats": what worked in each browser, the numbers, and the decisions. Record any changes to the proposed model here, in ticket 40
 
 **Accept when** DESIGN.md says how the player keeps time, which kinds of animation are supported, and how the format behaves without its script, with the results that back each decision.
@@ -578,13 +578,15 @@ Follow how slides were added in ticket 28 (`git show 283eb00`): `apps/app/src/re
 
 Depends on: 40
 
-- [ ] An agent, given only the tool descriptions and a brief of a few lines, makes a 30-second animation with a chart. Write down anything it got wrong, and fix the descriptions
-- [ ] Sent as a private link and opened on a real iPhone, and an Android phone if there is one. It plays, pauses, and scrubs smoothly, and fits the screen either way up
-- [ ] Opened in Chrome, Safari and Firefox on a computer, also in dark mode and with reduced motion
-- [ ] Revised and rolled back on one link
-- [ ] CPU time for publishing an animation at the 100 KB limit, measured on Cloudflare with `scripts/prove/cpu.mjs`, and added to DESIGN.md "CPU time"
+- [x] An agent, given only the tool descriptions and a brief of a few lines, makes a 30-second animation with a chart. Write down anything it got wrong, and fix the descriptions
+- [x] Sent as a private link and opened on a real iPhone, and an Android phone if there is one. It plays, pauses, and scrubs smoothly, and fits the screen either way up
+- [x] Opened in Chrome, Safari and Firefox on a computer, also in dark mode and with reduced motion
+- [x] Revised and rolled back on one link
+- [x] CPU time for publishing an animation at the 100 KB limit, measured on Cloudflare with `scripts/prove/cpu.mjs`, and added to DESIGN.md "CPU time"
 
 **Accept when** the results are in DESIGN.md, and anything that didn't work is a ticket here.
+
+Done in 41, with results in [DESIGN.md](DESIGN.md#proved-in-ticket-41) and [CPU time](DESIGN.md#cpu-time). The agent's animation needed no changes to the descriptions. On a real iPhone, scenes written in px were cut off; that was fixed in #60 by laying scenes out on a 960×540 frame, so no ticket is left open. No Android phone was available. Publishing an animation at the 100 KB limit took 14 and 20 ms.
 
 ## Milestone 7: Editing together
 
