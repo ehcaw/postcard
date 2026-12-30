@@ -32,7 +32,7 @@
     border-top: 1px solid var(--s-hairline-soft); font-size: 14px; color: var(--s-ink-muted);
   }
   .slides-nav button { display: inline-flex; align-items: center; justify-content: center; }
-  .slides-nav button svg { display: block; }
+  .slides-nav button svg { display: block; pointer-events: none; }
   .slides-nav [role="status"] { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
   .slides-nav a { margin-left: auto; padding-block: 8px; color: inherit; }
   .slides-hint { display: none; }
