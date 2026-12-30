@@ -17,7 +17,7 @@ To teach an agent how to make polished artifacts, install Postcard's skill:
 npx skills add https://docs.usepostcard.app
 ```
 
-It is hosted at [docs.usepostcard.app/skill.md](https://docs.usepostcard.app/skill.md).
+It is also served at [usepostcard.app/SKILL.md](https://usepostcard.app/SKILL.md).
 
 ## Layout
 

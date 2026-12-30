@@ -16,7 +16,7 @@ declare namespace Cloudflare {
   }
 }
 
-// Theme, brand, and front page files, bundled as modules by the rules in wrangler.jsonc.
+// Theme, brand, front page, and skill files, bundled as modules by the rules in wrangler.jsonc.
 declare module "*.css" {
   const text: string;
   export default text;
@@ -63,6 +63,10 @@ declare module "*.png" {
   export default bytes;
 }
 declare module "*.txt" {
+  const text: string;
+  export default text;
+}
+declare module "*.md" {
   const text: string;
   export default text;
 }

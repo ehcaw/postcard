@@ -6,7 +6,7 @@
   "compatibility_date": "2026-12-01",
   // The default theme (src/theme) is part of the Worker, which copies it into artifacts.
   "rules": [
-    { "type": "Text", "globs": ["**/*.css", "**/*.txt", "**/*.html", "**/*.svg", "**/theme/*.js", "**/landing/*.js"] },
+    { "type": "Text", "globs": ["**/*.css", "**/*.txt", "**/*.html", "**/*.md", "**/*.svg", "**/theme/*.js", "**/landing/*.js"] },
     { "type": "Data", "globs": ["**/*.woff2", "**/*.png", "**/*.otf"] },
     // resvg, which draws link preview pictures (src/og.ts).
     { "type": "CompiledWasm", "globs": ["**/*.wasm"] }
