@@ -9,7 +9,7 @@ import { env, exports } from "cloudflare:workers";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { clearKeys } from "../src/jwt";
 import { handleMcp } from "../src/mcp";
-import { resourceMetadata } from "../src/mcp-login";
+import { authenticate, resourceMetadata } from "../src/mcp-login";
 import { publish } from "../src/publish";
 import { signInUser } from "../src/users";
 import { keySet, otherPair, signJwt, type SignOptions } from "./jwt";
@@ -147,6 +147,24 @@ describe("tokens", () => {
     expect(callsTo(KEYS_URL)).toBe(1);
   });
 
+  it("checks the rate limit and looks up the account in parallel", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let lookedUp = false;
+    const DB = {
+      prepare: (query: string) => {
+        lookedUp = true;
+        return env.DB.prepare(query);
+      },
+    } as unknown as D1Database;
+    const MCP_LIMIT = { limit: async () => { await gate; return { success: true }; } } as unknown as RateLimit;
+    const token = await mcpToken({ sub: OWNER_WORKOS_ID });
+    const result = authenticate(request(token), { ...env, DB, MCP_LIMIT } as Env);
+    await vi.waitFor(() => expect(lookedUp).toBe(true));
+    release();
+    expect(await result).toMatchObject({ id: owner.id });
+  });
+
   it("don't work as a web login", async () => {
     const id = newId();
     const token = await mcpToken({ sub: id });
@@ -194,11 +212,14 @@ describe("accounts", () => {
   });
 
   it("aren't made for a user that WorkOS no longer has", async () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     userReply = () => new Response(null, { status: 404 });
     const id = newId();
-    expect((await post(await mcpToken({ sub: id }))).status).toBe(401);
+    const token = await mcpToken({ sub: id });
+    expect((await post(token)).status).toBe(401);
+    expect((await post(token)).status).toBe(401);
     expect(await account(id)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });
 

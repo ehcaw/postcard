@@ -314,35 +314,51 @@ async function applyReplacements(
     byPath.set(edit.path, group);
   }
 
+  // Fetch each distinct blob once, in parallel across files. Files with the same content share a blob.
+  const reads = new Map<string, Promise<string | null>>();
+  const read = (entry: ManifestEntry) => {
+    let content = reads.get(entry.hash);
+    if (!content) {
+      content = readText(bucket, contentId, entry);
+      reads.set(entry.hash, content);
+    }
+    return content;
+  };
+  const loaded = await Promise.all(
+    Array.from(byPath, async ([path, group]) => {
+      const entry = base.get(path);
+      return { path, group, entry, content: entry ? await read(entry) : null };
+    }),
+  );
+
   const files: PublishFile[] = [];
   let length = 0;
-  for (const [path, group] of byPath) {
+  for (const { path, group, entry, content: loadedContent } of loaded) {
     const { label } = group[0]!;
-    const entry = base.get(path);
     if (!entry) {
       issues.push({ path, message: `${label}: no such file in the base version. To add a file, use files` });
       continue;
     }
-    let content = await readText(bucket, contentId, entry);
-    if (content === null) {
+    if (loadedContent === null) {
       issues.push({ path, message: `${label}: the file isn't text (${entry.contentType}), so it can't be edited` });
       continue;
     }
+    let content = loadedContent;
     for (const { oldText, newText, label } of group) {
-      const at = content.indexOf(oldText);
-      const problem =
-        oldText === ""
-          ? "old_text is empty"
-          : oldText === newText
-            ? "old_text and new_text are the same"
-            : at === -1
-              ? "old_text wasn't found. It must match the file exactly, including spaces and line breaks"
-              : content.indexOf(oldText, at + 1) !== -1
-                ? "old_text matches more than once. Include more of the text around it"
-                : null;
+      let problem: string | null = null;
+      if (oldText === "") problem = "old_text is empty";
+      else if (oldText === newText) problem = "old_text and new_text are the same";
+      else {
+        const at = content.indexOf(oldText);
+        if (at === -1) problem = "old_text wasn't found. It must match the file exactly, including spaces and line breaks";
+        else if (content.indexOf(oldText, at + 1) !== -1) {
+          problem = "old_text matches more than once. Include more of the text around it";
+        } else {
+          // Not String.replace, which gives "$&" and the like in the new text a special meaning.
+          content = content.slice(0, at) + newText + content.slice(at + oldText.length);
+        }
+      }
       if (problem) issues.push({ path, message: `${label}: ${problem}` });
-      // Not String.replace, which gives "$&" and the like in the new text a special meaning.
-      else content = content.slice(0, at) + newText + content.slice(at + oldText.length);
     }
     files.push({ path, content, contentType: entry.contentType });
     // Already over the text limit, which prepareFiles reports. Don't spend CPU on the rest.

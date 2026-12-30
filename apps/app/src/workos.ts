@@ -29,6 +29,9 @@ function toIdentity(user: { id?: unknown; email?: unknown; email_verified?: unkn
   return { workosUserId: user.id, email: user.email, emailVerified: user.email_verified === true };
 }
 
+/** A deleted user can still have a valid token and hit this on every call, so warn only once per isolate. */
+let warnedMissingUser = false;
+
 /**
  * Null if there is no such user, for example because they were deleted. Throws if WorkOS can't be
  * reached or answers unexpectedly.
@@ -41,7 +44,10 @@ export async function getUser(env: Env, workosUserId: string): Promise<Identity 
   });
   if (res.status === 404) {
     // Also what a key for the wrong WorkOS environment gives.
-    console.warn("WorkOS has no user for a valid token");
+    if (!warnedMissingUser) {
+      warnedMissingUser = true;
+      console.warn("WorkOS has no user for a valid token");
+    }
     return null;
   }
   if (!res.ok) throw new Error(`WorkOS user: HTTP ${res.status}`);

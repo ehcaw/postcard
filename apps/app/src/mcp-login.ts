@@ -53,12 +53,15 @@ export async function authenticate(request: Request, env: Env): Promise<User | R
     const token = /^Bearer +(\S+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
     const workosUserId = token ? await checkToken(token, env) : null;
     if (!workosUserId) return unauthorized(env, token !== undefined);
-    // By account, because the servers of one MCP client can share an address.
-    if (await isLimited(env.MCP_LIMIT, workosUserId)) {
+    // By account, because the servers of one MCP client can share an address. The limit and the
+    // account lookup don't depend on each other, so run them together to save a round trip.
+    const [limited, known] = await Promise.all([
+      isLimited(env.MCP_LIMIT, workosUserId),
+      findWorkosUser(env.DB, workosUserId),
+    ]);
+    if (limited) {
       return json({ error: "too many requests, wait a minute" }, { status: 429, headers: { "retry-after": "60" } });
     }
-
-    const known = await findWorkosUser(env.DB, workosUserId);
     if (known) return known;
 
     // The first call. The token has no email address, so ask for it once.

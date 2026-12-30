@@ -24,19 +24,38 @@ export function parseArtifactId(idOrUrl: string): string | null {
   return ID_PATTERN.test(id) ? id : null;
 }
 
+// Versions never change, so a manifest can be cached for the life of the isolate.
+// Small and bounded so a busy isolate can't grow without limit.
+const MANIFEST_CACHE_SIZE = 100;
+const manifestCache = new Map<string, Manifest>();
+
+async function loadManifest(bucket: R2Bucket, contentId: string, versionId: string): Promise<Manifest> {
+  const key = manifestKey(contentId, versionId);
+  const cached = manifestCache.get(key);
+  if (cached) {
+    // Map keeps insertion order: move to the end, so the oldest entry is first.
+    manifestCache.delete(key);
+    manifestCache.set(key, cached);
+    return cached;
+  }
+  const object = await bucket.get(key);
+  if (!object) throw new Error(`manifest missing: ${key}`);
+  const manifest = await object.json<Manifest>();
+  manifestCache.set(key, manifest);
+  if (manifestCache.size > MANIFEST_CACHE_SIZE) manifestCache.delete(manifestCache.keys().next().value!);
+  return manifest;
+}
+
 /**
  * Loads the file list of a version that D1 says exists. Throws if R2 doesn't have it.
- * Returns a Map, so a path such as "constructor" only matches a real file.
+ * Returns a fresh Map, so callers can change it and a path such as "constructor" only matches a real file.
  */
 export async function loadFiles(
   bucket: R2Bucket,
   contentId: string,
   versionId: string,
 ): Promise<Map<string, ManifestEntry>> {
-  const key = manifestKey(contentId, versionId);
-  const object = await bucket.get(key);
-  if (!object) throw new Error(`manifest missing: ${key}`);
-  return new Map(Object.entries((await object.json<Manifest>()).files));
+  return new Map(Object.entries((await loadManifest(bucket, contentId, versionId)).files));
 }
 
 // --- list ---

@@ -49,6 +49,31 @@ import { findWarnings } from "./warnings";
 /** Room for the text limit after JSON escaping. publish() enforces the real limit. */
 const MAX_BODY_BYTES = 4 * MAX_TEXT_BYTES_PER_CALL;
 
+/** Per-request values passed to the per-request server factory through the SDK's authInfo channel. */
+type RequestContext = { env: Env; user: User };
+
+/**
+ * Build the handler once per isolate. The SDK still makes a fresh server per request, which is
+ * required for stateless serving; per-request env and user travel through authInfo, not module state.
+ */
+let mcpHandler: ReturnType<typeof createMcpHandler> | undefined;
+
+function getMcpHandler(): ReturnType<typeof createMcpHandler> {
+  mcpHandler ??= createMcpHandler(
+    ({ authInfo }) => {
+      const context = authInfo?.extra?.postcard as RequestContext | undefined;
+      if (!context) throw new Error("MCP request is missing its context");
+      return buildServer(context.env, context.user);
+    },
+    {
+      responseMode: "json",
+      maxRequestBodySize: MAX_BODY_BYTES,
+      onerror: (err) => console.error("mcp", err),
+    },
+  );
+  return mcpHandler;
+}
+
 export async function handleMcp(request: Request, env: Env): Promise<Response> {
   // MCP clients don't send Origin. A browser page on another site does.
   const origin = request.headers.get("origin");
@@ -57,12 +82,11 @@ export async function handleMcp(request: Request, env: Env): Promise<Response> {
   const user = await authenticate(request, env);
   if (user instanceof Response) return user;
 
-  const handler = createMcpHandler(() => buildServer(env, user), {
-    responseMode: "json",
-    maxRequestBodySize: MAX_BODY_BYTES,
-    onerror: (err) => console.error("mcp", err),
+  const context: RequestContext = { env, user };
+  return getMcpHandler().fetch(request, {
+    // authInfo is the SDK's pass-through for per-request values. The token is already checked above.
+    authInfo: { token: "", clientId: "", scopes: [], extra: { postcard: context } },
   });
-  return handler.fetch(request);
 }
 
 const CREATE_DESCRIPTION = `Publish an artifact to Postcard: a web page, a small multi-file site, a Markdown document, a slideshow, a spreadsheet, or an animation. Returns a link to it.
@@ -339,6 +363,8 @@ const WHOAMI_DESCRIPTION = `Show which Postcard account this connection is signe
 
 Use it when the user asks which account they are using, or when an artifact they expect is missing: it may belong to another account.`;
 
+const whoamiInput = z.object({});
+
 const whoamiOutput = z.object({
   email: z.string().nullable().describe("The account's verified email address"),
   can_create: z.boolean().describe("Whether this account may publish artifacts"),
@@ -516,7 +542,7 @@ export function buildServer(env: Env, user: User): McpServer {
     {
       title: "Show account",
       description: WHOAMI_DESCRIPTION,
-      inputSchema: z.object({}),
+      inputSchema: whoamiInput,
       outputSchema: whoamiOutput,
       annotations: readOnly,
     },
