@@ -460,7 +460,7 @@ Firefox isn't tested. Pages with the theme don't depend on what it does with `co
 
 ### Animations
 
-An animation is a list of scenes in one `index.md`, played one after another in a 16:9 player. Added in ticket 40. The player was prototyped in ticket 39 as a throwaway hand-written `html` artifact (deleted in ticket 40) with four scenes, 30 seconds in all, and text, an SVG bar chart, moving shapes, `<img>`, `transform`, `opacity`, a registered CSS custom property, an SVG `stroke-dashoffset`, a delay, an infinite iteration, and `animation-fill-mode` both set and unset. Tested on 2026-12-29 in Chromium 161, Firefox 162, and WebKit 27.2 (the engine in Safari 27.2) on a Mac, plus WebKit's iPhone 14 profile in both orientations. A physical iPhone wasn't available, so that remains untested.
+An animation is a list of scenes in one `index.md`, played one after another in a 16:9 player. Added in ticket 40. The player was prototyped in ticket 39 as a throwaway hand-written `html` artifact (deleted in ticket 40) with four scenes, 30 seconds in all, and text, an SVG bar chart, moving shapes, `<img>`, `transform`, `opacity`, a registered CSS custom property, an SVG `stroke-dashoffset`, a delay, an infinite iteration, and `animation-fill-mode` both set and unset. Tested on 2026-12-29 in Chromium 161, Firefox 162, and WebKit 27.2 (the engine in Safari 27.2) on a Mac, plus WebKit's iPhone 14 profile in both orientations. A physical iPhone wasn't available then. It was checked in ticket 41: see [Proved in ticket 41](#proved-in-ticket-41).
 
 **The player owns time.** An animation is a list of scenes with a start and a length. On load, the player pauses every animation in `document.getAnimations()` and sets each one's `currentTime` from the timeline, relative to its scene's start. That covers CSS `@keyframes`, SVG properties animated by CSS, registered custom properties, and `element.animate()` alike. Play, pause, scrubbing, and jumping between scenes all go through `seek(t)`; nothing needs an animation library. An animation a scene script makes after load (a timer, a click, a class change) is found by `animationstart` and a 250 ms check; it keeps the time it has and is given an offset in its scene, so it neither jumps forward nor runs while the player is paused. Cancelled animations are dropped, so a swapped class can't bring an old one back. For printing, a repeating `element.animate()` is cancelled so the base style prints, and comes back afterwards. The wrapper page passes its hash to the frame with `location.replace()`, so it adds no history entry, and an empty hash becomes `#` so the frame doesn't reload with an expired token.
 
@@ -474,7 +474,7 @@ An animation is a list of scenes in one `index.md`, played one after another in 
 - **Reduced motion.** The player starts paused at 0, so with `prefers-reduced-motion: reduce` nothing plays until Play is pressed. Checked in all three engines. Pressing Play still works.
 - **Without the script.** The scenes show as a column of 16:9 blocks in their final state, with no controls, like slides. The player stylesheet turns animations off until the player's class is present, and agents are told to make the base style the final state with `from` keyframes. A scene script using `element.animate()` is told to check for the player's class, so it doesn't run without the player. Checked in all three engines with JavaScript disabled in the prototype: title opacity 1, bars at full height, image opaque, all scenes visible.
 - **Printing** gives each scene its own page in its final state. The print stylesheet returns the scenes to a column and turns animations off, and the player sets `element.animate()` animations to their end before printing. As with slides, the page links to itself in a new tab to print, because printing the wrapper would print only the scene on screen.
-- **Size.** The stage is a size container, and the scenes take `min(100cqw, 100cqh * 16 / 9)` at `aspect-ratio: 16 / 9`. Each scene is laid out on a fixed 960×540 px frame (`.scene-inner`), scaled to its box with `scale: tan(atan2(100cqw, 960px))`, which turns two lengths into a plain number in every browser where `calc()` division of lengths doesn't work yet. Agents write px, as they do everywhere else, and a scene looks the same at every size. Before this, text was meant to be sized in `cqw`/`cqh`, but agents weren't told to and used px, so on a real iPhone scenes were cut off (found in ticket 41). The frame is a size container too, so `cqw`/`cqh` still work and measure the frame. The theme's `h1`, sized by the window's width, is fixed at 36px in a scene. Text is about 2.5 times smaller on a 390 px phone, so agents are told to keep it at 28px or more. Checked in Chromium, WebKit and Firefox at 390×700, 700×390 and 1200×760: the frame fills the scene box exactly. Fitted at 16:9 with no overflow in Chromium, Firefox, and WebKit at 1280×720, 1000×700, 390×844, 844×390, and the WebKit iPhone profile at 390×844 and 844×390. The controls wrap to 80.5 px on a 390 px-wide portrait phone and stay 53 px otherwise. A real iPhone isn't tested yet.
+- **Size.** The stage is a size container, and the scenes take `min(100cqw, 100cqh * 16 / 9)` at `aspect-ratio: 16 / 9`. Each scene is laid out on a fixed 960×540 px frame (`.scene-inner`), scaled to its box with `scale: tan(atan2(100cqw, 960px))`, which turns two lengths into a plain number in every browser where `calc()` division of lengths doesn't work yet. Agents write px, as they do everywhere else, and a scene looks the same at every size. Before this, text was meant to be sized in `cqw`/`cqh`, but agents weren't told to and used px, so on a real iPhone scenes were cut off (found in ticket 41). The frame is a size container too, so `cqw`/`cqh` still work and measure the frame. The theme's `h1`, sized by the window's width, is fixed at 36px in a scene. Text is about 2.5 times smaller on a 390 px phone, so agents are told to keep it at 28px or more. Checked in Chromium, WebKit and Firefox at 390×700, 700×390 and 1200×760: the frame fills the scene box exactly. Fitted at 16:9 with no overflow in Chromium, Firefox, and WebKit at 1280×720, 1000×700, 390×844, 844×390, and the WebKit iPhone profile at 390×844 and 844×390. The controls wrap to 80.5 px on a 390 px-wide portrait phone and stay 53 px otherwise. Checked on a real iPhone in ticket 41, after this fix.
 
 **Measurements.** Chromium 161, headless, viewport 1280×720, CPU slowed 4 times through CDP, the prototype's full 30 seconds with 29 animations, median of 3 runs. Frame intervals are from `requestAnimationFrame`; long tasks are from `PerformanceObserver`.
 
@@ -486,6 +486,16 @@ An animation is a list of scenes in one `index.md`, played one after another in 
 Both modes held 60 frames per second in all runs. Native mode did about 1/40 of the seek work, and its drift did not grow within a scene; it reset at each scene change. Reading drift every frame rather than every 50 ms showed the native offset to be up to one frame, still not accumulating.
 
 Scrubbing while paused across all 30 seconds in 5 seconds (300 `input` events, one per frame) was the same in both modes, since seeking is the same path: 301 frames, intervals median 16.7 / p95 16.8 / max 16.8 ms, none over 25 ms, no long tasks. Seek work was 50–57 ms total over 300 calls, 0.17–0.19 ms each and 1.9 ms at most.
+
+#### Proved in ticket 41
+
+Checked on 2026-12-29 on usepostcard.app.
+
+- **An agent, from the tool descriptions alone,** made a private animation of four scenes, 30 seconds in all (6, 10, 8 and 6 s), from a brief of a few lines: a title, an SVG bar chart whose bars grow one after another, a ring drawn with `stroke-dashoffset` beside an infinite pulse, and a closing scene. It used unique keyframe names in each scene, the theme's `--s-*` variables, and `from` keyframes with `both`, as the description says. It published with no warnings, and the rendered page had the right `data-start` (0, 6, 16, 24) and an `@scope` for each scene. The only thing found was the earlier sizing problem: scenes written in px were cut off on a real iPhone, which the 960×540 frame fixed (see Size above). Nothing else in the descriptions needed changing.
+- **Revised and rolled back on one link.** `edit` changed scene 2 from 10 to 14 seconds at the same link, and `rollback` made the first version live again. An edit to `<!-- 61s -->` was refused with `scene 3 (line 52): a scene must be longer than 0 and at most 60 seconds`, and nothing was published.
+- **A real iPhone,** from the link: it plays, pauses and scrubs smoothly, and fits the screen either way up. No Android phone was available.
+- **Chrome, Safari and Firefox on a Mac**, also in dark mode and with reduced motion: it works.
+- **CPU time** at the 100 KB limit: 14 and 20 ms, the cheapest format at its limit (see [CPU time](#cpu-time)).
 
 ### Rendering cost
 
@@ -617,7 +627,20 @@ All 135 requests succeeded. `wrangler tail` showed only 42 of the 100 for 1 KB f
 
 The sheets were at the limit of that time. All 20 succeeded, four of each. That is too few to compare with the earlier rows: the 1 MB page took 18 ms on 2026-12-24.
 
-**Decision: sheets get at most 2,000 rows and 40,000 cells,** lowered from 5,000 and 100,000, because they took about twice as long as the other formats. The new limit isn't measured on Cloudflare yet.
+**Decision: sheets get at most 2,000 rows and 40,000 cells,** lowered from 5,000 and 100,000, because they took about twice as long as the other formats. The new limit was measured on 2026-12-29, below.
+
+**Every format at its size limit, with animations**, on 2026-12-29 (UTC 2026-12-30), with `node scripts/prove/cpu.mjs <token file> 2 limits` (ticket 41):
+
+| Publish | Runs | CPU time |
+| --- | --- | --- |
+| HTML, 1 MB | 2 | 21, 47 ms |
+| Markdown, 100 KB | 2 | 22, 27 ms |
+| Slides, 100 KB | 2 | 18, 23 ms |
+| Animation, 100 KB | 2 | 14, 20 ms |
+| Sheet, 2,000 rows of 8 columns | 2 | 26, 29 ms |
+| Sheet, 40,000 cells: 2,000 rows of 20 columns | 2 | 19, 26 ms |
+
+All 12 succeeded, and `wrangler tail` showed all 12. Only two runs, because the access token had two minutes left, so these are no medians. Every format came out below its range on 2026-12-28. An animation at its limit costs about the same as slides, as expected, since both render Markdown of the same size. Sheets at the new limit now cost about the same as the other formats, which is what lowering it was for. Like Markdown and slides at 100 KB, an animation at its limit goes over the free tier's 10 ms, which the decision below already allows.
 
 **Decision: the free tier is enough for now.** Viewing fits in 10 ms, also with the new login, and so does publishing a normal HTML page. A 1 MB page, a page with 50 files, Markdown well over 10 KB, and, before the warm-up, many MCP requests after a quiet spell go over. Cloudflare didn't stop any test publish, even at 259 ms, but it doesn't promise that. A publish that is stopped is safe, because the live pointer moves last. Upgrade to the paid plan if `exceededCpu` errors show up in the Worker's logs.
 
