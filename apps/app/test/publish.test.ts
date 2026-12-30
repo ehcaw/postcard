@@ -678,6 +678,7 @@ describe("conflicts", () => {
     // Run a competing publish while ours is writing its manifest.
     const racingFiles = {
       get: (key: string) => env.FILES.get(key),
+      head: (key: string) => env.FILES.head(key),
       put: async (key: string, value: string | Uint8Array, options?: R2PutOptions) => {
         if (key.endsWith("manifest.json") && !rival) {
           rival = expectOk(
@@ -711,11 +712,11 @@ describe("R2 calls", () => {
     return { calls, storage: { DB: env.DB, FILES: files } };
   }
 
-  it("create writes each blob once, without looking for it first", async () => {
+  it("create writes each new blob once", async () => {
     const { calls, storage } = recorded();
     const files = [page("x"), file("a.txt", "same"), file("b.txt", "same")];
     expectOk(await publish(storage, owner, { title: "T", format: "html", files }));
-    expect(calls).toEqual(["put blob", "put blob", "put manifest"]);
+    expect(calls).toEqual(["head blob", "head blob", "put blob", "put blob", "put manifest"]);
   });
 
   it("edit writes only blobs that the base version doesn't have", async () => {
@@ -723,7 +724,42 @@ describe("R2 calls", () => {
     const { calls, storage } = recorded();
     const files = [page("x"), file("copy-of-a.txt", "a"), file("new.txt", "new")];
     expectOk(await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files }));
-    expect(calls).toEqual(["get manifest", "put blob", "put manifest"]);
+    expect(calls).toEqual(["get manifest", "head blob", "put blob", "put manifest"]);
+  });
+
+  it("edit skips a blob that already exists from an older version", async () => {
+    const v1 = await create([page("x"), file("a.txt", "old")]);
+    const v2 = expectOk(
+      await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [file("a.txt", "new")] }),
+    );
+    const { calls, storage: recordedStorage } = recorded();
+    expectOk(
+      await publish(recordedStorage, owner, { artifactId: v1.artifactId, baseVersionId: v2.versionId, files: [file("a.txt", "old")] }),
+    );
+    expect(calls).toEqual(["get manifest", "head blob", "put manifest"]);
+  });
+
+  it("writes blobs in parallel, with at most 8 in flight", async () => {
+    let active = 0;
+    let most = 0;
+    const delayed = {
+      get: (key: string) => env.FILES.get(key),
+      head: (key: string) => env.FILES.head(key),
+      put: async (key: string, value: string | Uint8Array, options?: R2PutOptions) => {
+        active++;
+        most = Math.max(most, active);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        try {
+          return await env.FILES.put(key, value, options);
+        } finally {
+          active--;
+        }
+      },
+    } as unknown as R2Bucket;
+    const files = [page("x"), ...Array.from({ length: 20 }, (_, i) => file(`f${i}.txt`, `unique-${i}`))];
+    expectOk(await publish({ DB: env.DB, FILES: delayed }, owner, { title: "T", format: "html", files }));
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(8);
   });
 });
 
@@ -732,6 +768,7 @@ describe("failed publishes leave the live version unchanged", () => {
     const v1 = await create();
     const failingFiles = {
       get: (key: string) => env.FILES.get(key),
+      head: (key: string) => env.FILES.head(key),
       put: (key: string, value: string | Uint8Array, options?: R2PutOptions) =>
         key.endsWith("manifest.json") ? Promise.reject(new Error("injected R2 failure")) : env.FILES.put(key, value, options),
     } as unknown as R2Bucket;
