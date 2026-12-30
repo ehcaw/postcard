@@ -3,7 +3,7 @@ title: "Themes"
 description: "The default theme styles plain HTML and gives pages light and dark modes."
 ---
 
-Postcard's default theme makes plain HTML look good with no CSS. `create` applies it unless you pass `theme: "none"`. Markdown, slideshows, and spreadsheets always use it.
+Postcard's default theme makes plain HTML look good with no CSS. `create` applies it unless you pass `theme: "none"`. Markdown, slideshows, spreadsheets, and animations always use it.
 
 ## Look and feel
 
@@ -55,13 +55,13 @@ For custom CSS, use the theme variables so both modes stay readable:
 
 Colors use `light-dark(light, dark)`, so you can also write `light-dark(#222, #ddd)` for your own colors.
 
-## Slideshows and spreadsheets
+## Slideshows, spreadsheets, and animations
 
-Slides and sheets need their own CSS and scripts. Postcard adds `slides.css` and `slides.js` for slideshows, and `sheet.css` and `sheet.js` for spreadsheets, to `_theme/`. Unlike the theme, these files are rewritten each time the source is rendered so they always match the current source.
+Slides, sheets, and animations need their own CSS and scripts. Postcard adds `slides.css` and `slides.js` for slideshows, `sheet.css` and `sheet.js` for spreadsheets, and `animation.css` and `animation.js` for animations to `_theme/`. Unlike the theme, these files are rewritten each time the source is rendered so they always match the current source.
 
 ## Disabling the theme
 
-For an `html` artifact, pass `theme: "none"` to publish without the default theme. This is only for HTML artifacts; `theme: "none"` is refused for Markdown, slideshows, and spreadsheets.
+For an `html` artifact, pass `theme: "none"` to publish without the default theme. This is only for HTML artifacts; `theme: "none"` is refused for Markdown, slideshows, spreadsheets, and animations.
 
 <Check>
 Artifacts have no internet access, so a custom theme can't load fonts or styles from a CDN. Include everything in the artifact's own files.

@@ -26,7 +26,17 @@ Postcard is an MCP server at `https://usepostcard.app/mcp`.
 
 Signing in with an account that can create artifacts is enough to publish. If you don't have an invite yet, you can still sign in to view an artifact that was shared with you.
 
-## 2. Ask for something
+## 2. Install the Postcard skill (optional)
+
+Postcard hosts a skill that teaches an agent its design system and format recipes, so it can make a polished artifact on the first try. If your agent supports skills, install it:
+
+```sh
+npx skills add https://docs.usepostcard.app
+```
+
+It is served at [https://docs.usepostcard.app/skill.md](https://docs.usepostcard.app/skill.md). The MCP tools work without it.
+
+## 3. Ask for something
 
 Start a new chat and describe what you want. For example:
 
@@ -38,7 +48,7 @@ Start a new chat and describe what you want. For example:
 
 The agent calls `create` and returns a link like `https://usepostcard.app/a/k3v9x2...`.
 
-## 3. Open and share it
+## 4. Open and share it
 
 Every new artifact is **private**: only you can open it after signing in. You can:
 
@@ -55,7 +65,7 @@ Sharing sends no email. Postcard gives you the link, and you send it yourself.
 
 <Columns cols={2}>
   <Card title="Choose a format" icon="shapes" href="/features/formats">
-    HTML pages, Markdown, slideshows, and spreadsheets.
+    HTML pages, Markdown, slideshows, spreadsheets, and animations.
   </Card>
   <Card title="Make changes later" icon="pen-to-square" href="/features/editing-and-versions">
     Edit, roll back, and delete artifacts over MCP.

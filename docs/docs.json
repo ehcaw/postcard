@@ -47,7 +47,8 @@
           "features/web-pages",
           "features/documents",
           "features/slideshows",
-          "features/spreadsheets"
+          "features/spreadsheets",
+          "features/animations"
         ]
       },
       {
