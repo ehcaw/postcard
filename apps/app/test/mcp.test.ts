@@ -52,12 +52,31 @@ describe.each<[string, "legacy" | { pin: string }]>([
     const { tools } = await (await connect(mode)).listTools();
     expect(tools.map((t) => t.name)).toEqual([
       "create", "edit", "request_upload", "list", "read", "list_versions", "rollback", "delete", "share", "revoke", "set_visibility",
-      "whoami",
+      "whoami", "get_skill",
       // The owner is the admin.
       "invite", "uninvite", "list_invites", "list_reports", "take_down", "restore", "dismiss_reports",
     ]);
     expect(tools[0]!.description).toMatch(/No internet access/);
     expect(tools[0]!.description).toMatch(/relative paths/);
+  });
+
+  it("gives agents the design guide in server instructions and through get_skill", async () => {
+    const client = await connect(mode);
+    expect(client.getInstructions()).toMatch(/Call get_skill before creating or editing an artifact/);
+    expect(client.getInstructions()).toContain("https://usepostcard.app/SKILL.md");
+
+    const { tools } = await client.listTools();
+    const getSkill = tools.find((tool) => tool.name === "get_skill");
+    expect(getSkill?.annotations?.readOnlyHint).toBe(true);
+    expect(getSkill?.description).toMatch(/design and format guide/);
+
+    const result = await client.callTool({ name: "get_skill", arguments: {} });
+    expect(result.isError).toBeFalsy();
+    const [block] = result.content as { type: string; text: string }[];
+    expect(block?.type).toBe("text");
+    expect(block?.text.startsWith("---\nname: postcard\n")).toBe(true);
+    expect(block?.text).toContain("## The design bar");
+    expect(block?.text).toContain("## Animation playbook");
   });
 
   it("publishes files and returns the link", async () => {
