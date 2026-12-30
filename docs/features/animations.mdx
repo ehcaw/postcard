@@ -1,0 +1,67 @@
+---
+title: "Animations"
+description: "Turn one Markdown file into a timed, animated explainer that plays and scrubs in a 16:9 player."
+---
+
+The `animation` format publishes an animated explainer from a single `index.md`. It is Markdown split into scenes, each with its own length and styles, shown in a 16:9 player with play, pause, and scrubbing.
+
+```markdown
+<!-- 4s -->
+# Our best bake sale yet
+
+$412 raised in 2026
+
+---
+
+<!-- 6s -->
+## Sales came back after 2023
+
+- 2021: $204
+- 2024: $296
+- 2026: $412
+```
+
+## Scenes and timing
+
+- A line with only `---` starts a new scene.
+- A line with only `***` draws a horizontal rule within a scene.
+- Put a scene's length in seconds on its first line (or first non-blank line) as an HTML comment, such as `<!-- 6s -->` or `<!-- 1.5s -->`. Without one, a scene lasts 5 seconds.
+- Limits: at most 60 seconds per scene, 50 scenes, and 5 minutes in all. A wrong length is refused with the scene and line number.
+
+## Watching and printing
+
+On a computer the scene is laid out on a fixed **960×540 px** frame and scaled to fit a 16:9 stage, like a video. Use pixel sizes for that frame, and keep text at 28 px or more and headings at 48 px or more; on a phone the frame is about 2.5 times smaller.
+
+Without the player (for example when printed), the scenes show as a column in their final state with no controls. Printing gives each scene its own page.
+
+Links work as shortcuts: `#3` opens scene 3, `#t=12` opens at 12 seconds, and a link to a heading opens the scene it is in.
+
+## Animating with CSS
+
+Each scene's `<style>` applies only to that scene. Animate with CSS `@keyframes`, or `element.animate()` in a scene script, and use `animation-fill-mode: both`.
+
+- **Write the base style as the final state** and put the starting state in `from` keyframes, so the scene looks right without the player and when printed.
+- `@keyframes`, `@property`, and `@font-face` are shared across the whole page, so give keyframes unique names in each scene.
+- Scoped styles can't match `:root`, `html`, `body`, or `.scene`. Set CSS variables on a class inside the scene or use the theme's `--s-*` variables.
+- `@import` at the top of a scene's `<style>` applies to the whole page.
+- Use SVG for charts, and keep text short. Theme variables keep light and dark modes working.
+- SVG SMIL (`<animate>`) isn't supported.
+- If you use `element.animate()`, wrap it in `if (document.documentElement.classList.contains("player"))` so it doesn't run without the player. Create animations when the page loads where possible.
+- Don't give your own elements `class="scene"`.
+
+```markdown
+<!-- 4s -->
+<style>
+  .chart b { display: block; width: 88px; background: var(--s-ink); transform-origin: bottom; animation: grow .9s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes grow { from { transform: scaleY(0); } }
+</style>
+<div style="display: flex; align-items: flex-end; gap: 40px; height: 300px">
+  <b style="height: 50%"></b>
+  <b style="height: 70%; animation-delay: .2s"></b>
+  <b style="height: 90%; background: var(--s-accent); animation-delay: .4s"></b>
+</div>
+```
+
+## Source and editing
+
+Edit `index.md`, not the rendered `index.html`. The animation is always rendered with the default theme. Anyone who can open an animation can also read `index.md`, so don't put private notes in it.

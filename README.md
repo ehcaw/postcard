@@ -9,7 +9,15 @@ claude mcp add --scope user --transport http postcard https://usepostcard.app/mc
 claude mcp login postcard
 ```
 
-The second command opens the browser to sign in. Only accounts that the owner has allowed can create artifacts. To try this against a local server, see [docs/workos-setup.md](docs/workos-setup.md#7-connect-claude-code).
+The second command opens the browser to sign in. Only accounts that the owner has allowed can create artifacts. To try this against a local server, see [artifacts/workos-setup.md](artifacts/workos-setup.md#7-connect-claude-code).
+
+To teach an agent how to make polished artifacts, install Postcard's skill:
+
+```sh
+npx skills add https://docs.usepostcard.app
+```
+
+It is hosted at [docs.usepostcard.app/skill.md](https://docs.usepostcard.app/skill.md).
 
 ## Layout
 
