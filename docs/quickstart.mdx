@@ -1,47 +1,69 @@
 ---
 title: "Quickstart"
-description: "Begin with a guide on the fastest path to a successful outcome"
+description: "Connect Postcard to your agent and publish your first artifact."
 ---
 
-Describe how someone begins using your product. What is the first thing they need to do? Are there any prerequisites?
+## 1. Connect your agent
 
-A quickstart should take someone from zero to using your product. They'll get a quick win and a sense of what they can accomplish.
+Postcard is an MCP server at `https://usepostcard.app/mcp`.
 
-## Prerequisites
+<Tabs>
+  <Tab title="Claude">
+    1. On a computer, open [your connectors in Claude](https://claude.ai/customize/connectors).
+    2. Choose **Add**, then **Add custom connector**.
+    3. Paste `https://usepostcard.app/mcp`.
+    4. Choose **Connect** and sign in with your Postcard account.
+  </Tab>
+  <Tab title="Claude Code">
+    Run these two commands in your terminal, then sign in when the browser opens:
 
-Before you begin, you must have:
-
-- Requirement one (for example, Node.js 18+, a free account, an API key)
-- Requirement two (for example, a compatible device, a compatible browser, a compatible operating system)
-
-## Get started
-
-<Steps>
-  <Step title="Install">
-    Describe how to install your product or sign up.
-
-    ```bash inline
-    npm install your-package
+    ```sh
+    claude mcp add --scope user --transport http postcard https://usepostcard.app/mcp
+    claude mcp login postcard
     ```
-  </Step>
-  <Step title="Configure">
-    Describe any setup or configuration needed before first use.
+  </Tab>
+</Tabs>
 
-    ```bash inline
-    your-cli init
-    ```
-  </Step>
-  <Step title="Run it">
-    Show the first thing a user does to see it working.
+Signing in with an account that can create artifacts is enough to publish. If you don't have an invite yet, you can still sign in to view an artifact that was shared with you.
 
-    ```bash inline
-    your-cli start
-    ```
-  </Step>
-</Steps>
+## 2. Ask for something
+
+Start a new chat and describe what you want. For example:
+
+> Make an invitation to my birthday dinner and put it on Postcard.
+
+> Turn these notes into a one-page guide and publish it to Postcard.
+
+> Make a slideshow for our Monday standup.
+
+The agent calls `create` and returns a link like `https://usepostcard.app/a/k3v9x2...`.
+
+## 3. Open and share it
+
+Every new artifact is **private**: only you can open it after signing in. You can:
+
+- Open the link yourself to check how it looks.
+- Ask your agent to `share` it with someone's email address.
+- Ask your agent to set it to **unlisted** or **public**. That wider change needs you to confirm it in your browser.
+- Use the **Share** button in the header of your own artifact page to copy the link or change access.
 
 <Check>
-  Give people a way to get help. This could be a link to a support page, a chat with a customer support agent, or a forum for your product.
-
-  Example: Need help? Reach out to us at [support@yourcompany.com](mailto:support@yourcompany.com).
+Sharing sends no email. Postcard gives you the link, and you send it yourself.
 </Check>
+
+## Next steps
+
+<Columns cols={2}>
+  <Card title="Choose a format" icon="shapes" href="/features/formats">
+    HTML pages, Markdown, slideshows, and spreadsheets.
+  </Card>
+  <Card title="Make changes later" icon="pen-to-square" href="/features/editing-and-versions">
+    Edit, roll back, and delete artifacts over MCP.
+  </Card>
+  <Card title="Control who can open it" icon="user-lock" href="/features/sharing">
+    Private, unlisted, public, and email grants.
+  </Card>
+  <Card title="See the MCP tools" icon="wrench" href="/reference/mcp-tools">
+    What each tool takes and returns.
+  </Card>
+</Columns>

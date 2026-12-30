@@ -1,0 +1,65 @@
+---
+title: "Sharing and visibility"
+description: "Choose who can open an artifact: only you, specific people, anyone with the link, or anyone."
+---
+
+Every new artifact is **private**. Its creator decides who can open it, both through MCP tools and from the Share popover on the artifact's own page.
+
+## Visibility levels
+
+| Visibility | Who can open it | Search engines |
+| --- | --- | --- |
+| **Private** (default) | You and people you shared it with, after signing in | Asked not to index |
+| **Unlisted** | Anyone with the link, without signing in | Asked not to index |
+| **Public** | Anyone with the link, without signing in | May list the artifact's title |
+
+Private and unlisted pages send `X-Robots-Tag: noindex`. Content files always send it too because their signed URLs expire, so even for a public artifact search engines find little more than the page title.
+
+## Sharing with specific people
+
+Use `share` with one email address at a time. Postcard returns the link, the visibility, and everyone who has access.
+
+- **No email is sent.** Give the link to the person yourself.
+- The person must sign in with that email address. If they don't have an account yet, they can make one when they open the link.
+- A grant is linked to the account with that verified address, now or at the person's first sign-in.
+- Grants are **view-only**. The person can see the live version, including later edits, and nothing else. They can't edit, roll back, share, or see older versions.
+- Sharing with the same address again is harmless.
+- The results never say whether an address already has an account.
+
+Use `revoke` to remove one email address. Revoking is harmless if the address wasn't shared.
+
+## Widening and narrowing
+
+Going from **private to unlisted or public**, or from **unlisted to public**, requires your confirmation in a browser:
+
+1. Ask your agent to set the visibility. The tool returns a `confirm_url` and changes nothing yet.
+2. Open `confirm_url` within 15 minutes while signed in as the artifact's creator.
+3. Press the button. It shows the title and the new visibility, and warns that later versions will be visible too.
+
+Opening the page changes nothing. The link works once, only for the creator, and only until a newer `set_visibility` call replaces it. Only a web session can confirm; an MCP token never works there.
+
+Going back to fewer people happens immediately. So does setting the visibility it already has. A page that is already open can keep loading files for up to an hour, until its signed URL expires.
+
+## Sharing from the artifact page
+
+The creator's own view of an artifact page has a **Share** button in the header. Nobody else gets the button.
+
+The popover lets you:
+
+- Copy the link.
+- Add or remove people by email address.
+- Set the visibility and press **Save**.
+
+**Save** counts as the browser confirmation for a wider visibility. The visibility changes only when Save is pressed, not when an option is selected. The popover uses the same access checks as the MCP tools.
+
+## Who can see what
+
+- Viewing covers the page and `read` for the live version. A share link can be passed to `read`.
+- Everything else is only for the creator, including older versions, `list_versions`, `share`, and `edit`.
+- `list` shows only your own artifacts.
+- Being in the same workspace gives no access. Access comes from being the creator or from a grant.
+- For a private artifact, a signed-out visitor is asked to sign in. Someone signed in without access sees the same "not found" page as for an ID that doesn't exist.
+
+<Warning>
+A page that is already open can keep working for up to an hour after access is revoked or an artifact is made private, because its signed URL remains valid until it expires. Reloading the page checks access again.
+</Warning>

@@ -1,0 +1,35 @@
+---
+title: "Formats"
+description: "Choose the right kind of artifact for what you want to publish."
+---
+
+Postcard supports four formats. The format is fixed when an artifact is created, and each format has its own source files.
+
+| Format | Source | Best for |
+| --- | --- | --- |
+| [`html`](/features/web-pages) | `index.html` plus any other files | Invitations, landing pages, menus, dashboards, and simple tools |
+| [`markdown`](/features/documents) | `index.md` plus optional other `.md` files | Notes, reports, guides, and documentation |
+| [`slides`](/features/slideshows) | One `index.md`, split at `---` | Presentations that work on a computer and a phone |
+| [`sheet`](/features/spreadsheets) | One `index.csv` | Tables and lists that people can sort and download |
+
+`html` is the default when you don't specify a format.
+
+## What they share
+
+- **One link.** Every format opens at `https://usepostcard.app/a/<id>`.
+- **Light and dark.** Pages follow the viewer's device, or the light and dark button in the header.
+- **The default theme.** Postcard adds its theme automatically. Markdown, slideshows, and spreadsheets always use it. HTML artifacts can choose `theme: "none"`.
+- **No internet access.** Artifacts can only load their own files. External scripts, styles, fonts, and images are blocked.
+- **Relative paths.** Use paths such as `css/site.css`, not `/css/site.css`.
+- **Rendered at publish time.** Markdown, slides, and CSV are rendered to HTML when you publish. Editing the source renders the output again.
+
+<Warning>
+Raw HTML inside Markdown is kept, scripts included. Anyone who can open an artifact can also read its source files, so don't put private notes in Markdown.
+</Warning>
+
+## Choosing a format
+
+- Choose **web pages** when you need custom layout, styling, or interactivity with JavaScript.
+- Choose **documents** for anything that is mostly text and should be easy to read.
+- Choose **slideshows** for a presentation that shows one slide at a time on a computer and a scrolling column on a phone.
+- Choose **spreadsheets** for tabular data that people should be able to sort.

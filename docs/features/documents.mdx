@@ -1,0 +1,41 @@
+---
+title: "Documents"
+description: "Publish Markdown notes, reports, and guides as styled web pages."
+---
+
+The `markdown` format publishes one or more Markdown files. `index.md` is required and opens from the link. Use it for notes, reports, guides, and other text-first pages.
+
+```json
+{
+  "title": "Looking after Biscuit",
+  "format": "markdown",
+  "files": [
+    {
+      "path": "index.md",
+      "content": "# Looking after Biscuit\n\nHe eats at 7 in the morning and 5 in the evening."
+    }
+  ]
+}
+```
+
+## What works
+
+- GitHub-style tables, task lists, and heading links such as `#my-heading`.
+- Raw HTML is kept, scripts included.
+- Other `.md` files become pages too. Link to another page as `[Other](other.md)`, and Postcard points it at `other.html`.
+- External links open in a new tab automatically.
+- Don't include front matter.
+
+## Limits
+
+- At most 100 KB of Markdown per `create` or `edit` call.
+- `index.md` is required. Other files can be `.md` pages, images, and other assets.
+- Markdown artifacts always use the default theme. `theme: "none"` is only available for `html` artifacts.
+
+## Editing
+
+Edit the `.md` source, not the rendered `.html`. The rendered file is listed in `read` with `rendered_from` pointing to its source. Changing the source renders the page again, deleting it removes the output, and the source is always visible to anyone who can open the artifact.
+
+<Warning>
+Slides are also Markdown, but they are a separate format. A Markdown artifact does not split into slides. See [Slideshows](/features/slideshows).
+</Warning>

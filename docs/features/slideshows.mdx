@@ -1,0 +1,48 @@
+---
+title: "Slideshows"
+description: "Turn one Markdown file into a presentation that works on desktop and mobile."
+---
+
+The `slides` format publishes a presentation from a single `index.md`. It's Markdown, and each line containing only `---` starts a new slide.
+
+```markdown
+# We should open on Mondays
+
+Where the idea came from
+
+---
+
+## The numbers
+
+- Mondays are quiet
+- Weekends are busy
+- A test month would tell us
+```
+
+## Splitting slides
+
+- A line with only `---` starts a new slide.
+- A line with only `***` draws a horizontal rule within a slide.
+- `---` inside code, comments, or an element such as `<pre>` does not split.
+- Slides with nothing in them are left out.
+- Start with a `#` title slide and use `##` for the others.
+
+## Viewing
+
+On a computer, slides show one at a time when the window is at least 700 by 420 pixels. Use the arrow keys or the on-screen buttons. Slides take focus automatically, so the arrow keys work without clicking first.
+
+On a phone or a small window, slides become one scrolling column. Images shrink to fit, and text that doesn't fit scrolls inside the slide.
+
+## Printing
+
+Printing gives each slide its own page, and a long slide more than one page. The slides link to themselves in a new tab for printing, because printing the wrapper page would only print the slide currently on screen. That print link uses the page's signed URL and stops working after an hour.
+
+There is no fullscreen mode.
+
+## Source and privacy
+
+Anyone who can open a slideshow can also read `index.md`, so there are no private speaker notes. Keep each slide short: a heading and about six lines, or a heading and one image.
+
+## Editing
+
+Edit `index.md`, not the rendered `index.html`. Use `---` to add or move slides. Slides are always rendered with the default theme and its slide styles.

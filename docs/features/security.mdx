@@ -1,0 +1,44 @@
+---
+title: "Isolation and security"
+description: "How Postcard keeps artifacts separate from each other and from the rest of the web."
+---
+
+Postcard treats every artifact as untrusted code. Artifacts can't read each other's data, reach your Postcard session, or load from other sites.
+
+## Separate origin per artifact
+
+Every artifact is served from its own subdomain, such as `<content_id>.pointer.ink`, inside an iframe on `usepostcard.app/a/<id>`. The wrapper page holds the access check and login. The artifact runs on a different origin, so it can't read the wrapper's cookies or session.
+
+- **No internet access.** A Content Security Policy blocks scripts, styles, fonts, images, and `fetch` calls to other sites. Inline code and the artifact's own files work.
+- **Signed, short-lived URLs.** The wrapper signs a one-hour token on each load. It contains the content ID, version ID, and expiry. The Content Worker checks the signature, the expiry, and that the hostname matches. The share link itself never changes or expires.
+- **Separate content IDs.** The ID in the share link is random. The subdomain uses a different friendly name, which gives nothing without a valid token.
+- **No token in cookies.** The token is in the URL path, so relative files keep it automatically. Root-relative paths such as `/style.css` lose it, and publishing warns about them.
+- **Service workers are refused.** A service worker could serve a page without Postcard's security headers, so the Content Worker refuses them with 403.
+- **Top-level navigation is blocked.** The iframe sandbox allows scripts, forms, popups, and downloads, but not navigating the top window.
+
+## What artifacts can store
+
+Use `localStorage` in an artifact to remember something in the viewer's browser. Each artifact has its own origin, so its storage is separate from other artifacts.
+
+| Storage | Behavior |
+| --- | --- |
+| `localStorage`, `sessionStorage`, IndexedDB | Work on first load and survive reloads |
+| Safari after the browser quits | `localStorage` and IndexedDB are wiped in Safari's iframe |
+| Cookies | Shared across all artifacts under `pointer.ink`, so they are not private |
+
+Postcard doesn't use cookies on `pointer.ink`. An artifact can still set a cookie that other artifacts can see, and a hostile artifact could fill the cookie limit. This is an accepted limitation of the closed beta.
+
+## Known gaps
+
+- **WebRTC.** A script inside an artifact can still use WebRTC to contact a server its author chose. The browser policy that should block it (`webrtc 'block'`) had no effect in Chrome 159 when tested. Ordinary loading is blocked, but a determined hostile artifact isn't fully cut off.
+- **Cookie limit.** An artifact can plant a cookie that lasts in a viewer's browser until it expires or is cleared.
+- **New tabs.** A link the viewer clicks can open another site and carry data in its URL by design.
+- **Open pages.** Revoking access or deleting an artifact doesn't close pages that are already open. They can keep loading files until the signed URL expires, up to an hour.
+
+## Other protections
+
+- `create` and `edit` return warnings for external URLs and root-relative paths; the agent can fix them with another edit.
+- Publishing validates paths and sizes, and refuses invalid paths such as `../x`.
+- Uploaded files are published as-is. The agent is told to remove photo metadata before uploading.
+- Every request that changes something uses `POST` with an Origin check and, where needed, a browser confirmation.
+- MCP tokens are never accepted as web sessions, so an agent can't confirm a visibility change for you.

@@ -1,0 +1,101 @@
+---
+title: "MCP tools"
+description: "Reference for the tools Postcard exposes over MCP."
+---
+
+Postcard is an MCP server at `https://usepostcard.app/mcp`. Each tool call carries its credentials, and the server keeps no session behind.
+
+## Tools
+
+| Tool | Input | Returns |
+| --- | --- | --- |
+| `create` | `title`, `format?`, `theme?`, `files`, `note?` | `id`, `url`, `version`, `warnings` |
+| `edit` | `id`, `base_version`, `edits?`, `files?`, `delete_paths?`, `note?` | `version`, `url`, `warnings` |
+| `request_upload` | `files` (each with `filename` and `size`) | `uploads` with `upload_id`, `upload_url`, `expires_at` |
+| `list` | `cursor?` | `artifacts`, `next_cursor?` |
+| `read` | `id`, `path?`, `version?` | Artifact details and file list, or one file's details and exact text |
+| `list_versions` | `id`, `cursor?` | `versions`, `next_cursor?` |
+| `rollback` | `id`, `version`, `base_version` | `version`, `url` |
+| `delete` | `id` | `id`, `title`, `deleted` |
+| `share` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` |
+| `revoke` | `id`, `email` | `url`, `visibility`, `shared_with`, `note` |
+| `set_visibility` | `id`, `visibility` | `url`, `visibility`, `confirm_url?`, `note` |
+| `whoami` | none | `email`, `can_create`, `usage?`, `is_admin?`, `note?` |
+
+Admin-only tools are listed separately under [Admin tools](/reference/admin-tools).
+
+## `create`
+
+Publishes a new artifact and returns its link.
+
+- `title`: shown above the page and in the browser tab.
+- `format`: `"html"` (default), `"markdown"`, `"slides"`, or `"sheet"`. The format can't be changed later.
+- `theme`: `"default"` or `"none"`. `"none"` is only for `html`.
+- `files`: each has a relative `path` and either `content` (text) or an `upload_id` from `request_upload`.
+- `note`: optional one-line version note, at most 200 characters.
+
+`warnings` lists URLs that won't work, such as links to other sites, root-relative paths, or external links that don't open a new tab. The artifact is still published, and the warnings can be fixed with `edit`.
+
+## `edit`
+
+Publishes a new version at the same link.
+
+- `id`: artifact ID or share link.
+- `base_version`: the live version ID from `read`, `list`, `create`, or the previous `edit`. A stale base version is refused.
+- `edits`: replacements with `path`, `old_text`, and `new_text`. `old_text` must match exactly once.
+- `files`: whole files to add or replace.
+- `delete_paths`: files to remove.
+- `note`: optional version note.
+
+All changes apply together or none do.
+
+## `request_upload`
+
+Starts uploads for files that can't be sent as text.
+
+Pass a `filename` and exact `size` in bytes for each file. Send the file to the returned `upload_url` with `PUT`, then use its `upload_id` in `create` or `edit` in place of `content`.
+
+See [Uploads](/features/uploads) for limits and details.
+
+## `list`
+
+Lists your artifacts newest first, 50 at a time. Each entry has `id`, `title`, `url`, `format`, `visibility`, `version`, `created_at`, and `taken_down` if the owner took it down. Pass `next_cursor` as `cursor` to get the next page.
+
+## `read`
+
+- Without `path`: returns the artifact's title, format, visibility, version, live status, and file list. Rendered files include `rendered_from`.
+- With `path`: returns that file's details and its exact text.
+- With `version`: reads that version instead of the live one.
+
+`id` can be an artifact ID or a share link. `read` returns the live version to anyone who can view the artifact; older versions are only for the creator.
+
+## `list_versions` and `rollback`
+
+`list_versions` returns versions newest first, 50 at a time, with `version`, `number`, `note?`, `created_at`, and `is_live`. After a rollback, the live version isn't necessarily the newest.
+
+`rollback` makes `version` live at the same link. Pass the current live `base_version`; if it's stale, nothing changes. Rolling back creates no version, and you can roll back again to undo it.
+
+## `delete`
+
+Deletes an artifact and all of its versions. Its link stops working, and it can't be restored with these tools. Files are erased after 30 days, and the ID and subdomain are never reused. `delete` is marked destructive so clients can ask the user first.
+
+## `share`, `revoke`, and `set_visibility`
+
+- `share`: gives one email address view access to the live version. No email is sent. Returns everyone with access.
+- `revoke`: removes one email address. If the artifact is unlisted or public, anyone with the link can still open it.
+- `set_visibility`: sets `private`, `unlisted`, or `public`. Widening returns a `confirm_url` and changes nothing until the creator confirms in a browser. Narrowing happens immediately.
+
+See [Sharing and visibility](/features/sharing) for the full rules.
+
+## `whoami`
+
+Returns the account's verified email address, whether it can create artifacts, its limits usage if it can, and `is_admin` if the account is Postcard's admin.
+
+## Calling conventions
+
+- **Authentication.** OAuth via WorkOS. Each call's token is checked for signature, issuer, audience, and expiry. Unverified email addresses are refused.
+- **Origin.** Requests with an `Origin` header from another site are refused. MCP clients don't send one.
+- **IDs.** Tools that take an artifact accept either its ID or its share link.
+- **Pagination.** `list` and `list_versions` return 50 items and a `next_cursor` when more exist.
+- **Errors.** A refused call explains why. A conflict names the live version. A server error tells the agent whether the action may have happened and whether to retry.
+- **Rate limit.** Each account can make 120 MCP calls per minute. See [Limits](/reference/limits).

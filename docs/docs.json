@@ -2,54 +2,79 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "sequoia",
   "version": 2,
-  "name": "postcard",
+  "name": "Postcard",
+  "description": "Publish artifacts over MCP and share them by link.",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#c43f00",
+    "light": "#c43f00",
+    "dark": "#ff6b2b"
   },
   "favicon": "/favicon.svg",
-  "navigation": {
-    "pages": [
-      {
-        "group": "Getting Started",
-        "pages": [
-          "index",
-          "quickstart"
-        ]
-      }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
+  "fonts": {
+    "heading": {
+      "family": "Postcard Sans",
+      "source": "/fonts/aileron-regular.woff2",
+      "format": "woff2",
+      "weight": 400
+    },
+    "body": {
+      "family": "Postcard Sans",
+      "source": "/fonts/aileron-regular.woff2",
+      "format": "woff2",
+      "weight": 400
+    }
+  },
+  "background": {
+    "color": {
+      "light": "#f7f7f4",
+      "dark": "#161512"
     }
   },
   "logo": {
     "light": "/logo/light.svg",
     "dark": "/logo/dark.svg"
   },
-  "navbar": {
-    "links": [
+  "navigation": {
+    "pages": [
       {
-        "label": "Support",
-        "href": "mailto:support@mintlify.com"
+        "group": "Get started",
+        "pages": ["index", "quickstart"]
+      },
+      {
+        "group": "Formats",
+        "pages": [
+          "features/formats",
+          "features/web-pages",
+          "features/documents",
+          "features/slideshows",
+          "features/spreadsheets"
+        ]
+      },
+      {
+        "group": "Working with artifacts",
+        "pages": [
+          "features/editing-and-versions",
+          "features/uploads",
+          "features/themes"
+        ]
+      },
+      {
+        "group": "Sharing",
+        "pages": [
+          "features/sharing",
+          "features/reporting",
+          "features/security"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/mcp-tools",
+          "reference/admin-tools",
+          "reference/limits"
+        ]
       }
-    ],
-    "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://app.mintlify.com"
-    }
+    ]
   },
   "contextual": {
     "options": [
@@ -62,12 +87,5 @@
       "cursor",
       "vscode"
     ]
-  },
-  "footer": {
-    "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
-    }
   }
 }

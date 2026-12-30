@@ -1,0 +1,41 @@
+---
+title: "Spreadsheets"
+description: "Publish a CSV table that people can sort, scroll, and download."
+---
+
+The `sheet` format publishes one CSV file as a table. `index.csv` is required and is the only file for the table. Use it for lists, inventories, schedules, and other tabular data.
+
+```csv
+Plant,Water,Price
+Monstera,Weekly,$38
+Olive tree,Weekly,$32
+Snake plant,Monthly,$24
+```
+
+## CSV rules
+
+- The first row is the header. It stays in view while scrolling.
+- Every row must have the same number of cells as the header.
+- The separator is always a comma.
+- Quote a cell that contains a comma, quote, or line break, and double any quote inside it: `"Smith, ""Jo"""`.
+- Invalid CSV is refused, and the error names the row. Rows count from 1, including the header.
+- Cells are plain text. HTML, links, and formulas are not interpreted. A cell starting with `=` is shown as text.
+
+## Limits
+
+- At most 2,000 data rows and 40,000 cells.
+- At most 1 MB of text per `create` or `edit` call.
+
+## Viewing and sorting
+
+Selecting a column heading sorts by that column. The sort goes from low to high, then high to low, then back to the CSV's order. Rows without a value always go last.
+
+A column counts as numbers if every cell is a number or blank, `-`, or `n/a`. Numbers can have a sign, `$`, `€`, `£`, or `¥`, commas between thousands, and `%`. Numeric columns align right and sort as numbers. Everything else sorts as text, so `2` comes before `10`. Dates written like `2026-01-31` sort in order.
+
+The table scrolls in both directions inside the window, and a link downloads the original CSV.
+
+## Editing and printing
+
+Edit `index.csv`, not the rendered `index.html`. To change one cell, replace its whole row so the replacement matches only once. The sheet is always rendered with the default theme.
+
+Printing works best with the CSV or the page itself. Printing the wrapper prints only the part of the table currently on screen.

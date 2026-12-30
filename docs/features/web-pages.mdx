@@ -1,0 +1,47 @@
+---
+title: "Web pages"
+description: "Publish HTML, CSS, JavaScript, and assets as a small site."
+---
+
+The `html` format publishes files you write yourself. `index.html` is required and is the page that opens from the link.
+
+```json
+{
+  "title": "Summer supper",
+  "format": "html",
+  "files": [
+    { "path": "index.html", "content": "<h1>Summer supper</h1>" },
+    { "path": "style.css", "content": "h1 { color: var(--s-accent); }" }
+  ]
+}
+```
+
+## Files and paths
+
+- `index.html` must exist.
+- Use relative paths between files, such as `css/site.css` or `images/photo.jpg`. Paths starting with `/` lose the signed token and won't load.
+- Up to 50 files in a `create` call, and up to 100 files in a version. The theme's files don't count toward these limits.
+- `_theme/` is reserved for Postcard's theme. You can't change it.
+
+## The default theme
+
+Unless you pass `theme: "none"`, Postcard adds its default theme to the version and links it first in each page, so your own CSS overrides it. Plain HTML looks good with no CSS at all.
+
+The theme gives you light and dark modes, fonts, and utility classes such as `s-card`, `s-grid`, `s-btn`, and `s-display`. Pass `theme: "none"` if you are writing a complete design of your own.
+
+See [Themes](/features/themes) for the classes and color variables.
+
+## Scripts and data
+
+- Inline and relative scripts work.
+- Artifacts cannot load anything from other sites. Use SVG or `data:` URIs for small images, or [upload](/features/uploads) larger binary files.
+- Links to other sites work when they open in a new tab: `<a href="https://example.com" target="_blank">`.
+- To remember data in the viewer's browser, use `localStorage`. Cookies are shared across artifact subdomains on `pointer.ink`, so they aren't private between artifacts.
+
+## Binary files
+
+Photos, video, audio, fonts, PDFs, and Office files can't be sent as text in an MCP call. Use [`request_upload`](/features/uploads) first, then pass the `upload_id` as the file's content. Link to PDFs and Office files as downloads.
+
+## Warnings
+
+`create` and `edit` return warnings for URLs that won't work, such as links to other sites, paths starting with `/`, and external links that don't open a new tab. The page is still published, and you can fix the warnings with `edit`.
