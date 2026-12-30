@@ -584,6 +584,10 @@ async function writeFiles(
 ): Promise<Issue[]> {
   const gone: Issue[] = [];
   await forEachLimited(Array.from(blobs), WRITE_CONCURRENCY, async ([hash, blob]) => {
+    const key = blobKey(contentId, hash);
+    // A blob with this hash is the same file, such as one kept by an older version or a retried publish.
+    // Checked first, so an upload's body is only opened when it will be read.
+    if (await bucket.head(key)) return;
     let body: Uint8Array | ReadableStream;
     if (blob instanceof Uint8Array) body = blob;
     else {
@@ -595,9 +599,6 @@ async function writeFiles(
       }
       body = object.body;
     }
-    const key = blobKey(contentId, hash);
-    // A blob with this hash is the same file, such as one kept by an older version or a retried publish.
-    if (await bucket.head(key)) return;
     // R2 checks the hash, so a corrupted file fails instead of being stored.
     await bucket.put(key, body, { sha256: hash });
   });
