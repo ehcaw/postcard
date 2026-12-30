@@ -1,0 +1,91 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "sequoia",
+  "version": 2,
+  "name": "Postcard",
+  "description": "Publish artifacts over MCP and share them by link.",
+  "colors": {
+    "primary": "#c43f00",
+    "light": "#c43f00",
+    "dark": "#ff6b2b"
+  },
+  "favicon": "/favicon.svg",
+  "fonts": {
+    "heading": {
+      "family": "Postcard Sans",
+      "source": "/fonts/aileron-regular.woff2",
+      "format": "woff2",
+      "weight": 400
+    },
+    "body": {
+      "family": "Postcard Sans",
+      "source": "/fonts/aileron-regular.woff2",
+      "format": "woff2",
+      "weight": 400
+    }
+  },
+  "background": {
+    "color": {
+      "light": "#f7f7f4",
+      "dark": "#161512"
+    }
+  },
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg"
+  },
+  "navigation": {
+    "pages": [
+      {
+        "group": "Get started",
+        "pages": ["index", "quickstart"]
+      },
+      {
+        "group": "Formats",
+        "pages": [
+          "features/formats",
+          "features/web-pages",
+          "features/documents",
+          "features/slideshows",
+          "features/spreadsheets"
+        ]
+      },
+      {
+        "group": "Working with artifacts",
+        "pages": [
+          "features/editing-and-versions",
+          "features/uploads",
+          "features/themes"
+        ]
+      },
+      {
+        "group": "Sharing",
+        "pages": [
+          "features/sharing",
+          "features/reporting",
+          "features/security"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/mcp-tools",
+          "reference/admin-tools",
+          "reference/limits"
+        ]
+      }
+    ]
+  },
+  "contextual": {
+    "options": [
+      "copy",
+      "view",
+      "chatgpt",
+      "claude",
+      "perplexity",
+      "mcp",
+      "cursor",
+      "vscode"
+    ]
+  }
+}

@@ -1,0 +1,67 @@
+---
+title: "Uploads"
+description: "Add photos, video, audio, fonts, PDFs, and Office files to an artifact."
+---
+
+Uploads are for files that can't be sent as text in an MCP call. HTML, Markdown, CSS, JavaScript, and a sheet's CSV are sent as text; everything else can be uploaded.
+
+## How it works
+
+1. Call `request_upload` with each file's name and exact size in bytes:
+
+   ```json
+   {
+     "files": [
+       { "filename": "photo.jpg", "size": 482913 },
+       { "filename": "report.pdf", "size": 1250021 }
+     ]
+   }
+   ```
+
+2. Postcard returns an `upload_id`, an `upload_url`, and an expiry time for each file.
+
+3. Send each file to its URL with a `PUT`. For example:
+
+   ```sh
+   curl --fail-with-body -T photo.jpg "<upload_url>"
+   ```
+
+4. Pass the `upload_id` in place of `content` in `create` or `edit`:
+
+   ```json
+   {
+     "path": "images/photo.jpg",
+     "upload_id": "<upload_id>"
+   }
+   ```
+
+Publishing copies the uploaded file into the artifact, and the path's extension decides its content type. The file's bytes are stored as-is.
+
+## Rules and limits
+
+- At most **20** uploads per call.
+- At most **5 MB** per file.
+- At most **100 MB** of uploads per UTC day per account, and **200 MB** across all accounts together.
+- An upload link works once for one file and expires after **15 minutes**.
+- After it's uploaded, the `upload_id` can be used for **24 hours**, more than once.
+- Uploads belong to the account that requested them. Another account's `upload_id` behaves as if it doesn't exist.
+- Only the first file sent to a link is kept. Sending the same file again can finish an upload that failed halfway, but a different file is refused.
+
+## What can't be uploaded
+
+- HTML and Markdown files, and a sheet's CSV, must be sent as text so Postcard can render and check them.
+- The agent must be able to run a command and reach the upload URL. Without that, use SVG or a small `data:` URI image.
+
+## Privacy advice for agents
+
+Uploaded files are published exactly as they are. Photos can contain location and camera metadata. The agent is told to strip that before uploading, for example:
+
+```sh
+exiftool -all= --icc_profile:all -tagsfromfile @ -orientation -o clean.jpg photo.jpg
+```
+
+Large photos should be resized first, and HEIC images converted to JPEG for browser support.
+
+## Cleanup
+
+Upload links are single-use, and unused uploads are removed by an R2 lifecycle rule after one day. An upload that has been published is copied into the artifact and persists with that version.

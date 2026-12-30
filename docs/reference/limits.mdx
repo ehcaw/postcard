@@ -1,0 +1,75 @@
+---
+title: "Limits"
+description: "Publishing, upload, storage, and rate limits for Postcard."
+---
+
+Limits keep Postcard inside Cloudflare's free tier and protect the service from loops and abuse. Errors include why a limit was hit and when a daily limit resets.
+
+## Publishing
+
+| Limit | Value |
+| --- | --- |
+| File size | 5 MB per file |
+| Version size | 25 MB per version, including unchanged files |
+| Text per `create` or `edit` call | 1 MB |
+| Markdown per call | 100 KB |
+| Sheet rows | 2,000 data rows (not counting the header) |
+| Sheet cells | 40,000 |
+| Files per version | 100 |
+| Files per `create` | 50 |
+| Added or changed files per `edit` | 20 (deleted files don't count) |
+| Text replacements per `edit` | 50 |
+| Published versions per UTC day | 50 per account, 200 across all accounts |
+| Stored files per account | 500 MB |
+| Artifact title | 200 characters |
+| Version note | 200 characters |
+
+The default theme's files don't count toward file or text limits.
+
+## Uploads
+
+| Limit | Value |
+| --- | --- |
+| File size | 5 MB per file |
+| Files per `request_upload`, `create`, or `edit` call | 20 |
+| Upload bytes per UTC day | 100 MB per account, 200 MB across all accounts |
+| Upload link lifetime | 15 minutes, one file |
+| `upload_id` lifetime | 24 hours, reusable within that time |
+
+Upload bytes are counted from the sizes requested. An upload published twice is counted once toward the upload limit, but twice toward stored files.
+
+## Reports
+
+| Limit | Value |
+| --- | --- |
+| Open reports stored per artifact | 20 |
+| Reports per UTC day | 200 across all artifacts |
+| Report notification emails per day | 20 |
+| Report details | 1,000 characters |
+
+## Rate limits
+
+| Limit | Value |
+| --- | --- |
+| MCP calls | 120 per minute per account |
+| Sign-in steps | 30 per minute per IP address |
+| Reports | 5 per minute per IP address |
+
+Cloudflare counts these roughly and separately in each location. If the rate limiter fails, the request goes through.
+
+## How limits are counted
+
+- Daily limits reset at midnight UTC.
+- The daily version count includes deleted artifacts.
+- Stored files include old versions and deleted artifacts until their files are erased, 30 days after deletion.
+- Deleted artifacts' files are erased 30 days after deletion; a daily cleanup job removes up to 100 artifacts per run.
+- Publishes at the same moment can go slightly over a limit because limits are checked before files are written.
+- `whoami` shows an account its versions today, upload MB today, and stored MB.
+
+## Content limits
+
+- Paths are at most 256 characters long and must be relative.
+- Paths such as `../x` are refused.
+- `_theme/` is reserved for Postcard's theme files and can't be edited.
+- Binary files must be uploaded; HTML, Markdown, and a sheet's CSV must be sent as text.
+- `theme: "none"` is only allowed for the `html` format.

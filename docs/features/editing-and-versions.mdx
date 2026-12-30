@@ -1,0 +1,76 @@
+---
+title: "Edits and versions"
+description: "Change an artifact after you sent it, keep the same link, and roll back if needed."
+---
+
+Every publish creates an immutable version. Editing or rolling back moves the live pointer, so the link you already sent stays the same and starts showing the new content on the next load.
+
+## Making an edit
+
+Use `edit` with the artifact ID (or share link) and the live version:
+
+```json
+{
+  "id": "k3v9x2...",
+  "base_version": "<live version id>",
+  "edits": [
+    {
+      "path": "index.html",
+      "old_text": "Summer supper",
+      "new_text": "Autumn supper"
+    }
+  ],
+  "note": "Update the event name"
+}
+```
+
+An `edit` call can combine:
+
+- **`edits`**: replace pieces of text without resending the whole file. `old_text` must match exactly once. Edits apply in order, so a later replacement sees the result of earlier ones.
+- **`files`**: add files or replace whole files.
+- **`delete_paths`**: remove files.
+- **`note`**: a one-line description of the version, like a commit message. At most 200 characters.
+
+All changes in one call apply together, or none do. A file can't be in both `edits` and `files`.
+
+<Warning>
+`base_version` must be the current live version. If someone else published since you read the artifact, the edit is refused and the error names the live version. Call `read` first and base the edit on the new version.
+</Warning>
+
+## Limits on edits
+
+- At most 50 text replacements per call.
+- At most 20 added, replaced, or changed files per call. Deleted files don't count toward this limit.
+- The changed files, at their full new size, can contain at most 1 MB of text in total.
+- The `_theme/` folder is kept from the base version and cannot be changed with `edit`.
+
+## Rendered formats
+
+For Markdown, slideshows, and spreadsheets, edit the source file (`.md` or `.csv`). Rendered `.html` files appear in `read` with `rendered_from` naming their source, and `edit` refuses to change them. When the source changes, Postcard renders it again.
+
+See [Documents](/features/documents), [Slideshows](/features/slideshows), and [Spreadsheets](/features/spreadsheets) for format-specific details.
+
+## Reading and listing
+
+- `read` with just an ID returns the artifact's details and file list for the live version. Pass `path` to read one file's exact text, or `version` to inspect an older version.
+- `list` returns your artifacts newest first, 50 at a time, with `next_cursor` when there are more.
+- `list_versions` returns an artifact's versions newest first, 50 at a time, and marks the live one with `is_live`.
+
+## Rolling back
+
+`rollback` makes an earlier version live again at the same link. It doesn't create a new version, and it takes the same `base_version` check as `edit`. Rolling back again can undo it. If the version you name is already live, the call refuses and changes nothing.
+
+Pages that are already open change when reloaded.
+
+## Deleting
+
+`delete` removes an artifact and all its versions. Its link stops working, and it can't be read, edited, or restored with the MCP tools.
+
+- Files are erased for good after **30 days**.
+- The database rows stay, so the artifact ID and content subdomain are never reused.
+- A page already open may keep showing for up to an hour, until its signed URLs expire.
+- Deleting an artifact again is harmless.
+
+<Warning>
+`delete` is destructive. Only delete an artifact when you mean to, and confirm which one when it isn't clear.
+</Warning>

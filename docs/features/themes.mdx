@@ -1,0 +1,68 @@
+---
+title: "Themes"
+description: "The default theme styles plain HTML and gives pages light and dark modes."
+---
+
+Postcard's default theme makes plain HTML look good with no CSS. `create` applies it unless you pass `theme: "none"`. Markdown, slideshows, and spreadsheets always use it.
+
+## Look and feel
+
+The default theme is flat and editorial: ink on warm paper, with hairline borders and quiet color.
+
+- **Light and dark.** Every page has both and follows the device, or the light and dark button in the header. Set `<html data-theme="dark">` or `<html data-theme="light">` to fix one mode. Printing is always light.
+- **Two fonts.** Aileron for text and Paper Mono for code. Both are already loaded; pages don't need other fonts.
+- **Regular-weight headings.** Headings are never bold, and letter spacing tightens as headings grow.
+- **4px corners.** No pills.
+- **Orange for links and emphasis.** Never for fills. Green and red are for small labels.
+- **No gradients, glows, or serifs.** Depth comes from hairline borders; `s-lift` adds the one soft shadow.
+- **Reading width.** 800px by default. `<body class="s-wide">` gives 1300px.
+
+## Theme files
+
+When an artifact uses the default theme, Postcard adds a `_theme/` folder to the version and links its CSS first in each page, so the page's own CSS overrides it. The theme CSS, fonts, and license are copied into the version at publish time. Later theme changes don't change already-published versions.
+
+`_theme/` is reserved and cannot be edited with `edit`. It doesn't count toward file or text limits.
+
+## Classes for HTML artifacts
+
+The theme styles plain elements automatically. For larger pages it also provides a few classes:
+
+| Use | Classes |
+| --- | --- |
+| Layout | `s-wide`, `s-section`, `s-grid` (`--s-col` sets the minimum column width), `s-row`, `s-nav`, `s-center` |
+| Text | `s-display`, `s-lead`, `s-muted` |
+| Buttons | `s-btn`, `s-btn-ghost`, `s-lg` |
+| Components | `s-card`, `s-lift`, `s-stat`, `s-tag`, `s-tag-green`, `s-tag-red`, `s-tag-accent`, `s-badge` |
+
+## CSS variables
+
+For custom CSS, use the theme variables so both modes stay readable:
+
+| Variable | Use |
+| --- | --- |
+| `--s-canvas` | Page background |
+| `--s-surface` | Subtle background |
+| `--s-raised` | Raised or inset background |
+| `--s-ink` | Main text |
+| `--s-ink-soft` | Secondary text |
+| `--s-ink-muted` | Muted text |
+| `--s-hairline` | Borders and dividers |
+| `--s-accent` | Links and emphasis |
+| `--s-green` | Success labels |
+| `--s-red` | Warning labels |
+| `--s-font` | Text font |
+| `--s-font-mono` | Code font |
+
+Colors use `light-dark(light, dark)`, so you can also write `light-dark(#222, #ddd)` for your own colors.
+
+## Slideshows and spreadsheets
+
+Slides and sheets need their own CSS and scripts. Postcard adds `slides.css` and `slides.js` for slideshows, and `sheet.css` and `sheet.js` for spreadsheets, to `_theme/`. Unlike the theme, these files are rewritten each time the source is rendered so they always match the current source.
+
+## Disabling the theme
+
+For an `html` artifact, pass `theme: "none"` to publish without the default theme. This is only for HTML artifacts; `theme: "none"` is refused for Markdown, slideshows, and spreadsheets.
+
+<Check>
+Artifacts have no internet access, so a custom theme can't load fonts or styles from a CDN. Include everything in the artifact's own files.
+</Check>

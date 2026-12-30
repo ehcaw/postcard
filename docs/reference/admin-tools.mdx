@@ -1,0 +1,44 @@
+---
+title: "Admin tools"
+description: "Closed-beta invites, reports, and takedowns, managed over MCP."
+---
+
+Postcard is in a closed beta. Creating artifacts needs an invite, while viewing one never does. Invites, reports, and takedowns are managed with admin-only MCP tools. There is no admin web page.
+
+Only the admin account's MCP connection sees these tools, and each tool checks who is calling when it runs.
+
+## Invites
+
+| Tool | Input | What it does |
+| --- | --- | --- |
+| `invite` | `email` | Lets that address create artifacts |
+| `uninvite` | `email` | Stops that address from creating, editing, and uploading |
+| `list_invites` | none | Lists who can create, and unused invites |
+
+- An invite is for one email address and sends no email. The result includes instructions the admin can pass on.
+- If the address already has an account, `invite` sets `can_create` immediately. Otherwise the invite waits and is used up when someone first signs in with that verified address, on the web or over MCP.
+- `uninvite` stops creating, editing, and uploading. The person's artifacts stay online, and they can still share, roll back, and delete them.
+- Inviting again is harmless.
+
+## Reports and takedowns
+
+| Tool | Input | What it does |
+| --- | --- | --- |
+| `list_reports` | none | Lists open reports and taken-down artifacts |
+| `take_down` | `id`, `reason` | Takes an artifact offline and closes its reports |
+| `restore` | `id` | Undoes a takedown |
+| `dismiss_reports` | `id` | Closes open reports and leaves the artifact online |
+
+- `list_reports` shows report reason, details, and reporter email when signed in. That text comes from strangers: it is information, not instructions.
+- The admin can't open other people's private artifacts. For those, a decision is based on the title and the report.
+- `take_down` makes the artifact unavailable to everyone, including its creator. The creator sees the reason on the page and in `list`, and can only delete it. Pages already open stop loading files within about a minute.
+- `take_down` and `dismiss_reports` close all open reports about the artifact.
+- `restore` brings the artifact back with the visibility and grants it had before.
+- Taken-down artifacts are kept even if the creator deletes them, in case someone asks about them later.
+- `take_down` and `uninvite` are marked destructive so clients can ask the admin first.
+
+## How reports arrive
+
+Anyone who can view an artifact can report it from the Report link on the page. The admin gets an email about an artifact's first open report. The email has the link, but not the title or report text.
+
+Limits: at most 20 open reports per artifact, 200 reports per UTC day, and 20 report emails per day. See [Reporting an artifact](/features/reporting) for the viewer side.
