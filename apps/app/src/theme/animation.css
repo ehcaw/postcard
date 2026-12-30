@@ -61,7 +61,7 @@ html.player .scenes > .scene.current { visibility: visible; }
 }
 .player-controls button { min-height: 36px; padding: 0 12px; font-size: 13px; }
 .player-controls button:has(svg) { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; padding: 0 8px; }
-.player-controls button svg { display: block; }
+.player-controls button svg { display: block; pointer-events: none; }
 .player-controls .scrub { flex: 1 1 150px; min-width: 90px; height: 28px; margin: 0; accent-color: var(--s-ink); }
 .player-controls .time {
   min-width: 86px; color: var(--s-ink-muted); font-size: 13px;

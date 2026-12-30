@@ -124,8 +124,12 @@
     scrub.value = String(Math.round(state.time * 100) / 100);
     scrub.setAttribute("aria-valuetext", `${state.time.toFixed(1)} seconds of ${total.toFixed(1)}`);
     timeEl.textContent = `${fmt(state.time)} / ${fmt(total)}`;
-    playButton.innerHTML = state.playing ? PAUSE_ICON : PLAY_ICON;
-    playButton.setAttribute("aria-label", state.playing ? "Pause" : "Play");
+    // Only when it changes: this runs every frame, and a new icon under the pointer cancels its click.
+    const label = state.playing ? "Pause" : "Play";
+    if (playButton.getAttribute("aria-label") !== label) {
+      playButton.innerHTML = state.playing ? PAUSE_ICON : PLAY_ICON;
+      playButton.setAttribute("aria-label", label);
+    }
     previous.disabled = state.scene <= 0;
     next.disabled = state.scene >= scenes.length - 1;
   }
