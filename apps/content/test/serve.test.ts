@@ -63,7 +63,7 @@ describe("serving files", () => {
     expect(await res.text()).toBe("<h1>A v1</h1>");
     expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
     expect(res.headers.get("content-length")).toBe("13");
-    expect(res.headers.get("cache-control")).toMatch(/^private, max-age=(3599|3600)$/);
+    expect(res.headers.get("cache-control")).toMatch(/^private, max-age=(3599|3600), immutable$/);
     expectSecurityHeaders(res);
   });
 
@@ -93,7 +93,7 @@ describe("serving files", () => {
 
   it("caps caching at the token's remaining lifetime", async () => {
     const res = await fetchUrl(`https://${A}.pointer.ink/t/${await token(A, V1, 120)}/index.html`);
-    expect(res.headers.get("cache-control")).toMatch(/^private, max-age=(119|120)$/);
+    expect(res.headers.get("cache-control")).toMatch(/^private, max-age=(119|120), immutable$/);
   });
 
   it("answers HEAD without a body", async () => {
@@ -234,6 +234,63 @@ describe("deleted artifacts", () => {
     clock.mockReturnValue(start + 60_000);
     expect((await fetchUrl(url)).status).toBe(410);
     expect((await fetchUrl(url, { headers })).status).toBe(410);
+  });
+});
+
+describe("caching", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("serves a file again from the edge cache once R2 has read it", async () => {
+    const name = "cached-heron";
+    await putVersion(name, V1, { "index.html": ["<h1>cached</h1>", "text/html"] });
+    const url = `https://${name}.pointer.ink/t/${await token(name, V1)}/index.html`;
+    expect(await (await fetchUrl(url)).text()).toBe("<h1>cached</h1>");
+    // Let the background cache writes finish, then take the blob away from R2.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await env.FILES.delete(blobKey(name, await sha256Hex("<h1>cached</h1>")));
+    const again = await fetchUrl(url);
+    expect(again.status).toBe(200);
+    expect(await again.text()).toBe("<h1>cached</h1>");
+  });
+
+  it("refuses a deleted artifact even when its file is cached", async () => {
+    const name = "cached-gone-heron";
+    await putVersion(name, V1, { "index.html": ["<h1>x</h1>", "text/html"] });
+    const url = `https://${name}.pointer.ink/t/${await token(name, V1)}/index.html`;
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    expect((await fetchUrl(url)).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await env.FILES.put(deletedKey(name), "");
+    clock.mockReturnValue(start + 60_000);
+    expect((await fetchUrl(url)).status).toBe(410);
+  });
+
+  it("answers HEAD and a matching If-None-Match without reading the blob", async () => {
+    const C = "dddddddddddddddddddd";
+    const hash = "1".repeat(64);
+    const manifest: Manifest = { files: { "index.html": { hash, size: 7, contentType: "text/html" } } };
+    await env.FILES.put(manifestKey(C, V1), JSON.stringify(manifest));
+    const url = `https://${C}.pointer.ink/t/${await token(C, V1)}/index.html`;
+    const head = await fetchUrl(url, { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-length")).toBe("7");
+    expect(head.headers.get("etag")).toBe(`"${hash}"`);
+    const notModified = await fetchUrl(url, { headers: { "if-none-match": `W/"x", "${hash}"` } });
+    expect(notModified.status).toBe(304);
+  });
+
+  it("serves the whole file when If-Range names another version of it", async () => {
+    const url = `https://${A}.pointer.ink/t/${await token(A, V1)}/data.txt`;
+    const res = await fetchUrl(url, { headers: { range: "bytes=2-5", "if-range": '"stale"' } });
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("0123456789");
+    const etag = res.headers.get("etag")!;
+    const ranged = await fetchUrl(url, { headers: { range: "bytes=2-5", "if-range": etag } });
+    expect(ranged.status).toBe(206);
+    expect(await ranged.text()).toBe("2345");
   });
 });
 
