@@ -18,6 +18,8 @@ export default defineConfig(async () => {
             TOKEN_PRIVATE_KEY: testKey,
             WORKOS_CLIENT_ID: "client_test",
             AUTHKIT_DOMAIN: "test.authkit.app",
+            // Invite-only, as the invite tests expect. The open case passes `open` itself.
+            OPEN_SIGNUPS: "",
             WORKOS_API_KEY: "sk_test_fake",
             // Clears the value from .dev.vars.
             DEV_ORIGIN: "",

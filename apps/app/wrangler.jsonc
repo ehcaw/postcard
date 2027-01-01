@@ -18,7 +18,9 @@
     "CONTENT_DOMAIN": "pointer.ink",
     // WorkOS production environment (docs/workos-setup.md). Neither is secret. Web login is off while the client ID is empty.
     "WORKOS_CLIENT_ID": "client_01MAP3M2RRVMTR2P7X6374AS9X",
-    "AUTHKIT_DOMAIN": "trustworthy-menagerie-31.authkit.app"
+    "AUTHKIT_DOMAIN": "trustworthy-menagerie-31.authkit.app",
+    // "true" lets every new account create without an invite (DESIGN.md, "Invites"). Anything else is invite-only.
+    "OPEN_SIGNUPS": "true"
   },
   // Without "host", wrangler dev rewrites the URL and Origin to usepostcard.app, and signing out is refused.
   "dev": { "port": 8790, "inspector_port": 9229, "host": "localhost:8790" },

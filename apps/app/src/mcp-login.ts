@@ -70,7 +70,7 @@ export async function authenticate(request: Request, env: Env): Promise<User | R
     if (!identity.emailVerified) {
       return json({ error: "Your email address isn't verified. Verify it, then connect again." }, { status: 403 });
     }
-    return await signInUser(env.DB, identity.workosUserId, identity.email);
+    return await signInUser(env.DB, identity.workosUserId, identity.email, env.OPEN_SIGNUPS === "true");
   } catch (err) {
     return serverProblem(err);
   }
