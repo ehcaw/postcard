@@ -112,7 +112,7 @@ async function callback(request: Request, url: URL, env: Env): Promise<Response>
   if (!signIn) return refuse(400, "Sign-in failed", "Nothing was changed.");
   if (!signIn.emailVerified) return refuse(403, "Email not verified", "Verify your email address, then sign in again.");
 
-  const user = await signInUser(env.DB, signIn.workosUserId, signIn.email);
+  const user = await signInUser(env.DB, signIn.workosUserId, signIn.email, env.OPEN_SIGNUPS === "true");
   // A session that is being replaced must not stay valid.
   await endSession(env.DB, request);
   const session = await startSession(env.DB, user.id, signIn.workosSessionId);

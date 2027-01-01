@@ -71,6 +71,13 @@ describe("invites", () => {
     expect((await signInUser(env.DB, "user_eve", "eve@example.com")).canCreate).toBe(false);
   });
 
+  it("aren't needed for new accounts while sign-ups are open, and uninvite still sticks", async () => {
+    const bo = await signInUser(env.DB, "user_bo", "bo@example.com", true);
+    expect(bo.canCreate).toBe(true);
+    expect(await uninvite(env.DB, owner, "bo@example.com")).toMatchObject({ changed: "account" });
+    expect((await signInUser(env.DB, "user_bo", "bo@example.com", true)).canCreate).toBe(false);
+  });
+
   it("work at once for an account, and can be taken back", async () => {
     const user = await newUser();
     const email = `${user.id}@example.com`;

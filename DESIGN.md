@@ -352,6 +352,7 @@ Added in milestone 5. One account is the admin (`is_admin`), set by the migratio
 ### Invites
 
 - An invite is for an email address, and lets that person create. Viewing never needs one.
+- While `OPEN_SIGNUPS` is `"true"` (wrangler.jsonc), every new account can create from its first sign-in, without an invite. Existing accounts are left as they are, so `uninvite` still sticks. Set it to anything else to go back to invite-only.
 - If the address has an account, `invite` sets `can_create` at once. Otherwise the invite waits, and is used up when someone first signs in with that verified address, on the web or over MCP.
 - No email is sent. The result has instructions that the admin can pass on.
 - `uninvite` stops creating, editing and uploading. What the person made stays online, and they can still share, roll back and delete it. From milestone 7, their artifacts' editors can't publish either: an editor needs no invite, but only publishes while the creator could.

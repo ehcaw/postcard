@@ -707,7 +707,7 @@ async function cannotCreate(env: Env, user: User) {
   const email = await findEmail(env.DB, user);
   return failure(
     `Nothing was published. This account${email ? ` (${email})` : ""} can't create or edit artifacts, because ` +
-      "Postcard is invite-only for now. Trying again won't help. The user can ask Postcard's owner to invite " +
+      "Postcard's owner hasn't allowed it. Trying again won't help. The user can ask Postcard's owner to invite " +
       "this address, or connect with the account that was invited. This account can still read artifacts it has access to.",
   );
 }
