@@ -619,7 +619,7 @@ Each ticket has a long version in [docs/tickets/](docs/tickets/README.md), with 
 - [x] **43.** Announce changes (after 42)
 - [ ] **44.** New version banner on open pages (after 43)
 - [x] **45.** Editor role
-- [ ] **46.** Roles in the Share popover (after 45)
+- [x] **46.** Roles in the Share popover (after 45)
 - [ ] **47.** Drafts in the room (after 42 and 45)
 - [ ] **48.** Publish and discard a draft (after 43 and 47)
 - [ ] **49.** Preview files from the room (after 47)
@@ -680,9 +680,9 @@ Depends on: nothing. Details: [docs/tickets/45-editor-role.md](docs/tickets/45-e
 
 Depends on: 45. Details: [docs/tickets/46-share-roles.md](docs/tickets/46-share-roles.md)
 
-- [ ] "Can view" or "Can edit" for each person, sent when changed, and on the add form
-- [ ] A role change never adds a grant back
-- [ ] Taking edit rights away disconnects open pages
+- [x] "Can view" or "Can edit" for each person, sent when changed, and on the add form
+- [x] A role change never adds a grant back
+- [x] Taking edit rights away disconnects open pages
 
 **Accept when** a creator can make someone an editor and take it back, with the keyboard only.
 

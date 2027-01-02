@@ -35,6 +35,8 @@ export const listGrants = async (db: D1Database, artifactId: string) => toGrants
 /**
  * Lets the person with this address view or edit the artifact. The grant is linked to their account, or
  * waits for their first sign-in (signInUser). Safe to repeat. Without `role`, an existing grant keeps its role.
+ * `lostEdit` is true if they could edit before and now can only view. `moved` is true if the grant moved
+ * to another account. Either way, open pages should check access again.
  */
 export async function share(
   db: D1Database,
@@ -42,13 +44,14 @@ export async function share(
   artifactId: string,
   address: string,
   role?: Role,
-): Promise<Sharing | SharingError> {
+): Promise<(Sharing & { lostEdit: boolean; moved: boolean }) | SharingError> {
   const found = await authorize(db, user, "share", artifactId);
   if (!found.ok) return found;
   const email = parseEmail(address);
   if (!email) return { ok: false, error: "bad-email" };
 
-  const [, grants] = await db.batch([
+  const [before, , after, grants] = await db.batch([
+    db.prepare("SELECT role, user_id FROM grants WHERE artifact_id = ? AND email = ?").bind(artifactId, email),
     // Sharing again moves the grant if the address now belongs to another account.
     db
       .prepare(
@@ -57,9 +60,15 @@ export async function share(
          ON CONFLICT (artifact_id, email) DO UPDATE SET user_id = COALESCE(excluded.user_id, user_id), role = COALESCE(?4, role)`,
       )
       .bind(artifactId, email, Date.now(), role ?? null),
+    db.prepare("SELECT role, user_id FROM grants WHERE artifact_id = ? AND email = ?").bind(artifactId, email),
     grantsQuery(db, artifactId),
   ]);
-  return { ok: true, email, visibility: found.artifact.visibility, ...lists(toGrants(grants)) };
+  type Row = { role: Role; user_id: string | null };
+  const [was, is] = [before!.results[0] as Row | undefined, after!.results[0] as Row];
+  const lostEdit = was?.role === "editor" && is.role === "viewer";
+  // The account that had the grant through this address lost it.
+  const moved = was?.user_id != null && was.user_id !== is.user_id;
+  return { ok: true, email, visibility: found.artifact.visibility, ...lists(toGrants(grants)), lostEdit, moved };
 }
 
 /**

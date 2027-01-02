@@ -199,9 +199,11 @@ describe("an address that moves to another account", () => {
     expect([await canView(before, first), await canView(before, second)]).toEqual([true, false]);
     await share(env.DB, owner, after, email);
     expect([await canView(after, first), await canView(after, second)]).toEqual([false, true]);
-    // Sharing again moves the old grant.
-    await share(env.DB, owner, before, email);
+    // Sharing again moves the old grant, so open pages check again.
+    const moved = await share(env.DB, owner, before, email);
+    expect(moved).toMatchObject({ ok: true, moved: true, lostEdit: false });
     expect([await canView(before, first), await canView(before, second)]).toEqual([false, true]);
+    expect(await share(env.DB, owner, before, email)).toMatchObject({ ok: true, moved: false });
   });
 
   it("links waiting grants when an existing account changes its address", async () => {

@@ -64,16 +64,17 @@ header button { flex: none; min-height: 32px; padding: 4px 12px; }
 header .mode { width: 32px; padding: 0; }
 header .report { flex: none; color: var(--s-ink-muted); }
 header form + .report, header form + .share, header .report + .mode, header .share + .mode { margin-left: -12px; }
-#share { position: fixed; inset: 56px 16px auto auto; width: min(320px, 100vw - 32px); max-height: calc(100dvh - 72px); margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--s-hairline); border-radius: var(--s-radius); background: var(--s-canvas); color: var(--s-ink); box-shadow: var(--s-shadow); outline: none; }
+#share { position: fixed; inset: 56px 16px auto auto; width: min(360px, 100vw - 32px); max-height: calc(100dvh - 72px); margin: 0; padding: 12px; overflow: auto; border: 1px solid var(--s-hairline); border-radius: var(--s-radius); background: var(--s-canvas); color: var(--s-ink); box-shadow: var(--s-shadow); outline: none; }
 #share form + form { margin-top: 12px; }
-#share button, #share .add input { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
+#share button, #share .add input, #share select { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
+#share select { flex: none; width: auto; padding-inline: 8px; }
 #share .add, #share .end { display: flex; gap: 12px; }
 #share .add input { flex: 1; min-width: 0; padding-inline: 11px; }
 #share .end { justify-content: space-between; }
 #share ul { max-height: 160px; margin: 0; padding: 0; overflow: auto; list-style: none; }
 #share li { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0; }
 #share li + li { margin-top: 12px; }
-#share li span { min-width: 0; overflow-wrap: anywhere; }
+#share li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #share li button { flex: none; }
 /* Lines of text have about 4px of empty space above and below, so their gaps are smaller to look like 12px. */
 #share fieldset { margin: -4px 0 8px; padding: 0; border: 0; }
