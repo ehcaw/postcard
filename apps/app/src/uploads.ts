@@ -43,7 +43,9 @@ export async function requestUploads(
   user: User,
   files: { filename: string; size: number }[],
 ): Promise<RequestResult> {
-  if (!user.canCreate) return { ok: false, error: "cannot-create" };
+  // An editor needs no invite to edit someone else's artifact, so they can upload for it too. publish()
+  // checks that they may edit the artifact the upload goes into, and the bytes count against their own limits.
+  if (!user.canCreate && !(await isEditorSomewhere(db, user))) return { ok: false, error: "cannot-create" };
   const issues = checkRequest(files);
   if (issues.length > 0) return { ok: false, error: "invalid", issues };
 
@@ -84,6 +86,9 @@ export async function requestUploads(
     resetsAt: today + DAY_MS,
   };
 }
+
+const isEditorSomewhere = async (db: D1Database, user: User) =>
+  (await db.prepare("SELECT 1 FROM grants WHERE user_id = ? AND role = 'editor' LIMIT 1").bind(user.id).first()) !== null;
 
 function checkRequest(files: { filename: string; size: number }[]): Issue[] {
   if (files.length === 0) return [{ message: "there are no files" }];

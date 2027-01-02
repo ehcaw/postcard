@@ -13,7 +13,7 @@ import { authenticate, resourceMetadata } from "../src/mcp-login";
 import { publish } from "../src/publish";
 import { signInUser } from "../src/users";
 import { keySet, otherPair, signJwt, type SignOptions } from "./jwt";
-import { newUser, owner, OWNER_WORKOS_ID } from "./users";
+import { grant, newUser, owner, OWNER_WORKOS_ID } from "./users";
 
 const ORIGIN = "https://usepostcard.app";
 const MCP_URL = `${ORIGIN}/mcp`;
@@ -312,6 +312,44 @@ describe("a second account", () => {
     const client = await connect(await mcpToken({ sub: id }));
     await env.DB.prepare("UPDATE users SET can_create = 1 WHERE workos_user_id = ?").bind(id).run();
     expect((await call(client, "create", { title: "x", files: [page] })).isError).toBe(false);
+  });
+
+  it("lets an editor publish over MCP, and explains when the creator is uninvited", async () => {
+    const creator = await newUser({ canCreate: true });
+    const creatorClient = await connect(await mcpToken({ sub: `user_${creator.id}` }));
+    const made = await creatorClient.callTool({ name: "create", arguments: { title: "Shared", files: [page] } });
+    const { id, version } = made.structuredContent as { id: string; version: string };
+
+    const editor = await newUser();
+    await grant(id, editor, "editor");
+    const editorClient = await connect(await mcpToken({ sub: `user_${editor.id}` }));
+    const edited = await editorClient.callTool({
+      name: "edit",
+      arguments: { id, base_version: version, files: [{ path: "index.html", content: "<h1>changed</h1>" }] },
+    });
+    expect(edited.isError).toBeFalsy();
+    const next = edited.structuredContent as { version: string };
+    expect(next.version).not.toBe(version);
+
+    await env.DB.prepare("UPDATE users SET can_create = 0 WHERE id = ?").bind(creator.id).run();
+    const refused = await editorClient.callTool({
+      name: "edit",
+      arguments: { id, base_version: next.version, files: [{ path: "index.html", content: "<h1>again</h1>" }] },
+    });
+    expect(refused.isError).toBe(true);
+    expect(JSON.stringify(refused.content)).toMatch(
+      /Nothing was published\. The artifact's creator can no longer create or edit on Postcard, so its editors can't either\. Trying again won't help\./,
+    );
+
+    const viewer = await newUser();
+    await grant(id, viewer, "viewer");
+    const viewerClient = await connect(await mcpToken({ sub: `user_${viewer.id}` }));
+    const denied = await viewerClient.callTool({
+      name: "edit",
+      arguments: { id, base_version: next.version, files: [{ path: "index.html", content: "<h1>no</h1>" }] },
+    });
+    expect(denied.isError).toBe(true);
+    expect(JSON.stringify(denied.content)).toMatch(/Only the person who created this artifact can do that\. You can read its live version\./);
   });
 
   it("can't see or change the owner's artifacts", async () => {

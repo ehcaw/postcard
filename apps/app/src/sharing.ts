@@ -1,13 +1,17 @@
-/** View-only grants for email addresses, for the `share` and `revoke` MCP tools and the Share popover (DESIGN.md, "Sharing"). */
-import { authorize, type Refusal, type Visibility } from "./permissions";
+/** Grants for email addresses, to view or edit, for the `share` and `revoke` MCP tools and the Share popover (DESIGN.md, "Sharing"). */
+import { authorize, type Refusal, type Role, type Visibility } from "./permissions";
 import { normalizeEmail, type User } from "./users";
 
 /** Finds typos, and nothing more: only a verified sign-in proves that an address is real. */
 const EMAIL = /^[^\s@<>()[\],;:"\\]+@[^\s@<>()[\],;:"\\.]+(?:\.[^\s@<>()[\],;:"\\.]+)+$/;
 const MAX_EMAIL_LENGTH = 254;
 
-/** `sharedWith` is every address with a grant, oldest first. It doesn't say which ones have an account. */
-export type Sharing = { ok: true; email: string; visibility: Visibility; sharedWith: string[] };
+/**
+ * `sharedWith` is every address with a grant, oldest first, and `editors` the ones among them that may edit.
+ * Neither says which ones have an account.
+ */
+export type Sharing = { ok: true; email: string; visibility: Visibility; sharedWith: string[]; editors: string[] };
+export type Grant = { email: string; role: Role };
 type SharingError = { ok: false; error: Refusal | "bad-email" };
 
 /** The address in its stored form, or null if it isn't one. */
@@ -17,22 +21,27 @@ export function parseEmail(text: string): string | null {
 }
 
 const grantsQuery = (db: D1Database, artifactId: string) =>
-  db.prepare("SELECT email FROM grants WHERE artifact_id = ? ORDER BY created_at, email").bind(artifactId);
+  db.prepare("SELECT email, role FROM grants WHERE artifact_id = ? ORDER BY created_at, email").bind(artifactId);
 
-const toEmails = (result: D1Result | undefined) => (result!.results as { email: string }[]).map((row) => row.email);
+const toGrants = (result: D1Result | undefined) => result!.results as Grant[];
+const lists = (grants: Grant[]) => ({
+  sharedWith: grants.map((grant) => grant.email),
+  editors: grants.filter((grant) => grant.role === "editor").map((grant) => grant.email),
+});
 
-/** Every address with a grant, oldest first. The caller has checked access. */
-export const listGrants = async (db: D1Database, artifactId: string) => toEmails(await grantsQuery(db, artifactId).all());
+/** Every grant, oldest first. The caller has checked access. */
+export const listGrants = async (db: D1Database, artifactId: string) => toGrants(await grantsQuery(db, artifactId).all());
 
 /**
- * Lets the person with this address view the artifact. The grant is linked to their account, or
- * waits for their first sign-in (signInUser). Safe to repeat.
+ * Lets the person with this address view or edit the artifact. The grant is linked to their account, or
+ * waits for their first sign-in (signInUser). Safe to repeat. Without `role`, an existing grant keeps its role.
  */
 export async function share(
   db: D1Database,
   user: User,
   artifactId: string,
   address: string,
+  role?: Role,
 ): Promise<Sharing | SharingError> {
   const found = await authorize(db, user, "share", artifactId);
   if (!found.ok) return found;
@@ -43,14 +52,37 @@ export async function share(
     // Sharing again moves the grant if the address now belongs to another account.
     db
       .prepare(
-        `INSERT INTO grants (artifact_id, email, user_id, created_at)
-         VALUES (?1, ?2, (SELECT id FROM users WHERE email = ?2), ?3)
-         ON CONFLICT (artifact_id, email) DO UPDATE SET user_id = COALESCE(excluded.user_id, user_id)`,
+        `INSERT INTO grants (artifact_id, email, user_id, created_at, role)
+         VALUES (?1, ?2, (SELECT id FROM users WHERE email = ?2), ?3, COALESCE(?4, 'viewer'))
+         ON CONFLICT (artifact_id, email) DO UPDATE SET user_id = COALESCE(excluded.user_id, user_id), role = COALESCE(?4, role)`,
       )
-      .bind(artifactId, email, Date.now()),
+      .bind(artifactId, email, Date.now(), role ?? null),
     grantsQuery(db, artifactId),
   ]);
-  return { ok: true, email, visibility: found.artifact.visibility, sharedWith: toEmails(grants) };
+  return { ok: true, email, visibility: found.artifact.visibility, ...lists(toGrants(grants)) };
+}
+
+/**
+ * Changes what the person with this address may do. Unlike share(), it never adds a grant, so a change
+ * sent just after someone removed the address can't bring it back. `changed` is false if nothing changed.
+ */
+export async function setRole(
+  db: D1Database,
+  user: User,
+  artifactId: string,
+  address: string,
+  role: Role,
+): Promise<(Sharing & { changed: boolean }) | SharingError> {
+  const found = await authorize(db, user, "share", artifactId);
+  if (!found.ok) return found;
+  const email = parseEmail(address);
+  if (!email) return { ok: false, error: "bad-email" };
+
+  const [updated, grants] = await db.batch([
+    db.prepare("UPDATE grants SET role = ?3 WHERE artifact_id = ?1 AND email = ?2 AND role != ?3").bind(artifactId, email, role),
+    grantsQuery(db, artifactId),
+  ]);
+  return { ok: true, email, visibility: found.artifact.visibility, ...lists(toGrants(grants)), changed: updated!.meta.changes > 0 };
 }
 
 /** Removes the grant for this address, linked or not. `removed` is false if there was none. */
@@ -73,7 +105,7 @@ export async function revoke(
     ok: true,
     email,
     visibility: found.artifact.visibility,
-    sharedWith: toEmails(grants),
+    ...lists(toGrants(grants)),
     removed: deleted!.meta.changes > 0,
   };
 }

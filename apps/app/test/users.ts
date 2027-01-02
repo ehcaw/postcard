@@ -24,8 +24,8 @@ export async function newUser({ canCreate = false } = {}): Promise<User> {
   return user;
 }
 
-/** Gives the user a linked, view-only grant. */
-export const grant = (artifactId: string, user: User) =>
-  env.DB.prepare("INSERT INTO grants (artifact_id, email, user_id, created_at) VALUES (?, ?, ?, 0)")
-    .bind(artifactId, `${user.id}@example.com`, user.id)
+/** Gives the user a linked grant, view-only unless the role says otherwise. */
+export const grant = (artifactId: string, user: User, role: "viewer" | "editor" = "viewer") =>
+  env.DB.prepare("INSERT INTO grants (artifact_id, email, user_id, created_at, role) VALUES (?, ?, ?, 0, ?)")
+    .bind(artifactId, `${user.id}@example.com`, user.id, role)
     .run();

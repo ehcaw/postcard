@@ -104,6 +104,8 @@ export type PublishResult =
   | { ok: false; error: "conflict"; liveVersionId: string | null }
   /** The account has no `can_create`. */
   | { ok: false; error: "cannot-create" }
+  /** An editor's publish, to an artifact whose creator has no `can_create`. */
+  | { ok: false; error: "creator-cannot-create" }
   | DailyLimit
   | StorageLimit;
 
@@ -202,9 +204,12 @@ async function edit(storage: Storage, user: User, input: EditInput): Promise<Pub
 
   const found = await authorize(storage.DB, user, "edit", input.artifactId);
   if (!found.ok) return found;
-  // After an uninvite. Checked second, so it isn't what other people's artifacts answer.
-  if (!user.canCreate) return { ok: false, error: "cannot-create" };
   const { artifact } = found;
+  // After an uninvite. Checked second, so it isn't what other people's artifacts answer.
+  // An editor needs no invite, but can't keep publishing an artifact whose creator was uninvited.
+  if (user.id === artifact.createdBy ? !user.canCreate : !artifact.creatorCanCreate) {
+    return { ok: false, error: user.id === artifact.createdBy ? "cannot-create" : "creator-cannot-create" };
+  }
   // Cheap early check. The D1 batch below checks again, which is what makes it safe.
   if (artifact.liveVersionId !== input.baseVersionId) {
     return { ok: false, error: "conflict", liveVersionId: artifact.liveVersionId };

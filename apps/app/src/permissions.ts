@@ -3,7 +3,7 @@ import { ID_PATTERN } from "@postcard/shared";
 import type { Format } from "./render";
 import type { User } from "./users";
 
-/** "view" is the page, and reading the live version. The others are only for the creator. */
+/** "view" is the page, and reading the live version. Editors may also "edit". The others are only for the creator. */
 export const ACTIONS = [
   "view",
   "read_old_version",
@@ -21,15 +21,20 @@ export type Action = (typeof ACTIONS)[number];
 export const VISIBILITIES = ["private", "unlisted", "public"] as const;
 export type Visibility = (typeof VISIBILITIES)[number];
 
-/** What the decision depends on. `hasGrant` is about the user being checked. */
-export type Access = { createdBy: string; visibility: Visibility; hasGrant: boolean };
+/** What a grant lets its person do (sharing.ts). */
+export const ROLES = ["viewer", "editor"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** What the decision depends on. `role` is the grant of the user being checked, or null if they have none. */
+export type Access = { createdBy: string; visibility: Visibility; role: Role | null };
 
 /** `user` is null for a signed-out visitor. */
 export function can(user: User | null, action: Action, artifact: Access): boolean {
   if (user !== null && user.id === artifact.createdBy) return true;
+  if (action === "edit") return user !== null && artifact.role === "editor";
   if (action !== "view") return false;
   // Anything but the two open values counts as private.
-  return artifact.visibility === "public" || artifact.visibility === "unlisted" || (user !== null && artifact.hasGrant);
+  return artifact.visibility === "public" || artifact.visibility === "unlisted" || (user !== null && artifact.role !== null);
 }
 
 export type Artifact = Access & {
@@ -40,6 +45,8 @@ export type Artifact = Access & {
   deletedAt: number | null;
   takenDownAt: number | null;
   takedownReason: string | null;
+  /** Whether the creator may still publish. Editors can only publish while the creator can (publish.ts). */
+  creatorCanCreate: boolean;
 };
 
 /**
@@ -64,14 +71,16 @@ export async function authorize(
       `SELECT content_id AS contentId, title, format, created_by AS createdBy, visibility,
               current_version_id AS liveVersionId, deleted_at AS deletedAt,
               taken_down_at AS takenDownAt, takedown_reason AS takedownReason,
-              EXISTS (SELECT 1 FROM grants WHERE artifact_id = artifacts.id AND user_id = ?2) AS hasGrant
+              (SELECT can_create FROM users WHERE id = artifacts.created_by) AS creatorCanCreate,
+              -- One person can have several grants, under different addresses. "editor" sorts first.
+              (SELECT role FROM grants WHERE artifact_id = artifacts.id AND user_id = ?2 ORDER BY role LIMIT 1) AS role
        FROM artifacts WHERE id = ?1`,
     )
     .bind(artifactId, user?.id ?? null)
-    .first<Omit<Artifact, "hasGrant"> & { hasGrant: number }>();
+    .first<Omit<Artifact, "creatorCanCreate"> & { creatorCanCreate: number | null }>();
   if (!row) return { ok: false, error: "no-artifact" };
 
-  const artifact = { ...row, hasGrant: row.hasGrant === 1 };
+  const artifact = { ...row, creatorCanCreate: row.creatorCanCreate === 1 };
   const allowed = can(user, action, artifact);
   if (artifact.deletedAt !== null && !(allowed && action === "delete")) return { ok: false, error: "no-artifact" };
   if (artifact.takenDownAt !== null && action !== "delete" && can(user, "view", artifact)) {

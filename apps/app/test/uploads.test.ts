@@ -18,7 +18,7 @@ import { publish, type PublishFile } from "../src/publish";
 import { requestUploads } from "../src/uploads";
 import type { User } from "../src/users";
 import { connect } from "./mcp-client";
-import { newUser, owner } from "./users";
+import { grant, newUser, owner } from "./users";
 
 const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0x00, 0x80, 0x0a]);
 const MINUTE = 60 * 1000;
@@ -130,6 +130,23 @@ describe("through MCP", () => {
 describe("requesting uploads", () => {
   it("is refused without can_create", async () => {
     expect(await requestUploads(env.DB, await newUser(), files(1))).toEqual({ ok: false, error: "cannot-create" });
+  });
+
+  it("lets an editor without can_create upload into the artifact they edit, and a viewer not", async () => {
+    const made = await create([]);
+    if (!made.ok) throw new Error(made.error);
+    const [editor, viewer] = [await newUser(), await newUser()];
+    await grant(made.artifactId, editor, "editor");
+    await grant(made.artifactId, viewer);
+    expect(await requestUploads(env.DB, viewer, files(1))).toEqual({ ok: false, error: "cannot-create" });
+
+    const id = await upload(PHOTO, editor);
+    const edited = await publish(env, editor, {
+      artifactId: made.artifactId,
+      baseVersionId: made.versionId,
+      files: [uploaded("photo.jpg", id)],
+    });
+    expect(edited).toMatchObject({ ok: true });
   });
 
   it("limits the number of files and their sizes", async () => {

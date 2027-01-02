@@ -3,7 +3,7 @@ import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { deleteArtifact } from "../src/delete";
 import { listArtifacts, openVersion } from "../src/library";
-import { ACTIONS, authorize, can, type Access, type Action, type Visibility } from "../src/permissions";
+import { ACTIONS, authorize, can, type Access, type Action, type Role, type Visibility } from "../src/permissions";
 import { publish } from "../src/publish";
 import { revoke, share } from "../src/sharing";
 import { signInUser, type User } from "../src/users";
@@ -14,26 +14,28 @@ import { grant, newUser, owner, OWNER_WORKOS_ID } from "./users";
 const person = (id: string): User => ({ id, workspaceId: "same-workspace", canCreate: true, isAdmin: false });
 
 const VISIBILITIES: Visibility[] = ["private", "unlisted", "public"];
-const PEOPLE: [name: string, user: User | null, hasGrant: boolean][] = [
-  ["the creator", person("creator"), false],
-  ["a person with a grant", person("friend"), true],
-  ["another account", person("stranger"), false],
-  ["a signed-out visitor", null, false],
+const PEOPLE: [name: string, user: User | null, role: Role | null][] = [
+  ["the creator", person("creator"), null],
+  ["a viewer", person("friend"), "viewer"],
+  ["an editor", person("editor"), "editor"],
+  ["another account", person("stranger"), null],
+  ["a signed-out visitor", null, null],
 ];
 /** Every action not listed here must be refused. */
 const ALLOWED: Record<string, Record<Visibility, readonly Action[]>> = {
   "the creator": { private: ACTIONS, unlisted: ACTIONS, public: ACTIONS },
-  "a person with a grant": { private: ["view"], unlisted: ["view"], public: ["view"] },
+  "a viewer": { private: ["view"], unlisted: ["view"], public: ["view"] },
+  "an editor": { private: ["view", "edit"], unlisted: ["view", "edit"], public: ["view", "edit"] },
   "another account": { private: [], unlisted: ["view"], public: ["view"] },
   "a signed-out visitor": { private: [], unlisted: ["view"], public: ["view"] },
 };
 
 describe("can", () => {
-  const cases = PEOPLE.flatMap(([name, user, hasGrant]) =>
+  const cases = PEOPLE.flatMap(([name, user, role]) =>
     VISIBILITIES.flatMap((visibility) =>
       ACTIONS.map((action) => {
         const allowed = ALLOWED[name]![visibility].includes(action);
-        return { name, user, action, visibility, allowed, access: { createdBy: "creator", visibility, hasGrant } as Access };
+        return { name, user, action, visibility, allowed, access: { createdBy: "creator", visibility, role } as Access };
       }),
     ),
   );
@@ -43,7 +45,7 @@ describe("can", () => {
   });
 
   it("treats an unknown visibility as private", () => {
-    expect(can(person("stranger"), "view", { createdBy: "creator", visibility: "?" as Visibility, hasGrant: false })).toBe(false);
+    expect(can(person("stranger"), "view", { createdBy: "creator", visibility: "?" as Visibility, role: null })).toBe(false);
   });
 });
 

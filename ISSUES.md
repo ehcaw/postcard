@@ -597,7 +597,7 @@ Each ticket has a long version in [docs/tickets/](docs/tickets/README.md), with 
 - [x] **42.** One room per artifact
 - [ ] **43.** Announce changes (after 42)
 - [ ] **44.** New version banner on open pages (after 43)
-- [ ] **45.** Editor role
+- [x] **45.** Editor role
 - [ ] **46.** Roles in the Share popover (after 45)
 - [ ] **47.** Drafts in the room (after 42 and 45)
 - [ ] **48.** Publish and discard a draft (after 43 and 47)
@@ -648,10 +648,10 @@ Depends on: 43. Details: [docs/tickets/44-banner.md](docs/tickets/44-banner.md)
 
 Depends on: nothing. Details: [docs/tickets/45-editor-role.md](docs/tickets/45-editor-role.md)
 
-- [ ] Migration 0006: `grants.role`, `viewer` or `editor`
-- [ ] Editors may view and edit. Only the creator may share, roll back, read old versions or delete
-- [ ] An editor needs no invite, but can't publish once the creator is uninvited (`creator-cannot-create`). Their versions count against their own limits
-- [ ] MCP `share` takes a `role`, and returns `editors`
+- [x] Migration 0006: `grants.role`, `viewer` or `editor`
+- [x] Editors may view and edit. Only the creator may share, roll back, read old versions or delete
+- [x] An editor needs no invite, but can't publish once the creator is uninvited (`creator-cannot-create`). Their versions count against their own limits
+- [x] MCP `share` takes a `role`, and returns `editors`
 
 **Accept when** an editor can publish with `edit`, and a viewer can't.
 
