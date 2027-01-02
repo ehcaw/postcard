@@ -166,7 +166,10 @@ describe("the dashboard", () => {
     const hidden = await create(`Hidden ${randomId()}`, friend);
     await grant(viewed, me);
     await grant(edited, me, "editor");
-    await grant(edited, me, "viewer").catch(() => {});
+    // A second grant to the same account, under another address: listed once, as the stronger role.
+    await env.DB.prepare("INSERT INTO grants (artifact_id, email, user_id, created_at, role) VALUES (?, ?, ?, 0, 'viewer')")
+      .bind(edited, `other-${me.id}@example.com`, me.id)
+      .run();
     await grant(hidden, me);
     await env.DB.prepare("UPDATE artifacts SET taken_down_at = 1 WHERE id = ?").bind(hidden).run();
     const headers = await signedIn(me);
@@ -181,6 +184,7 @@ describe("the dashboard", () => {
     expect(html).toContain(`href="/a/${edited}"`);
     expect(html).not.toContain(hidden);
     expect(html).toMatch(/Editor<\/span>/);
+    expect(html.split(`data-id="${edited}"`).length).toBe(2);
     expect(html).toMatch(/Viewer<\/span>/);
     expect(html).not.toContain('class="icon delete"');
     expect(html).not.toContain('popovertarget="share"');
@@ -190,7 +194,7 @@ describe("the dashboard", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { inspector: string; share: string };
     expect(body.share).toBe("");
-    expect(body.inspector).toContain("View");
+    expect(body.inspector).toContain("Viewer");
     expect(body.inspector).not.toContain("delete");
     expect((await remove(viewed, headers)).status).toBe(404);
     expect(await deletedAt(viewed)).toBeNull();

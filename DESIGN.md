@@ -347,7 +347,7 @@ can(user, action, artifact) =
 
 ### Dashboard
 
-- `/dashboard` shows the signed-in person's own artifacts in three columns. Signed-out visitors are sent to sign in and back.
+- `/dashboard` shows the signed-in person's own artifacts, and those shared with them, in three columns. Signed-out visitors are sent to sign in and back.
 - The sidebar filters by who can open them (`?show=private|unlisted|public`), with a count for each. "Shared with me" (`?show=shared`) lists artifacts other people shared with the person through a grant linked to their account, with their role and the owner. Those have no Share or Delete, and taken-down ones are left out. The query scans `grants` by `user_id`, which has no index; fine at beta size.
 - The list is grouped into "This week" and "Earlier", most recently changed first, 50 at a time. Search filters the loaded rows in the browser. ↑ and ↓ move between rows, Enter opens one, `/` searches.
 - The details panel shows the selected artifact: a preview, format, access, version, dates, how many people it's shared with, its link, and Open, Share and Delete. `GET /dashboard/<id>` returns the panel, row and Share popover as HTML in JSON, for the creator, or for someone it's shared with. The Share popover is the same one as on the artifact's page.

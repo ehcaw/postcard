@@ -1,5 +1,5 @@
 /**
- * The dashboard at /dashboard: the signed-in person's own artifacts (DESIGN.md, "Dashboard").
+ * The dashboard at /dashboard: the signed-in person's own artifacts, and those shared with them (DESIGN.md, "Dashboard").
  *
  * A sidebar filters by who can open them, the list groups them by when they last changed, and a
  * panel shows the selected one with its link, Share popover and Delete button. theme/dashboard.js
@@ -209,23 +209,27 @@ async function findRow(db: D1Database, user: User, id: string): Promise<Row | nu
   return null;
 }
 
-async function countRows(db: D1Database, user: User): Promise<Counts> {
-  const [mine, shared] = await Promise.all([
-    db
-      .prepare(`SELECT a.visibility, count(*) AS n, ${MINE} GROUP BY a.visibility`)
-      .bind(user.id)
-      .all<{ visibility: Visibility; n: number }>(),
-    db
-      .prepare(`SELECT count(*) AS n, ${SHARED}`)
-      .bind(user.id, user.id)
-      .first<number>("n"),
-  ]);
-  const counts: Counts = { all: 0, private: 0, unlisted: 0, public: 0, shared: shared ?? 0 };
-  for (const { visibility, n } of mine.results) {
+/** Counts of the person's own artifacts, by who can open them. */
+async function countMine(db: D1Database, user: User): Promise<Omit<Counts, "shared">> {
+  const { results } = await db
+    .prepare(`SELECT a.visibility, count(*) AS n, ${MINE} GROUP BY a.visibility`)
+    .bind(user.id)
+    .all<{ visibility: Visibility; n: number }>();
+  const counts = { all: 0, private: 0, unlisted: 0, public: 0 };
+  for (const { visibility, n } of results) {
     counts[visibility] = n;
     counts.all += n;
   }
   return counts;
+}
+
+/** Adds the shared count, which scans grants: it has no index by user. */
+async function countRows(db: D1Database, user: User): Promise<Counts> {
+  const [mine, shared] = await Promise.all([
+    countMine(db, user),
+    db.prepare(`SELECT count(*) AS n, ${SHARED}`).bind(user.id, user.id).first<number>("n"),
+  ]);
+  return { ...mine, shared: shared ?? 0 };
 }
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -291,7 +295,7 @@ function inspector(r: Row, sharedWith: number, previewHtml: string): string {
     const shared: [string, string][] = [
       ["Format", `${icon(FORMAT_ICONS[r.format], 14)}${FORMATS[r.format]}`],
       ["Owner", r.owner ? escapeHtml(r.owner) : "Someone"],
-      ["You can", `${icon(r.role, 14)}${r.role === "editor" ? "Edit" : "View"}`],
+      ["Your role", `${icon(r.role, 14)}${ROLES[r.role]}`],
       ["Version", r.number === null ? "" : `v${r.number}`],
       ["Updated", when(r.updatedAt)],
     ];
@@ -404,7 +408,8 @@ async function details(request: Request, url: URL, env: Env): Promise<Response> 
     inspector: inspector(r, emails.length, url.searchParams.get("preview") === "0" ? "" : await preview(env, request, r)),
     share: r.takenDown || r.role ? "" : panel(r.id, r.visibility, emails),
     row: row(r, selected),
-    counts: await countRows(env.DB, session.user),
+    // Sharing one's own artifact can change its visibility; nothing here changes the shared count.
+    counts: r.role ? {} : await countMine(env.DB, session.user),
   });
 }
 
