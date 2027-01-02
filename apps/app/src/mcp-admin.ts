@@ -5,6 +5,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { MAX_TAKEDOWN_REASON_LENGTH } from "@postcard/shared";
 import * as z from "zod/v4";
+import { announce } from "./announce";
 import { invite, listInvites, uninvite } from "./invites";
 import { parseArtifactId, shareUrl } from "./library";
 import { badEmail, failure, guard, success } from "./mcp-result";
@@ -227,6 +228,7 @@ export function registerAdminTools(server: McpServer, env: Env, user: User): voi
         if (!id) return failure(refusals["no-artifact"]);
         const result = await takeDown(env, user, id, input.reason);
         if (!result.ok) return failure(refusals[result.error]);
+        await announce(env, id, "access");
         return success({ id, title: result.title, taken_down: true as const });
       }),
   );

@@ -28,6 +28,7 @@ import {
 import * as z from "zod/v4";
 import { confirmUrl } from "./confirm";
 import { textContentType, uploadContentType } from "./content-type";
+import { announce } from "./announce";
 import { deleteArtifact } from "./delete";
 import { listArtifacts, LIST_PAGE_SIZE, openVersion, parseArtifactId, readText, shareUrl } from "./library";
 import { registerAdminTools } from "./mcp-admin";
@@ -658,6 +659,7 @@ async function edit(env: Env, user: User, input: z.output<typeof editInput>) {
     },
   );
   if (result.ok) {
+    await announce(env, id, "published");
     const output = { url: shareUrl(id), version: result.versionId, warnings: await warningsFor(result.changed) };
     return success(output);
   }
@@ -866,6 +868,7 @@ async function rollBack(env: Env, user: User, input: z.output<typeof rollbackInp
   if (!id) return noArtifact();
   const result = await rollback(env.DB, user, id, input.version, input.base_version);
   if (result.ok) {
+    await announce(env, id, "published");
     const output = { version: input.version, url: shareUrl(id) };
     return success(output);
   }
@@ -891,6 +894,7 @@ async function remove(env: Env, user: User, input: z.output<typeof deleteInput>)
   const deleted = id ? await deleteArtifact(env, user, id) : null;
   if (!id || !deleted) return noArtifact();
   if (!deleted.ok) return refused(deleted.error);
+  await announce(env, id, "access");
   const output = { id, title: deleted.title, deleted: true as const };
   return success(output);
 }
@@ -919,6 +923,7 @@ async function revokeFrom(env: Env, user: User, input: z.output<typeof revokeInp
   if (!id) return noArtifact();
   const result = await revoke(env.DB, user, id, input.email);
   if (!result.ok) return result.error === "bad-email" ? badEmail() : refused(result.error);
+  if (result.removed) await announce(env, id, "access");
   const notes = [
     result.removed
       ? `${result.email} no longer has access. If they have the page open, it can keep working for up to an hour.`
@@ -936,6 +941,7 @@ async function changeVisibility(env: Env, user: User, input: z.output<typeof set
   const result = await setVisibility(env.DB, user, id, input.visibility);
   if (!result.ok) return refused(result.error);
   const { visibility, requestId } = result;
+  if (visibility === "private" && result.changed) await announce(env, id, "access");
   const output = {
     url: shareUrl(id),
     visibility,
