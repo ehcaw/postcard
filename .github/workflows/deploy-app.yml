@@ -10,6 +10,7 @@ on:
       - apps/app/src/**
       - apps/app/client/**
       - apps/app/scripts/**
+      - apps/app/public/**
       - apps/app/package.json
       - apps/app/wrangler.jsonc
       - packages/shared/src/**

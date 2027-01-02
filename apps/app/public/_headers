@@ -1,0 +1,4 @@
+# Static assets (wrangler.jsonc, "assets"). The editor script's name has its hash (scripts/build-editor.mjs).
+/_editor/*
+  Cache-Control: public, max-age=31536000, immutable
+  X-Content-Type-Options: nosniff

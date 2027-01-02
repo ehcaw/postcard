@@ -7,7 +7,6 @@ import { handleMcp } from "./mcp";
 import { handleOgRoute, OG_FOLDER } from "./og";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
 import { isSameOrigin } from "./origin";
-import { serveEditorScript } from "./editor-script";
 import { assetResponse, message } from "./page";
 import { purgeDeleted } from "./purge";
 import { handleReportRoute } from "./report-page";
@@ -39,7 +38,6 @@ export default {
     if (METADATA_PATHS.includes(url.pathname)) return resourceMetadata(env);
     // Public and cookie-free, like /mcp and the metadata routes.
     if (SKILL_PATHS.includes(url.pathname)) return skillResponse(request);
-    if (url.pathname === "/_editor/editor.js") return serveEditorScript(url);
 
     // Everything below uses cookies, so another site must not be able to change anything through them.
     if (request.method !== "GET" && request.method !== "HEAD" && !isSameOrigin(request, env)) {
