@@ -711,9 +711,9 @@ Depends on: 49, deployed. Details: [docs/tickets/50-preview-route.md](docs/ticke
 
 Depends on: nothing. Details: [docs/tickets/51-editor-bundle.md](docs/tickets/51-editor-bundle.md)
 
-- [ ] `apps/app/client/` built with esbuild into a git-ignored text module, before dev, deploy, typecheck and tests
-- [ ] Served at `/_editor/editor.js?v=<hash>`, cached for a year
-- [ ] The deploy workflow runs when `client/` changes
+- [x] `apps/app/client/` built with esbuild into a git-ignored text module, before dev, deploy, typecheck and tests
+- [x] Served at `/_editor/editor.js?v=<hash>`, cached for a year
+- [x] The deploy workflow runs when `client/` changes
 
 **Accept when** `pnpm check` passes on a fresh clone and the Worker stays under 1.5 MB gzipped.
 

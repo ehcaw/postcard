@@ -8,6 +8,8 @@ on:
     branches: [main]
     paths:
       - apps/app/src/**
+      - apps/app/client/**
+      - apps/app/scripts/**
       - apps/app/package.json
       - apps/app/wrangler.jsonc
       - packages/shared/src/**

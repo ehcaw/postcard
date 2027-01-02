@@ -54,6 +54,10 @@ declare module "*/animation.js" {
   const text: string;
   export default text;
 }
+declare module "./editor/editor.js" {
+  const text: string;
+  export default text;
+}
 declare module "*.svg" {
   const text: string;
   export default text;

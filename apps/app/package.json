@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build:editor": "node scripts/build-editor.mjs",
     "dev": "wrangler dev",
     "types": "wrangler types --include-runtime=false --strict-vars=false --env-file=/dev/null",
-    "typecheck": "tsc -p .",
-    "test": "vitest run"
+    "typecheck": "pnpm build:editor && tsc -p . && tsc -p client",
+    "test": "pnpm build:editor && vitest run"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.5.0",
@@ -22,10 +23,19 @@
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
     "@cloudflare/workers-types": "5.20261203.1",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-css": "6.3.1",
+    "@codemirror/lang-html": "6.4.12",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-markdown": "6.5.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.3",
     "@modelcontextprotocol/client": "2.5.0",
+    "esbuild": "0.28.2",
     "lib0": "0.2.121",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "wrangler": "4.171.0",
+    "y-codemirror.next": "0.3.6"
   }
 }
