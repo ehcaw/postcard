@@ -54,7 +54,7 @@ export const BRAND_PREVIEW: PreviewImage = {
 const THEME = css.replace(/url\("([^"/:]+\.woff2)"\)/g, `url("${FONT_FOLDER}$1")`);
 
 /** What our own pages need on top of the theme. The front page has its own (landing.ts). */
-const STYLE = `body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
+export const STYLE = `body { display: flex; flex-direction: column; max-width: none; height: 100vh; height: 100dvh; padding: 0; font-size: 14px; }
 header { display: flex; align-items: center; gap: 4px 24px; padding: 8px 16px; border-bottom: 1px solid var(--s-hairline); }
 header .logo { display: flex; flex: none; margin-right: -12px; color: var(--s-ink); }
 header h1 { flex: 1; min-width: 0; margin: 0; font-size: 14px; line-height: 32px; letter-spacing: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

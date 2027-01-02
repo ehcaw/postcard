@@ -497,6 +497,18 @@ Depends on: 22, 23
 
 **Accept when** a creator can share a private artifact, and take it back, without an agent.
 
+### 54. Add the dashboard
+
+Depends on: 38
+
+- [x] `/dashboard` lists my own artifacts, with the format, who can open it, and when it last changed
+- [x] Copies a link, and deletes an artifact after asking
+- [x] Filters by who can open them, searches, and shows details with a preview and the Share popover
+- [x] The logo on an artifact's page links to it for creators
+- [ ] A link to it from the front page for signed-in people
+
+**Accept when** I can find, copy, share and delete my artifacts without an agent.
+
 ## Milestone 6: Animations
 
 **Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone. See [ROADMAP.md](ROADMAP.md#6-animations).

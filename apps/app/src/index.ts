@@ -1,5 +1,6 @@
 import { json, type HealthBody } from "@postcard/shared";
 import { handleConfirmRoute } from "./confirm";
+import { handleDashboardRoute } from "./dashboard";
 import { landingPage } from "./landing";
 import { handleAuthRoute } from "./login";
 import { handleLiveRoute } from "./live";
@@ -56,6 +57,7 @@ export default {
     if (url.pathname === "/a" || url.pathname.startsWith("/a/")) return handleArtifactRoute(request, url, env);
 
     if (url.pathname.startsWith("/live/")) return handleLiveRoute(request, url, env);
+    if (url.pathname === "/dashboard" || url.pathname.startsWith("/dashboard/")) return handleDashboardRoute(request, url, env);
 
     if (url.pathname.startsWith("/confirm/")) return handleConfirmRoute(request, url, env);
 

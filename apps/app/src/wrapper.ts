@@ -21,14 +21,16 @@ import toggleJs from "./theme/toggle.js";
 /** Set by toggle.js, so that the page has the chosen mode from the start. */
 const MODE_COOKIE = "__Host-theme";
 
-function chosenMode(request: Request): "light" | "dark" | null {
+export function chosenMode(request: Request): "light" | "dark" | null {
   const mode = readCookie(request, MODE_COOKIE);
   return mode === "light" || mode === "dark" ? mode : null;
 }
 
-const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.86 7 7.93s-3.06 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>`;
+export const MODE_BUTTON = `<button type="button" class="mode" aria-label="Switch between light and dark" title="Switch between light and dark"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12s4.48 10 10 10zm1-17.93c3.94.49 7 3.86 7 7.93s-3.06 7.44-7 7.93V4.07z" fill="currentColor"/></svg></button>`;
 
-const LOGO = `<a class="logo" href="/" aria-label="Postcard" title="Postcard">${logo.trim()}</a>`;
+/** Goes to the dashboard for people who can make artifacts, and to the front page for everyone else. */
+export const logoLink = (href: "/" | "/dashboard") =>
+  `<a class="logo" href="${href}" aria-label="${href === "/" ? "Postcard" : "Your artifacts"}" title="${href === "/" ? "Postcard" : "Your artifacts"}">${logo.trim()}</a>`;
 
 /** Outer links like /a/<id>#3 and /a/<id>#t=12 pass the hash to the animation inside the iframe. */
 const HASH_SCRIPT = `
@@ -132,7 +134,7 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
       env,
       200,
       artifact.title,
-      `<header>${LOGO}<h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${sharing ? SHARE_BUTTON : ""}${MODE_BUTTON}</header>${sharing ? await sharePopover(env.DB, id, artifact.visibility) : ""}
+      `<header>${logoLink(session && (session.user.canCreate || session.user.id === artifact.createdBy) ? "/dashboard" : "/")}<h1>${title}</h1>${session ? accountForm(session.email) : ""}${reportLink}${sharing ? SHARE_BUTTON : ""}${MODE_BUTTON}</header>${sharing ? await sharePopover(env.DB, id, artifact.visibility) : ""}
 <iframe src="${escapeHtml(src)}" sandbox="${IFRAME_SANDBOX}" referrerpolicy="no-referrer" title="${title}"${name}${focus}></iframe>
 <script>${script}</script>`,
       { mode, scriptHash: await hashScript(script), connect: sharing, ...(await artifactPreview(env.DB, id, found)) },

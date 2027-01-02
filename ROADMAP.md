@@ -6,7 +6,7 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 ## Decisions
 
-- **MCP-forward.** Artifacts are managed through MCP. The web is only for signing in, viewing, small confirmation pages, and a front page that says what Postcard is.
+- **MCP-forward.** Artifacts are made and edited through MCP. The web is for signing in, viewing, sharing, a small dashboard to find and delete your artifacts, confirmation pages, and a front page that says what Postcard is.
 - **Static content only.** Artifacts have no backend of their own.
 - **Multiple formats.** HTML/CSS, Markdown, slideshows, spreadsheets, and animations.
 - **Immutable versions.** Every publish or edit creates a new version, so rollback is just moving a pointer.
@@ -38,7 +38,6 @@ An easy way to send content to people: an agent publishes it over MCP, and the r
 
 - Artifact backends or server-side code
 - Runtime features, such as shared storage, connectors, or AI calls from a page
-- A management dashboard
 - Open signup
 
 ## Milestones

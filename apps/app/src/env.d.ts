@@ -34,6 +34,10 @@ declare module "*/share.js" {
   const text: string;
   export default text;
 }
+declare module "*/dashboard.js" {
+  const text: string;
+  export default text;
+}
 declare module "*/copy.js" {
   const text: string;
   export default text;

@@ -345,6 +345,17 @@ can(user, action, artifact) =
 - The forms go to `POST /share/<id>` without reloading the artifact. It uses the same functions and access checks as the MCP tools, and like every web request that changes something, needs our own `Origin`.
 - **Save also counts as the confirmation for a wider visibility.** Only a web session works there, never an MCP token, and the artifact can't reach the popover, because it is on another origin. The visibility changes only with Save, not when an option is selected, because arrow keys select options too.
 
+### Dashboard
+
+- `/dashboard` shows the signed-in person's own artifacts in three columns. Signed-out visitors are sent to sign in and back.
+- The sidebar filters by who can open them (`?show=private|unlisted|public`), with a count for each.
+- The list is grouped into "This week" and "Earlier", most recently changed first, 50 at a time. Search filters the loaded rows in the browser. ↑ and ↓ move between rows, Enter opens one, `/` searches.
+- The details panel shows the selected artifact: a preview, format, access, version, dates, how many people it's shared with, its link, and Open, Share and Delete. `GET /dashboard/<id>` returns the panel, row and Share popover as HTML in JSON, for the creator only. The Share popover is the same one as on the artifact's page.
+- The preview is the artifact itself at a quarter size, in the same sandboxed iframe from the content domain as on its own page, with a fresh token. It can't be clicked into or focused; clicking it opens the artifact. Taken-down artifacts have none.
+- Rows copy the link or delete on hover. Deleting asks first, then sends `POST /dashboard` with the same function and access check as the MCP `delete` tool, and needs our own `Origin`.
+- Below 900px the panel is hidden and titles open the artifact. Below 640px the sidebar becomes a row of filters at the top.
+- The logo on an artifact's page links to the dashboard for anyone who can create, or who made that artifact.
+
 ## Closed beta
 
 Added in milestone 5. One account is the admin (`is_admin`), set by the migration. It is only changed by hand.
