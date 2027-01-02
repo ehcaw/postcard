@@ -778,7 +778,7 @@ describe("R2 calls", () => {
       edits: [{ path: "index.html", oldText: "x", newText: "y" }],
     });
     expect(edited.ok).toBe(true);
-    expect(calls).toEqual(["get manifest", "get blob", "put blob", "put manifest"]);
+    expect(calls).toEqual(["get manifest", "get blob", "head blob", "put blob", "put manifest"]);
   });
 
   it("edit reads a blob shared by two paths only once", async () => {
@@ -793,7 +793,7 @@ describe("R2 calls", () => {
       ],
     });
     expect(edited.ok).toBe(true);
-    expect(calls).toEqual(["get manifest", "get blob", "put blob", "put manifest"]);
+    expect(calls).toEqual(["get manifest", "get blob", "head blob", "put blob", "put manifest"]);
   });
 
   it("edit fetches independent files in parallel", async () => {
@@ -806,6 +806,7 @@ describe("R2 calls", () => {
         }
         return env.FILES.get(key);
       },
+      head: (key: string) => env.FILES.head(key),
       put: (key: string, value: string | Uint8Array | ReadableStream, options?: R2PutOptions) =>
         env.FILES.put(key, value, options),
     } as unknown as R2Bucket;
