@@ -9,9 +9,13 @@
  * YServer sends to `this.getConnections()` with no tag, for every document update and awareness change.
  * We override that to mean editors only, and `broadcast` too, which PartyServer doesn't route through
  * getConnections, so the draft can't reach a viewer by any path.
+ *
+ * announce.ts calls `announce` when the artifact changes.
  */
 import type { Connection, ConnectionContext } from "partyserver";
 import { YServer } from "y-partyserver";
+import type { Announcement } from "./announce";
+import { CLOSE_CHECK } from "./socket";
 
 /** Far more than we expect. */
 const MAX_CONNECTIONS = 1000;
@@ -70,4 +74,27 @@ export class Room extends YServer<Cloudflare.Env> {
   }
 
   onCustomMessage(): void {}
+
+  /** What a change means for the pages connected now (announce.ts). It only says what happened, so no data to trust. */
+  announce(what: Announcement): void {
+    if (what === "access") {
+      // Editors too: an editor may have lost their grant.
+      for (const socket of this.ctx.getWebSockets()) {
+        try {
+          socket.close(CLOSE_CHECK, "Check access");
+        } catch {
+          // Already closing.
+        }
+      }
+      return;
+    }
+    for (const viewer of this.getConnections("viewer")) {
+      try {
+        viewer.send("check");
+      } catch {
+        viewer.close(1011, "Unexpected error");
+      }
+    }
+    this.broadcastCustomMessage("published");
+  }
 }

@@ -5,6 +5,7 @@
  * session counts there, never an MCP token, so the Save button can stand in for the page at /confirm/.
  */
 import { json } from "@postcard/shared";
+import { announce } from "./announce";
 import { shareUrl } from "./library";
 import { escapeHtml } from "./page";
 import { authorize, VISIBILITIES, type Visibility } from "./permissions";
@@ -75,6 +76,8 @@ export async function handleShareRoute(request: Request, url: URL, env: Env): Pr
       if (!result.ok) {
         return result.error === "bad-email" ? answer(400, "That isn't an email address.") : answer(404, GONE);
       }
+      // Their open pages check again, and lose access.
+      if ("removed" in result && result.removed) await announce(env, id, "access");
       if (add !== null) note = `Added ${result.email}. Send them the link`;
       else if (result.visibility === "private") note = `Removed ${result.email}`;
       else note = `Removed ${result.email}. Anyone with the link can still open it.`;
@@ -83,6 +86,7 @@ export async function handleShareRoute(request: Request, url: URL, env: Env): Pr
       if (!visibility) return answer(400, "Choose who can open it.");
       const result = await setVisibility(env.DB, user, id, visibility);
       if (!result.ok) return answer(404, GONE);
+      if (result.visibility === "private" && result.requestId === null) await announce(env, id, "access");
       // The person has just pressed the button, which is the click that a wider visibility needs.
       if (result.requestId !== null && !(await confirmRequest(env.DB, user, result.requestId))) {
         return answer(409, "Something else changed it at the same moment. Try again.");

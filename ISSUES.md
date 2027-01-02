@@ -595,7 +595,7 @@ Done in 41, with results in [DESIGN.md](DESIGN.md#proved-in-ticket-41) and [CPU 
 Each ticket has a long version in [docs/tickets/](docs/tickets/README.md), with the code to start from, the tests, and what to watch out for. Read [its README](docs/tickets/README.md) first.
 
 - [x] **42.** One room per artifact
-- [ ] **43.** Announce changes (after 42)
+- [x] **43.** Announce changes (after 42)
 - [ ] **44.** New version banner on open pages (after 43)
 - [x] **45.** Editor role
 - [ ] **46.** Roles in the Share popover (after 45)
@@ -628,9 +628,9 @@ Depends on: nothing. Details: [docs/tickets/42-room.md](docs/tickets/42-room.md)
 
 Depends on: 42. Details: [docs/tickets/43-announce.md](docs/tickets/43-announce.md)
 
-- [ ] `announce(env, id, "published" | "access")`, which never throws
-- [ ] Called after `edit`, `rollback`, `delete`, `revoke`, `set_visibility` to private, `take_down`, and the Share popover's changes, on success only
-- [ ] "published" tells viewers to check. "access" closes every connection, so the Worker checks access again
+- [x] `announce(env, id, "published" | "access")`, which never throws
+- [x] Called after `edit`, `rollback`, `delete`, `revoke`, `set_visibility` to private, `take_down`, and the Share popover's changes, on success only
+- [x] "published" tells viewers to check. "access" closes every connection, so the Worker checks access again
 
 **Accept when** tests show an open page hears of each of these.
 
