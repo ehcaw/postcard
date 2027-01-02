@@ -88,9 +88,11 @@ describe("the live room", () => {
     await runInDurableObject(env.ROOM.getByName(id), (room: Room) => {
       room.document.getText("file:index.html").insert(0, "secret draft");
       room.broadcastCustomMessage("secret");
+      room.broadcast("broadcast secret");
     });
     await until(() => {
       expect(editorMessages.filter((m) => typeof m === "string")).toContain("__YPS:secret");
+      expect(editorMessages).toContain("broadcast secret");
       expect(editorMessages.filter((m) => typeof m !== "string").length).toBeGreaterThanOrEqual(2);
     });
     expect(viewer.messages).toEqual([]);

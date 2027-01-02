@@ -7,7 +7,8 @@
  * - "editor": a page at /edit/<id>. It syncs the draft, a Yjs document with one Y.Text per file.
  *
  * YServer sends to `this.getConnections()` with no tag, for every document update and awareness change.
- * We override that to mean editors only, so the draft can't reach a viewer by any path.
+ * We override that to mean editors only, and `broadcast` too, which PartyServer doesn't route through
+ * getConnections, so the draft can't reach a viewer by any path.
  */
 import type { Connection, ConnectionContext } from "partyserver";
 import { YServer } from "y-partyserver";
@@ -27,6 +28,18 @@ export class Room extends YServer<Cloudflare.Env> {
   /** YServer's broadcasts go to editors only. Pass a tag to get others. */
   getConnections<T = unknown>(tag?: string): Iterable<Connection<T>> {
     return super.getConnections<T>(tag ?? "editor");
+  }
+
+  /** Editors only, like getConnections. PartyServer's own broadcast goes to every connection, viewers included. */
+  broadcast(message: string | ArrayBuffer | ArrayBufferView, without?: string[], tag = "editor"): void {
+    for (const connection of this.getConnections(tag)) {
+      if (without?.includes(connection.id)) continue;
+      try {
+        connection.send(message);
+      } catch {
+        connection.close(1011, "Unexpected error");
+      }
+    }
   }
 
   getConnectionTags(_connection: Connection, { request }: ConnectionContext): string[] {
