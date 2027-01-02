@@ -40,13 +40,20 @@
       "bucket_name": "shard-files"
     }
   ],
+  // One room per artifact, named by the artifact's ID (DESIGN.md, "Editing together").
+  "durable_objects": {
+    "bindings": [{ "name": "ROOM", "class_name": "Room" }]
+  },
+  // Never change a tag that was deployed. A new class gets a new tag. The free plan needs new_sqlite_classes.
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
   // Erases the files of artifacts deleted 30 days ago (src/purge.ts). Times are UTC.
   "triggers": { "crons": ["17 4 * * *"] },
   // Approximate, and counted separately in each Cloudflare location. A namespace_id must be unique in the account.
   "ratelimits": [
     { "name": "MCP_LIMIT", "namespace_id": "5001", "simple": { "limit": 120, "period": 60 } },
     { "name": "LOGIN_LIMIT", "namespace_id": "5002", "simple": { "limit": 30, "period": 60 } },
-    { "name": "REPORT_LIMIT", "namespace_id": "5003", "simple": { "limit": 5, "period": 60 } }
+    { "name": "REPORT_LIMIT", "namespace_id": "5003", "simple": { "limit": 5, "period": 60 } },
+    { "name": "LIVE_LIMIT", "namespace_id": "5004", "simple": { "limit": 120, "period": 60 } }
   ],
   // Tells the admin about reports. Needs Email Routing (docs/cloudflare-setup.md), or sending fails.
   "send_email": [{ "name": "EMAIL" }]

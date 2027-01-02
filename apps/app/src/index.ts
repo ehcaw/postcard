@@ -2,6 +2,7 @@ import { json, type HealthBody } from "@postcard/shared";
 import { handleConfirmRoute } from "./confirm";
 import { landingPage } from "./landing";
 import { handleAuthRoute } from "./login";
+import { handleLiveRoute } from "./live";
 import { handleMcp } from "./mcp";
 import { handleOgRoute, OG_FOLDER } from "./og";
 import { METADATA_PATHS, resourceMetadata } from "./mcp-login";
@@ -14,6 +15,9 @@ import { handleShareRoute } from "./share-panel";
 import { SKILL_PATHS, skillResponse } from "./skill";
 import { warmUp } from "./warm-up";
 import { handleArtifactRoute } from "./wrapper";
+
+// Cloudflare finds a Durable Object's class among the exports of this file.
+export { Room } from "./room";
 
 // Not awaited, so that a warm-up that hangs can't stop the Worker from starting.
 void warmUp();
@@ -50,6 +54,8 @@ export default {
     if (url.pathname.startsWith("/auth/")) return handleAuthRoute(request, url, env);
 
     if (url.pathname === "/a" || url.pathname.startsWith("/a/")) return handleArtifactRoute(request, url, env);
+
+    if (url.pathname.startsWith("/live/")) return handleLiveRoute(request, url, env);
 
     if (url.pathname.startsWith("/confirm/")) return handleConfirmRoute(request, url, env);
 

@@ -594,7 +594,7 @@ Done in 41, with results in [DESIGN.md](DESIGN.md#proved-in-ticket-41) and [CPU 
 
 Each ticket has a long version in [docs/tickets/](docs/tickets/README.md), with the code to start from, the tests, and what to watch out for. Read [its README](docs/tickets/README.md) first.
 
-- [ ] **42.** One room per artifact
+- [x] **42.** One room per artifact
 - [ ] **43.** Announce changes (after 42)
 - [ ] **44.** New version banner on open pages (after 43)
 - [ ] **45.** Editor role
@@ -617,10 +617,10 @@ Not in this milestone: adding, renaming or deleting files in the browser (MCP st
 
 Depends on: nothing. Details: [docs/tickets/42-room.md](docs/tickets/42-room.md)
 
-- [ ] A Durable Object `Room` (y-partyserver's `YServer`), one per artifact, named by its ID, on the free plan's SQLite storage
-- [ ] Connections tagged `viewer` or `editor` by the Worker, never by the browser. Viewers only ever get the text `check`
-- [ ] `/live/<id>`: a WebSocket to the room as a viewer, or a GET for the live version and a fresh link. Same access checks as `/a/<id>`, an Origin check, a rate limit
-- [ ] `connect-src` allows `wss://usepostcard.app`
+- [x] A Durable Object `Room` (y-partyserver's `YServer`), one per artifact, named by its ID, on the free plan's SQLite storage
+- [x] Connections tagged `viewer` or `editor` by the Worker, never by the browser. Viewers only ever get the text `check`
+- [x] `/live/<id>`: a WebSocket to the room as a viewer, or a GET for the live version and a fresh link. Same access checks as `/a/<id>`, an Origin check, a rate limit
+- [x] `connect-src` allows `wss://usepostcard.app`
 
 **Accept when** a test shows that nothing written to the room's document reaches a viewer.
 

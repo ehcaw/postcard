@@ -13,12 +13,17 @@
     "@postcard/shared": "workspace:*",
     "@resvg/resvg-wasm": "2.6.2",
     "md4w": "0.2.7",
+    "partyserver": "0.5.10",
+    "y-partyserver": "2.2.0",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
     "@cloudflare/workers-types": "5.20261203.1",
     "@modelcontextprotocol/client": "2.5.0",
+    "lib0": "0.2.121",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wrangler": "4.171.0"

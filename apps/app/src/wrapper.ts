@@ -5,8 +5,9 @@
  * iframe on the artifact's own subdomain. Its only script has the light and dark button and,
  * for the creator, the Share popover.
  */
-import { ENTRY_PATH, IFRAME_SANDBOX, importTokenPrivateKey, signToken } from "@postcard/shared";
+import { IFRAME_SANDBOX } from "@postcard/shared";
 import logo from "./brand/logo.svg";
+import { signedSource } from "./live";
 import { accountForm, signInLink, switchForm } from "./login";
 import { canDraw, FORMAT_NAMES, ogImageUrl, versionLine } from "./og";
 import { BRAND_PREVIEW, escapeHtml, hashScript, message, page, type PreviewImage } from "./page";
@@ -116,9 +117,7 @@ export async function handleArtifactRoute(request: Request, url: URL, env: Env):
     }
 
     const { artifact } = found;
-    const key = await importTokenPrivateKey(env.TOKEN_PRIVATE_KEY);
-    const token = await signToken(key, artifact.contentId, found.artifact.liveVersionId);
-    const src = `https://${artifact.contentId}.${env.CONTENT_DOMAIN}/t/${token}/${ENTRY_PATH}`;
+    const src = await signedSource(env, artifact.contentId, found.artifact.liveVersionId);
     const title = escapeHtml(artifact.title);
     // Lets slides and animations take the focus, so that their keys work without a click.
     // Chromium needs the permission, or it ignores focus() in a page from another site. WebKit needs autofocus.
