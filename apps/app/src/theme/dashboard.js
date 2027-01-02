@@ -14,6 +14,8 @@
   let timer;
   let pending;
   let loading = 0;
+  // The artifact the details panel is showing, which can lag the selected row on a narrow screen.
+  const filter = new URLSearchParams(location.search).get("show");
 
   function say(text) {
     toast.hidePopover();
@@ -26,6 +28,7 @@
   const visible = () => [...rows.querySelectorAll(".row:not([hidden])")];
   const selected = () => rows.querySelector('.row[aria-selected="true"]');
   const open = (row) => (location.href = row.querySelector(".title").href);
+  let showing = inspector.hidden ? null : selected()?.dataset.id;
 
   async function load(id, query = "") {
     const ticket = ++loading;
@@ -41,9 +44,10 @@
     }
   }
 
-  function show(data, keepPreview = false) {
+  // After a share, share.js has already swapped the popover, and the preview stays put.
+  function show(data, afterShare = false) {
     // Moving an iframe reloads it, so a preview that stays is kept where it is.
-    const kept = keepPreview && inspector.querySelector(".preview");
+    const kept = afterShare && inspector.querySelector(".preview");
     if (kept) {
       while (kept.nextSibling) kept.nextSibling.remove();
       kept.insertAdjacentHTML("afterend", data.inspector);
@@ -51,7 +55,7 @@
       inspector.innerHTML = data.inspector;
     }
     inspector.hidden = false;
-    share.innerHTML = data.share;
+    if (!afterShare) share.innerHTML = data.share;
     for (const [key, n] of Object.entries(data.counts)) {
       const count = document.querySelector(`.side [data-count="${key}"] span`);
       if (count) count.textContent = n;
@@ -65,10 +69,26 @@
     row.setAttribute("aria-selected", "true");
     if (focus) row.querySelector(".title").focus({ preventScroll: true });
     row.scrollIntoView({ block: "nearest" });
-    if (!wide.matches || before === row) return;
+    if (!wide.matches || showing === row.dataset.id) return;
     const data = await load(row.dataset.id);
-    if (data) show(data);
+    if (row !== selected()) return;
+    if (data) {
+      show(data);
+      showing = row.dataset.id;
+    } else {
+      // Never leave another artifact's Delete and Share next to this row.
+      clearPanel();
+    }
   }
+
+  function clearPanel() {
+    inspector.hidden = true;
+    inspector.innerHTML = "";
+    share.innerHTML = "";
+    showing = null;
+  }
+
+  wide.addEventListener("change", () => wide.matches && select(selected()));
 
   // After a change in the Share popover, the panel and row show the new access.
   share.addEventListener("postcard:shared", async () => {
@@ -76,7 +96,17 @@
     const data = row && (await load(row.dataset.id, "?preview=0"));
     if (!data) return;
     show(data, true);
-    row.outerHTML = data.row;
+    const focused = row.contains(document.activeElement);
+    row.insertAdjacentHTML("afterend", data.row);
+    const fresh = row.nextElementSibling;
+    row.remove();
+    // Counts already came with the data; a row that left this filter goes when the popover closes.
+    if (filter && filter !== fresh.dataset.visibility) fresh.dataset.leaving = "";
+    else if (focused) fresh.querySelector(".title").focus({ preventScroll: true });
+  });
+  share.addEventListener("toggle", (event) => {
+    const row = rows.querySelector(".row[data-leaving]");
+    if (event.newState === "closed" && row) drop(row);
   });
 
   // Groups are counted again after a search or a delete.
@@ -90,7 +120,7 @@
       group.querySelector("span").textContent = count;
     }
     const left = rows.querySelectorAll(".row").length;
-    document.querySelector(".empty").hidden = left > 0;
+    document.querySelector(".empty").hidden = left > 0 || Boolean(document.querySelector(".more"));
     document.querySelector(".none").hidden = left === 0 || visible().length > 0;
   }
 
@@ -161,6 +191,8 @@
     } else if (remove) {
       pending = remove.value;
       confirm.querySelector("p").textContent = `Delete “${remove.dataset.title}”? Its link will stop working.`;
+      // Escape keeps the last returnValue, so it's cleared or a cancel could delete.
+      confirm.returnValue = "";
       confirm.showModal();
     }
   });
@@ -182,21 +214,24 @@
   function gone(id) {
     const row = [...rows.querySelectorAll(".row")].find((el) => el.dataset.id === id);
     if (!row) return;
-    const list = visible();
-    const at = list.indexOf(row);
-    const next = list[at + 1] ?? list[at - 1];
-    const wasSelected = row === selected();
     for (const key of ["all", row.dataset.visibility]) {
       const count = document.querySelector(`.side [data-count="${key}"] span`);
       if (count) count.textContent = Math.max(0, Number(count.textContent) - 1);
     }
+    drop(row);
+  }
+
+  // Takes a row out of the list, and selects the next one if it was selected.
+  function drop(row) {
+    const list = visible();
+    const at = list.indexOf(row);
+    const next = list[at + 1] ?? list[at - 1];
+    const wasSelected = row === selected();
     row.remove();
     regroup();
     if (!wasSelected) return;
     if (next) return select(next, { focus: true });
-    inspector.hidden = true;
-    inspector.innerHTML = "";
-    share.innerHTML = "";
+    clearPanel();
     search.focus();
   }
 })();
