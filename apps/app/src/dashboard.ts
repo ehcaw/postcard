@@ -10,7 +10,7 @@ import { deleteArtifact } from "./delete";
 import { shareUrl } from "./library";
 import { loginPath } from "./login";
 import { escapeHtml, hashScript, message, page, STYLE } from "./page";
-import { VISIBILITIES, type Visibility } from "./permissions";
+import { VISIBILITIES, type Role, type Visibility } from "./permissions";
 import type { Format } from "./render";
 import { findSession } from "./sessions";
 import { panel } from "./share-panel";
@@ -28,6 +28,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 const FORMATS: Record<Format, string> = { html: "Page", markdown: "Document", slides: "Slideshow", sheet: "Spreadsheet", animation: "Animation" };
 const FORMAT_ICONS: Record<Format, "page" | "doc" | "slides" | "sheet" | "animation"> = { html: "page", markdown: "doc", slides: "slides", sheet: "sheet", animation: "animation" };
 const VISIBILITY: Record<Visibility, string> = { private: "Private", unlisted: "Anyone with the link", public: "Public" };
+const ROLES: Record<Role, string> = { editor: "Editor", viewer: "Viewer" };
 const VISIBILITY_SHORT: Record<Visibility, string> = { private: "Private", unlisted: "Link", public: "Public" };
 
 // Material Icons, 24px.
@@ -37,6 +38,9 @@ const PATHS = {
   slides: "M10 8v8l5-4-5-4zm9-5H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14z",
   sheet: "M20 3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM8 19H4v-4h4v4zm0-6H4V9h4v4zm6 6h-4v-4h4v4zm0-6h-4V9h4v4zm6 6h-4v-4h4v4zm0-6h-4V9h4v4z",
   animation: "M15 2c-2.71 0-5.05 1.54-6.22 3.78-1.28.67-2.34 1.72-3 3C3.54 9.95 2 12.29 2 15c0 3.87 3.13 7 7 7 2.71 0 5.05-1.54 6.22-3.78 1.28-.67 2.34-1.72 3-3C20.46 14.05 22 11.71 22 9c0-3.87-3.13-7-7-7zM9 20c-2.76 0-5-2.24-5-5 0-1.12.37-2.16 1-3 0 3.87 3.13 7 7 7-.84.63-1.88 1-3 1zm3-3c-2.76 0-5-2.24-5-5 0-1.12.37-2.16 1-3 0 3.86 3.13 6.99 7 7-.84.63-1.88 1-3 1zm4.7-3.3c-.53.19-1.1.3-1.7.3-2.76 0-5-2.24-5-5 0-.6.11-1.17.3-1.7.53-.19 1.1-.3 1.7-.3 2.76 0 5 2.24 5 5 0 .6-.11 1.17-.3 1.7zM19 12c0-3.86-3.13-6.99-7-7 .84-.63 1.87-1 3-1 2.76 0 5 2.24 5 5 0 1.12-.37 2.16-1 3z",
+  shared: "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
+  editor: "M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34a.996.996 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z",
+  viewer: "M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z",
   all: "M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z",
   private: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM9 6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9V6zm9 14H6V10h12v10z",
   unlisted: "M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z",
@@ -66,6 +70,7 @@ kbd { padding: 0 5px; border: 1px solid var(--s-hairline); border-radius: 3px; f
 .side nav a:hover { background: var(--s-raised); text-decoration: none; }
 .side nav a[aria-current] { background: var(--s-raised); color: var(--s-ink); }
 .side nav svg { color: var(--s-ink-muted); }
+.side nav hr { margin: 6px 8px; border: 0; border-top: 1px solid var(--s-hairline-soft); }
 .side nav span { margin-left: auto; color: var(--s-ink-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .me { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-left: 8px; color: var(--s-ink-muted); font-size: 12px; }
 .me > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -127,6 +132,7 @@ kbd { padding: 0 5px; border: 1px solid var(--s-hairline); border-radius: 3px; f
   .app { flex-direction: column; }
   .side { flex-direction: row; flex-wrap: wrap; align-items: center; width: auto; padding: 8px 8px 0; border-right: 0; border-bottom: 1px solid var(--s-hairline-soft); }
   .side .logo { padding: 0 8px; }
+  .side nav hr { display: none; }
   .side nav { order: 1; flex-direction: row; width: calc(100% + 16px); margin: 8px -8px 0; padding: 0 8px 8px; overflow-x: auto; }
   .me { margin: 0 0 0 auto; }
   .bar { position: static; }
@@ -148,45 +154,74 @@ type Row = {
   takedownReason: string | null;
   contentId: string;
   versionId: string;
+  /** Only for artifacts shared with the person: their grant, and who made it. */
+  role: Role | null;
+  owner: string | null;
 };
+
+/** A filter in the sidebar. Null is all of the person's own artifacts. */
+type Show = Visibility | "shared" | null;
+type Counts = Record<Visibility | "all" | "shared", number>;
 
 const COLUMNS = `a.id, a.title, a.format, a.visibility, a.created_at AS createdAt,
   COALESCE(v.created_at, a.created_at) AS updatedAt, v.number,
   a.taken_down_at IS NOT NULL AS takenDown, a.takedown_reason AS takedownReason,
   a.content_id AS contentId, a.current_version_id AS versionId`;
-const MINE = `FROM artifacts a LEFT JOIN versions v ON v.id = a.current_version_id
+const MINE = `NULL AS role, NULL AS owner FROM artifacts a LEFT JOIN versions v ON v.id = a.current_version_id
   WHERE a.created_by = ? AND a.deleted_at IS NULL AND a.current_version_id IS NOT NULL`;
+// Shared with the person through a grant linked to their account. "editor" sorts before "viewer".
+// Taken-down artifacts are left out, because only their creator may still see them.
+const SHARED = `g.role AS role, o.email AS owner FROM artifacts a
+  JOIN (SELECT artifact_id, min(role) AS role FROM grants WHERE user_id = ? GROUP BY artifact_id) g ON g.artifact_id = a.id
+  LEFT JOIN versions v ON v.id = a.current_version_id LEFT JOIN users o ON o.id = a.created_by
+  WHERE a.created_by != ? AND a.deleted_at IS NULL AND a.current_version_id IS NOT NULL AND a.taken_down_at IS NULL`;
+const source = (user: User, shared: boolean): [string, string[]] => (shared ? [SHARED, [user.id, user.id]] : [MINE, [user.id]]);
 
 // Names the last row of the page before. The ID separates rows that changed in the same millisecond.
 const CURSOR = /^(\d{1,15})_([a-z0-9]{20})$/;
 
-/** The person's artifacts, most recently changed first. Null if the cursor isn't one of ours. */
-async function listRows(db: D1Database, user: User, show: Visibility | null, cursor: string | null) {
+/** The person's artifacts, or those shared with them, most recently changed first. Null if the cursor isn't one of ours. */
+async function listRows(db: D1Database, user: User, show: Show, cursor: string | null) {
   const after = cursor === null ? null : CURSOR.exec(cursor);
   if (cursor !== null && !after) return null;
+  const [from, binds] = source(user, show === "shared");
+  const visibility = show && show !== "shared" ? show : null;
   const { results } = await db
     .prepare(
-      `SELECT ${COLUMNS} ${MINE} ${show ? "AND a.visibility = ?" : ""}
+      `SELECT ${COLUMNS}, ${from} ${visibility ? "AND a.visibility = ?" : ""}
        ${after ? "AND (COALESCE(v.created_at, a.created_at), a.id) < (?, ?)" : ""}
        ORDER BY updatedAt DESC, a.id DESC LIMIT ?`,
     )
-    .bind(user.id, ...(show ? [show] : []), ...(after ? [Number(after[1]), after[2]] : []), PAGE_SIZE + 1)
+    .bind(...binds, ...(visibility ? [visibility] : []), ...(after ? [Number(after[1]), after[2]] : []), PAGE_SIZE + 1)
     .all<Row>();
   const rows = results.slice(0, PAGE_SIZE);
   const last = rows.at(-1);
   return { rows, next: last && results.length > PAGE_SIZE ? `${last.updatedAt}_${last.id}` : null };
 }
 
-const findRow = (db: D1Database, user: User, id: string) =>
-  db.prepare(`SELECT ${COLUMNS} ${MINE} AND a.id = ?`).bind(user.id, id).first<Row>();
+/** One of the person's artifacts, or one shared with them. */
+async function findRow(db: D1Database, user: User, id: string): Promise<Row | null> {
+  for (const shared of [false, true]) {
+    const [from, binds] = source(user, shared);
+    const found = await db.prepare(`SELECT ${COLUMNS}, ${from} AND a.id = ?`).bind(...binds, id).first<Row>();
+    if (found) return found;
+  }
+  return null;
+}
 
-async function countRows(db: D1Database, user: User): Promise<Record<Visibility | "all", number>> {
-  const { results } = await db
-    .prepare(`SELECT a.visibility, count(*) AS n ${MINE} GROUP BY a.visibility`)
-    .bind(user.id)
-    .all<{ visibility: Visibility; n: number }>();
-  const counts = { all: 0, private: 0, unlisted: 0, public: 0 };
-  for (const { visibility, n } of results) {
+async function countRows(db: D1Database, user: User): Promise<Counts> {
+  const [mine, shared] = await Promise.all([
+    db
+      .prepare(`SELECT a.visibility, count(*) AS n, ${MINE} GROUP BY a.visibility`)
+      .bind(user.id)
+      .all<{ visibility: Visibility; n: number }>(),
+    db
+      .prepare(`SELECT count(*) AS n, ${SHARED}`)
+      .bind(user.id, user.id)
+      .first<number>("n"),
+  ]);
+  const counts: Counts = { all: 0, private: 0, unlisted: 0, public: 0, shared: shared ?? 0 };
+  for (const { visibility, n } of mine.results) {
     counts[visibility] = n;
     counts.all += n;
   }
@@ -205,10 +240,13 @@ const deleteButton = (id: string, title: string, size = 14) =>
 function row(r: Row, selected: boolean): string {
   const id = escapeHtml(r.id);
   const title = escapeHtml(r.title);
-  const status = r.takenDown
-    ? `<span class="vis down">Taken down</span>`
-    : `<span class="vis">${icon(r.visibility, 14)}${VISIBILITY_SHORT[r.visibility]}</span>`;
-  return `<div class="row" role="option" aria-selected="${selected}" data-id="${id}" data-visibility="${r.visibility}">${icon(FORMAT_ICONS[r.format])}<a class="title" href="/a/${id}">${title}</a>${status}<span class="when">${when(r.updatedAt)}</span><span class="acts">${copyButton(r.id, title)}${deleteButton(r.id, title)}</span></div>`;
+  const status = r.role
+    ? `<span class="vis">${icon(r.role, 14)}${ROLES[r.role]}</span>`
+    : r.takenDown
+      ? `<span class="vis down">Taken down</span>`
+      : `<span class="vis">${icon(r.visibility, 14)}${VISIBILITY_SHORT[r.visibility]}</span>`;
+  const acts = copyButton(r.id, title) + (r.role ? "" : deleteButton(r.id, title));
+  return `<div class="row" role="option" aria-selected="${selected}" data-id="${id}" data-visibility="${r.visibility}">${icon(FORMAT_ICONS[r.format])}<a class="title" href="/a/${id}">${title}</a>${status}<span class="when">${when(r.updatedAt)}</span><span class="acts">${acts}</span></div>`;
 }
 
 function rowsHtml(rows: Row[], selectedId: string | null): string {
@@ -247,6 +285,21 @@ function inspector(r: Row, sharedWith: number, previewHtml: string): string {
   const id = escapeHtml(r.id);
   const title = escapeHtml(r.title);
   const people = sharedWith === 0 ? "Nobody yet" : sharedWith === 1 ? "1 person" : `${sharedWith} people`;
+  const open = `<a class="s-btn" href="/a/${id}">${icon("open", 14)}Open</a>`;
+  const link = `<div class="link"><code>${escapeHtml(shareUrl(r.id).replace(/^https:\/\//, ""))}</code>${copyButton(r.id, title)}</div>`;
+  if (r.role) {
+    const shared: [string, string][] = [
+      ["Format", `${icon(FORMAT_ICONS[r.format], 14)}${FORMATS[r.format]}`],
+      ["Owner", r.owner ? escapeHtml(r.owner) : "Someone"],
+      ["You can", `${icon(r.role, 14)}${r.role === "editor" ? "Edit" : "View"}`],
+      ["Version", r.number === null ? "" : `v${r.number}`],
+      ["Updated", when(r.updatedAt)],
+    ];
+    return `${previewHtml}<h2>${title}</h2>
+<dl>${shared.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
+${link}
+<div class="actions">${open}</div>`;
+  }
   const details: [string, string][] = [
     ["Format", `${icon(FORMAT_ICONS[r.format], 14)}${FORMATS[r.format]}`],
     ["Access", `${icon(r.visibility, 14)}${VISIBILITY[r.visibility]}`],
@@ -259,21 +312,16 @@ function inspector(r: Row, sharedWith: number, previewHtml: string): string {
   const share = r.takenDown ? "" : `<button type="button" popovertarget="share">${icon("share", 14)}Share</button>`;
   return `${previewHtml}<h2>${title}</h2>${down}
 <dl>${details.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
-<div class="link"><code>${escapeHtml(shareUrl(r.id).replace(/^https:\/\//, ""))}</code>${copyButton(r.id, title)}</div>
-<div class="actions"><a class="s-btn" href="/a/${id}">${icon("open", 14)}Open</a>${share}${deleteButton(r.id, title, 16)}</div>`;
+${link}
+<div class="actions">${open}${share}${deleteButton(r.id, title, 16)}</div>`;
 }
 
-function nav(counts: Record<Visibility | "all", number>, show: Visibility | null): string {
-  const items: [Visibility | null, string, keyof typeof PATHS][] = [
-    [null, "All", "all"],
-    ...VISIBILITIES.map((v) => [v, VISIBILITY[v], v] as [Visibility, string, Visibility]),
-  ];
-  return `<nav aria-label="Filter">${items
-    .map(([v, label, iconName]) => {
-      const href = v ? `/dashboard?show=${v}` : "/dashboard";
-      return `<a href="${href}"${v === show ? ` aria-current="page"` : ""} data-count="${v ?? "all"}">${icon(iconName)}${label}<span>${counts[v ?? "all"]}</span></a>`;
-    })
-    .join("")}</nav>`;
+function nav(counts: Counts, show: Show): string {
+  const item = (v: Show, label: string, iconName: keyof typeof PATHS) => {
+    const href = v ? `/dashboard?show=${v}` : "/dashboard";
+    return `<a href="${href}"${v === show ? ` aria-current="page"` : ""} data-count="${v ?? "all"}">${icon(iconName)}${label}<span>${counts[v ?? "all"]}</span></a>`;
+  };
+  return `<nav aria-label="Filter">${item(null, "All", "all")}${VISIBILITIES.map((v) => item(v, VISIBILITY[v], v)).join("")}<hr>${item("shared", "Shared with me", "shared")}</nav>`;
 }
 
 /** `note` is text for the toast. */
@@ -308,16 +356,18 @@ async function dashboardPage(request: Request, url: URL, env: Env): Promise<Resp
   }
   const { user } = session;
   const wanted = url.searchParams.get("show");
-  const show = VISIBILITIES.find((v) => v === wanted) ?? null;
+  const show: Show = wanted === "shared" ? "shared" : (VISIBILITIES.find((v) => v === wanted) ?? null);
   const [found, counts] = await Promise.all([listRows(env.DB, user, show, url.searchParams.get("after")), countRows(env.DB, user)]);
   if (!found) return message(env, 400, "Page not found", "The link may be incomplete.", `<p><a href="/dashboard">Back to your artifacts</a></p>`);
 
   const { rows, next } = found;
   const wantedId = url.searchParams.get("id");
   const selected = rows.find((r) => r.id === wantedId) ?? rows[0] ?? null;
-  const emails = selected ? (await listGrants(env.DB, selected.id)).map((grant) => grant.email) : [];
-  const heading = show ? VISIBILITY[show] : "All artifacts";
-  const emptyText = show ? "Nothing here." : "Nothing here yet. Ask your agent to make something with Postcard.";
+  const mine = selected && !selected.role;
+  const emails = mine ? (await listGrants(env.DB, selected.id)).map((grant) => grant.email) : [];
+  const heading = show === "shared" ? "Shared with me" : show ? VISIBILITY[show] : "All artifacts";
+  const emptyText =
+    show === "shared" ? "Nothing shared with you yet." : show ? "Nothing here." : "Nothing here yet. Ask your agent to make something with Postcard.";
   const more = next ? `<a class="more" href="/dashboard?${new URLSearchParams({ ...(show && { show }), after: next })}">Older</a>` : "";
   const script = toggleJs + shareJs + dashboardJs;
 
@@ -333,7 +383,7 @@ async function dashboardPage(request: Request, url: URL, env: Env): Promise<Resp
 <p class="empty"${rows.length === 0 ? "" : " hidden"}>${emptyText}</p><p class="none" hidden>No matches.</p>${more}</main>
 <aside class="inspector" aria-label="Details"${selected ? "" : " hidden"}>${selected ? inspector(selected, emails.length, await preview(env, request, selected)) : ""}</aside>
 </div>
-<div id="share" popover tabindex="-1" role="dialog" aria-label="Share">${selected && !selected.takenDown ? panel(selected.id, selected.visibility, emails) : ""}</div>
+<div id="share" popover tabindex="-1" role="dialog" aria-label="Share">${mine && !selected.takenDown ? panel(selected.id, selected.visibility, emails) : ""}</div>
 <dialog id="confirm" aria-label="Delete"><form method="dialog"><p></p><div class="end"><button value="cancel" autofocus>Cancel</button><button class="s-btn" value="delete">Delete</button></div></form></dialog>
 <div id="toast" popover="manual" role="status"></div>
 <script>${script}</script>`,
@@ -348,11 +398,11 @@ async function details(request: Request, url: URL, env: Env): Promise<Response> 
   const id = url.pathname.slice("/dashboard/".length);
   const r = await findRow(env.DB, session.user, id);
   if (!r) return answer(404, { note: GONE });
-  const emails = (await listGrants(env.DB, r.id)).map((grant) => grant.email);
+  const emails = r.role ? [] : (await listGrants(env.DB, r.id)).map((grant) => grant.email);
   const selected = url.searchParams.get("selected") !== "0";
   return answer(200, {
     inspector: inspector(r, emails.length, url.searchParams.get("preview") === "0" ? "" : await preview(env, request, r)),
-    share: r.takenDown ? "" : panel(r.id, r.visibility, emails),
+    share: r.takenDown || r.role ? "" : panel(r.id, r.visibility, emails),
     row: row(r, selected),
     counts: await countRows(env.DB, session.user),
   });

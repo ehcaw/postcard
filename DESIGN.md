@@ -348,9 +348,9 @@ can(user, action, artifact) =
 ### Dashboard
 
 - `/dashboard` shows the signed-in person's own artifacts in three columns. Signed-out visitors are sent to sign in and back.
-- The sidebar filters by who can open them (`?show=private|unlisted|public`), with a count for each.
+- The sidebar filters by who can open them (`?show=private|unlisted|public`), with a count for each. "Shared with me" (`?show=shared`) lists artifacts other people shared with the person through a grant linked to their account, with their role and the owner. Those have no Share or Delete, and taken-down ones are left out. The query scans `grants` by `user_id`, which has no index; fine at beta size.
 - The list is grouped into "This week" and "Earlier", most recently changed first, 50 at a time. Search filters the loaded rows in the browser. ↑ and ↓ move between rows, Enter opens one, `/` searches.
-- The details panel shows the selected artifact: a preview, format, access, version, dates, how many people it's shared with, its link, and Open, Share and Delete. `GET /dashboard/<id>` returns the panel, row and Share popover as HTML in JSON, for the creator only. The Share popover is the same one as on the artifact's page.
+- The details panel shows the selected artifact: a preview, format, access, version, dates, how many people it's shared with, its link, and Open, Share and Delete. `GET /dashboard/<id>` returns the panel, row and Share popover as HTML in JSON, for the creator, or for someone it's shared with. The Share popover is the same one as on the artifact's page.
 - The preview is the artifact itself at a quarter size, in the same sandboxed iframe from the content domain as on its own page, with a fresh token. It can't be clicked into or focused; clicking it opens the artifact. Taken-down artifacts have none.
 - Rows copy the link or delete on hover. Deleting asks first, then sends `POST /dashboard` with the same function and access check as the MCP `delete` tool, and needs our own `Origin`.
 - Below 900px the panel is hidden and titles open the artifact. Below 640px the sidebar becomes a row of filters at the top.

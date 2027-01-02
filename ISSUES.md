@@ -509,6 +509,15 @@ Depends on: 38
 
 **Accept when** I can find, copy, share and delete my artifacts without an agent.
 
+### 55. Show what's shared with me on the dashboard
+
+Depends on: 54
+
+- [x] A "Shared with me" filter lists artifacts others shared with me, with my role and the owner
+- [x] They only offer Open and Copy link, and taken-down ones are hidden
+
+**Accept when** I can find an artifact someone shared with me without looking for the link.
+
 ## Milestone 6: Animations
 
 **Done when** an agent can turn a short brief into an animation that plays and scrubs smoothly on a computer and a phone. See [ROADMAP.md](ROADMAP.md#6-animations).
