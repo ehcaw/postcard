@@ -941,7 +941,7 @@ async function changeVisibility(env: Env, user: User, input: z.output<typeof set
   const result = await setVisibility(env.DB, user, id, input.visibility);
   if (!result.ok) return refused(result.error);
   const { visibility, requestId } = result;
-  if (visibility === "private" && requestId === null) await announce(env, id, "access");
+  if (visibility === "private" && result.changed) await announce(env, id, "access");
   const output = {
     url: shareUrl(id),
     visibility,

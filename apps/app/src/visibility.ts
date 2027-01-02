@@ -11,10 +11,13 @@ import type { User } from "./users";
 const REQUEST_LIFETIME_MS = 15 * 60 * 1000;
 
 export type SetResult =
-  | { ok: true; visibility: Visibility; requestId: string | null }
+  | { ok: true; visibility: Visibility; requestId: string | null; changed: boolean }
   | { ok: false; error: Refusal };
 
-/** `requestId` is set if the change waits for confirmation. `visibility` is what it is now. */
+/**
+ * `requestId` is set if the change waits for confirmation. `visibility` is what it is now, and `changed`
+ * is false if it already was.
+ */
 export async function setVisibility(
   db: D1Database,
   user: User,
@@ -36,7 +39,9 @@ export async function setVisibility(
     // The newest call wins, so an older request must not widen it again.
     db.prepare("DELETE FROM visibility_requests WHERE artifact_id = ?").bind(artifactId),
   ]);
-  if (changed!.meta.changes === 1) return { ok: true, visibility: wanted, requestId: null };
+  if (changed!.meta.changes === 1) {
+    return { ok: true, visibility: wanted, requestId: null, changed: found.artifact.visibility !== wanted };
+  }
 
   const requestId = randomId();
   await db
@@ -47,7 +52,7 @@ export async function setVisibility(
     )
     .bind(requestId, artifactId, user.id, wanted, Date.now() + REQUEST_LIFETIME_MS)
     .run();
-  return { ok: true, visibility: found.artifact.visibility, requestId };
+  return { ok: true, visibility: found.artifact.visibility, requestId, changed: false };
 }
 
 export type VisibilityRequest = { artifactId: string; title: string; from: Visibility; to: Visibility };

@@ -94,8 +94,12 @@ describe("announce", () => {
   it("leaves pages alone when nothing changed", async () => {
     const call = await mcp();
     const { id, version } = await create();
-    const { viewer } = await pages(id, version);
+    await env.DB.prepare("UPDATE artifacts SET visibility = 'private' WHERE id = ?").bind(id).run();
+    const viewer = await connect(`/live/${id}?version=${version}`, await signedIn(owner));
     await call("revoke", { id, email: "nobody@example.com" });
+    await call("set_visibility", { id, visibility: "private" });
+    // Pressing Save on an artifact that is already private.
+    await sharePopover(id, { visibility: "private" });
     await call("set_visibility", { id, visibility: "public" }); // Only a request, until confirmed.
     await call("share", { id, email: "someone@example.com" });
     // Something that does reach the page, to know the ones before it had their chance.

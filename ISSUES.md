@@ -673,6 +673,7 @@ Depends on: 42, 45. Details: [docs/tickets/47-draft.md](docs/tickets/47-draft.md
 - [ ] Every update stored in the room's SQLite as it happens, and compacted
 - [ ] A version published elsewhere replaces the draft, and closes editors with 4001 (the agent wins)
 - [ ] An unchanged draft is dropped an hour after the last editor leaves. A changed one is kept
+- [ ] A connection that joins while access changes is checked again once it's in the room. Today `/live` checks D1, then joins, so an announce in between is missed
 
 **Accept when** tests show two editors sync, a viewer gets nothing, and a draft survives a restart.
 
