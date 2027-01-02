@@ -5,7 +5,7 @@
 (() => {
   const popover = document.querySelector("#share");
   const toast = document.querySelector("#toast");
-  let sending = false;
+  let queue = Promise.resolve(true);
   let timer;
 
   function say(text) {
@@ -37,10 +37,17 @@
     }
   });
 
-  /** Sends a change. `refocus` finds what gets the focus back once the popover is replaced. */
-  async function send(url, body, refocus) {
-    if (sending) return false;
-    sending = true;
+  /**
+   * Sends a change. `refocus` finds what gets the focus back once the popover is replaced. Changes are sent
+   * one at a time, in order, so a quick second pick (or undoing a mistake) isn't lost.
+   */
+  function send(url, body, refocus) {
+    const sent = queue.then(() => sendNow(url, body, refocus));
+    queue = sent;
+    return sent;
+  }
+
+  async function sendNow(url, body, refocus) {
     try {
       const res = await fetch(url, { method: "POST", body });
       const { note, html } = await res.json();
@@ -56,8 +63,6 @@
     } catch {
       say("That may not have been saved. Reload the page to check.");
       return false;
-    } finally {
-      sending = false;
     }
   }
 

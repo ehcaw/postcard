@@ -91,13 +91,17 @@ export async function handleShareRoute(request: Request, url: URL, env: Env): Pr
       if (!result.sharedWith.includes(result.email)) note = `${result.email} was removed, so nothing changed`;
       else note = `${result.email} ${role === "editor" ? "can edit" : "can only view"} now`;
     } else if (add !== null || remove !== null) {
+      // A missing role means view, but one that isn't a role is refused rather than read as view.
+      if (add !== null && fields.has("role") && !role) return answer(400, "Choose what they can do.");
       const result = add !== null ? await share(env.DB, user, id, add, role ?? "viewer") : await revoke(env.DB, user, id, remove!);
       if (!result.ok) {
         return result.error === "bad-email" ? answer(400, "That isn't an email address.") : answer(404, GONE);
       }
       // Their open pages check again, and lose access, or the editor.
-      if (("removed" in result && result.removed) || ("lostEdit" in result && result.lostEdit)) await announce(env, id, "access");
-      if (add !== null) note = `Added ${result.email}. Send them the link`;
+      const lostEdit = "lostEdit" in result && result.lostEdit;
+      if (("removed" in result && result.removed) || lostEdit || ("moved" in result && result.moved)) await announce(env, id, "access");
+      if (lostEdit) note = `${result.email} can only view now`;
+      else if (add !== null) note = `Added ${result.email}. Send them the link`;
       else if (result.visibility === "private") note = `Removed ${result.email}`;
       else note = `Removed ${result.email}. Anyone with the link can still open it.`;
     } else {

@@ -89,6 +89,7 @@ describe("the Share popover", () => {
     // An editor's page stays open until the right is taken away.
     const page = await connect(`/live/${id}`, await signedIn(friend));
     expect((await send(id, { person: email, role: "editor" })).note).toBe(`${email} can edit now`);
+    expect(page.closed()).toBeUndefined();
     const viewer = await send(id, { person: email, role: "viewer" });
     expect(viewer).toMatchObject({ status: 200, note: `${email} can only view now` });
     expect(viewer.html).toContain('<option value="viewer" selected>');
@@ -99,9 +100,14 @@ describe("the Share popover", () => {
     // Adding again with "Can view" takes it away too.
     await send(id, { person: email, role: "editor" });
     const again = await connect(`/live/${id}`, await signedIn(friend));
-    await send(id, { add: email, role: "viewer" });
+    expect((await send(id, { add: email, role: "viewer" })).note).toBe(`${email} can only view now`);
     expect(await roleOf()).toBe("viewer");
     await until(() => expect(again.closed()).toBe(CLOSE_CHECK));
+
+    // A role that isn't one is refused, not read as "Can view".
+    await send(id, { person: email, role: "editor" });
+    expect((await send(id, { add: email, role: "owner" })).status).toBe(400);
+    expect(await roleOf()).toBe("editor");
   });
 
   it("never adds a grant back with a role change", async () => {
@@ -135,7 +141,15 @@ describe("the Share popover", () => {
 
   it("refuses bad input", async () => {
     const id = await create();
-    const fields_ = [{ add: "ada" }, { visibility: "everyone" }, {}, { person: "a@example.com" }, { person: "ada", role: "editor" }];
+    const fields_ = [
+      { add: "ada" },
+      { visibility: "everyone" },
+      {},
+      { person: "a@example.com" },
+      { person: "ada", role: "editor" },
+      { add: "a@example.com", role: "owner" },
+      { add: "a@example.com", role: "" },
+    ];
     for (const fields of fields_ as Record<string, string>[]) {
       const refused = await send(id, fields);
       expect(refused.status).toBe(400);
@@ -157,13 +171,20 @@ describe("the Share popover", () => {
       [id, stranger, 404],
       [id, { ...(await signedIn(owner)), origin: "https://humble-dolphin.pointer.ink" }, 403],
     ];
-    for (const fields of [{ add: "a@example.com" }, { remove: `${friend.id}@example.com` }, { visibility: "public" }] as Record<string, string>[]) {
+    const changes: Record<string, string>[] = [
+      { add: "a@example.com" },
+      { remove: `${friend.id}@example.com` },
+      { visibility: "public" },
+      { person: `${friend.id}@example.com`, role: "editor" },
+    ];
+    for (const fields of changes) {
       for (const [target, headers, status] of attempts) expect((await send(target, fields, headers)).status).toBe(status);
       // A private artifact can't be told from a missing one.
       expect(await send(id, fields, stranger)).toEqual(await send(randomId(), fields, stranger));
     }
     expect(await visibilityOf(id)).toBe("private");
     expect(await grantsOf(id)).toEqual([`${friend.id}@example.com`]);
+    expect(await env.DB.prepare("SELECT role FROM grants WHERE artifact_id = ?").bind(id).first("role")).toBe("viewer");
   });
 
   it("does nothing with a taken-down artifact, or a GET", async () => {
