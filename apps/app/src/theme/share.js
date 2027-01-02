@@ -1,5 +1,5 @@
 /*
- * The Share popover on /a/<id>. It runs in our own page (wrapper.ts), not in artifacts, and only for the creator.
+ * The Share popover on /a/<id> and /dashboard. It runs in our own pages, not in artifacts, and only for the creator.
  * The browser opens and closes the popover. This sends its forms without reloading the artifact.
  */
 (() => {
@@ -51,6 +51,8 @@
         popover.querySelector(body.has("visibility") ? "[name=visibility]:checked" : "[name=add]").focus();
       }
       say(note);
+      // The dashboard updates its details panel.
+      if (res.ok) popover.dispatchEvent(new Event("postcard:shared"));
     } catch {
       say("That may not have been saved. Reload the page to check.");
     } finally {

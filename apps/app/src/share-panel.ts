@@ -19,8 +19,8 @@ export const SHARE_BUTTON = `<button type="button" class="share" popovertarget="
 
 const LABELS: Record<Visibility, string> = { private: "Private", unlisted: "Anyone with the link", public: "Public on the web" };
 
-/** The part that is replaced after each change. */
-function panel(id: string, visibility: Visibility, emails: string[]): string {
+/** The part that is replaced after each change. The dashboard shows it too. */
+export function panel(id: string, visibility: Visibility, emails: string[]): string {
   const people = emails.map((email) => {
     const text = escapeHtml(email);
     return `<li><span>${text}</span> <button name="remove" value="${text}" aria-label="Remove ${text}">Remove</button></li>`;

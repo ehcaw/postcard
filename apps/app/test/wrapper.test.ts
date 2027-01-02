@@ -105,10 +105,10 @@ describe("wrapper page /a/<id>", () => {
     expect(pageHtml).not.toContain("location.hash");
   });
 
-  it("shows the logo, linked to the front page", async () => {
+  it("shows the logo, linked to the dashboard for the creator", async () => {
     const { artifactId } = await create();
     const html = await (await open(`/a/${artifactId}`, await signedIn(owner))).text();
-    expect(html).toMatch(/<header><a class="logo" href="\/" aria-label="Postcard"[^>]*><svg [^]*?<\/svg><\/a><h1>/);
+    expect(html).toMatch(/<header><a class="logo" href="\/dashboard" aria-label="Your artifacts"[^>]*><svg [^]*?<\/svg><\/a><h1>/);
   });
 
   it("escapes the title", async () => {

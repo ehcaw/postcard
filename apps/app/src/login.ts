@@ -21,7 +21,7 @@ const CLEAR_SWITCH = cookie(SWITCH_COOKIE, "", 0);
 const CLEAR_LOGIN = cookie(LOGIN_COOKIE, "", 0);
 
 /** The only pages to return to after signing in. Nothing else, so a link can't use us to send people elsewhere. */
-const RETURN_PATH = /^\/(?:a|confirm|report)\/[a-z0-9]{20}\/?$/;
+const RETURN_PATH = /^\/(?:(?:a|confirm|report)\/[a-z0-9]{20}\/?|dashboard)$/;
 
 /** Where to sign in and then return to `path`, or null if it isn't a page of ours. */
 export const loginPath = (path: string) =>
