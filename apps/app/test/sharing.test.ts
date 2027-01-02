@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { authorize } from "../src/permissions";
 import { publish } from "../src/publish";
 import { startSession } from "../src/sessions";
-import { share } from "../src/sharing";
+import { setRole, share } from "../src/sharing";
 import { signInUser, type User } from "../src/users";
 import { connect } from "./mcp-client";
 import { owner } from "./users";
@@ -18,12 +18,12 @@ async function create() {
   return result.artifactId;
 }
 
-type Output = { url: string; visibility: string; shared_with: string[]; note: string };
+type Output = { url: string; visibility: string; shared_with: string[]; editors: string[]; note: string };
 
 /** Calls a tool as the owner, with a real MCP client. */
-async function call(name: "share" | "revoke", id: string, email: string) {
+async function call(name: "share" | "revoke", id: string, email: string, extra: Record<string, unknown> = {}) {
   const client = await connect();
-  const result = await client.callTool({ name, arguments: { id, email } });
+  const result = await client.callTool({ name, arguments: { id, email, ...extra } });
   return { isError: result.isError === true, text: JSON.stringify(result.content), output: result.structuredContent as Output };
 }
 
@@ -47,6 +47,7 @@ describe("share and revoke", () => {
       url: `${ORIGIN}/a/${id}`,
       visibility: "private",
       shared_with: [email],
+      editors: [],
       note: expect.stringMatching(/No email was sent/),
     });
 
@@ -93,6 +94,59 @@ describe("share and revoke", () => {
     const again = await call("revoke", id, email);
     expect(again.isError).toBe(false);
     expect(again.output).toMatchObject({ shared_with: [other], note: expect.stringMatching(/wasn't shared with/) });
+  });
+
+  it("shares as an editor, and keeps or changes the role only when asked", async () => {
+    const id = await create();
+    const [email, other] = [newEmail(), newEmail()];
+    const editor = await signUp(email);
+    const shared = await call("share", id, email, { role: "editor" });
+    expect(shared.output).toMatchObject({ shared_with: [email], editors: [email] });
+    expect((await authorize(env.DB, editor, "edit", id)).ok).toBe(true);
+
+    const kept = await call("share", id, email);
+    expect(kept.output).toMatchObject({ shared_with: [email], editors: [email] });
+    const viewer = await call("share", id, email, { role: "viewer" });
+    expect(viewer.output).toMatchObject({ shared_with: [email], editors: [] });
+    expect((await authorize(env.DB, editor, "edit", id)).ok).toBe(false);
+
+    const added = await call("share", id, other, { role: "editor" });
+    expect(added.output.shared_with).toEqual(expect.arrayContaining([email, other]));
+    expect(added.output.editors).toEqual([other]);
+  });
+
+  it("changes a role without adding a grant", async () => {
+    const id = await create();
+    const email = newEmail();
+    expect(await share(env.DB, owner, id, email, "editor")).toMatchObject({ ok: true, sharedWith: [email], editors: [email] });
+    expect(await setRole(env.DB, owner, id, email, "viewer")).toEqual({
+      ok: true,
+      email,
+      visibility: "private",
+      sharedWith: [email],
+      editors: [],
+      changed: true,
+    });
+    expect(await setRole(env.DB, owner, id, email, "viewer")).toMatchObject({ changed: false, editors: [] });
+    const stranger = newEmail();
+    expect(await setRole(env.DB, owner, id, stranger, "editor")).toEqual({
+      ok: true,
+      email: stranger,
+      visibility: "private",
+      sharedWith: [email],
+      editors: [],
+      changed: false,
+    });
+    expect(await env.DB.prepare("SELECT 1 FROM grants WHERE artifact_id = ? AND email = ?").bind(id, stranger).first()).toBeNull();
+    expect(await setRole(env.DB, owner, id, "nope", "editor")).toEqual({ ok: false, error: "bad-email" });
+  });
+
+  it("offers a role on share, not on revoke", async () => {
+    const { tools } = await (await connect()).listTools();
+    const properties = (name: string) =>
+      (tools.find((tool) => tool.name === name)!.inputSchema.properties ?? {}) as Record<string, unknown>;
+    expect(properties("share")).toHaveProperty("role");
+    expect(properties("revoke")).not.toHaveProperty("role");
   });
 
   it("remove a grant that was never linked", async () => {

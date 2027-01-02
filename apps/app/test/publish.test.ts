@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openVersion } from "../src/library";
 import { freeContentId, isContentIdTaken, publish, type EditInput, type PublishFile, type PublishResult, type Storage } from "../src/publish";
 import { applyTheme, FORMAT_FILES, THEME_PATHS } from "../src/theme";
-import { owner } from "./users";
+import { grant, newUser, owner } from "./users";
 
 const storage: Storage = { DB: env.DB, FILES: env.FILES };
 const MiB = 1024 * 1024;
@@ -66,7 +66,11 @@ async function manifestOf(result: Ok): Promise<Manifest> {
 
 // Storage isn't reset between tests, so start each one empty.
 beforeEach(async () => {
-  await env.DB.batch([env.DB.prepare("DELETE FROM versions"), env.DB.prepare("DELETE FROM artifacts")]);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM grants"),
+    env.DB.prepare("DELETE FROM versions"),
+    env.DB.prepare("DELETE FROM artifacts"),
+  ]);
   const keys = (await env.FILES.list()).objects.map((object) => object.key);
   if (keys.length > 0) await env.FILES.delete(keys);
 });
@@ -490,6 +494,58 @@ describe("edit", () => {
       await publish(storage, owner, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v4")] }),
     );
     expect(v4.number).toBe(4);
+  });
+});
+
+describe("editing as an editor", () => {
+  const storedBytes = async (userId: string) =>
+    (await env.DB.prepare("SELECT COALESCE(SUM(bytes), 0) AS bytes FROM versions WHERE created_by = ?").bind(userId).first<{ bytes: number }>())!.bytes;
+  const versionCount = async (userId: string) =>
+    (await env.DB.prepare("SELECT COUNT(*) AS n FROM versions WHERE created_by = ?").bind(userId).first<{ n: number }>())!.n;
+
+  it("lets an editor with no invite publish, recorded and counted as theirs", async () => {
+    const creator = await newUser({ canCreate: true });
+    const editor = await newUser();
+    const v1 = expectOk(await publish(storage, creator, { title: "Shared", format: "html", files: [page("v1")] }));
+    await grant(v1.artifactId, editor, "editor");
+
+    const creatorCount = await versionCount(creator.id);
+    const creatorBytes = await storedBytes(creator.id);
+    const v2 = expectOk(await publish(storage, editor, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] }));
+
+    const row = await env.DB.prepare("SELECT created_by, bytes FROM versions WHERE id = ?")
+      .bind(v2.versionId)
+      .first<{ created_by: string; bytes: number }>();
+    expect(row?.created_by).toBe(editor.id);
+    expect(row?.bytes).toBeGreaterThan(0);
+    expect(await versionCount(editor.id)).toBe(1);
+    expect(await storedBytes(editor.id)).toBe(row?.bytes);
+    expect(await versionCount(creator.id)).toBe(creatorCount);
+    expect(await storedBytes(creator.id)).toBe(creatorBytes);
+  });
+
+  it("refuses a viewer, who can still view", async () => {
+    const creator = await newUser({ canCreate: true });
+    const viewer = await newUser();
+    const v1 = expectOk(await publish(storage, creator, { title: "Shared", format: "html", files: [page("v1")] }));
+    await grant(v1.artifactId, viewer, "viewer");
+    expect(await publish(storage, viewer, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] })).toEqual({
+      ok: false,
+      error: "not-creator",
+    });
+    expect((await openVersion(storage, viewer, v1.artifactId)).ok).toBe(true);
+  });
+
+  it("stops an editor when the creator is uninvited", async () => {
+    const creator = await newUser({ canCreate: true });
+    const editor = await newUser();
+    const v1 = expectOk(await publish(storage, creator, { title: "Shared", format: "html", files: [page("v1")] }));
+    await grant(v1.artifactId, editor, "editor");
+    await env.DB.prepare("UPDATE users SET can_create = 0 WHERE id = ?").bind(creator.id).run();
+    expect(await publish(storage, editor, { artifactId: v1.artifactId, baseVersionId: v1.versionId, files: [page("v2")] })).toEqual({
+      ok: false,
+      error: "creator-cannot-create",
+    });
   });
 });
 

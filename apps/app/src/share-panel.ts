@@ -39,7 +39,7 @@ ${choices.join("\n")}</fieldset>
 /** The popover itself. The caller has checked that the visitor may share the artifact. */
 export async function sharePopover(db: D1Database, id: string, visibility: Visibility): Promise<string> {
   return `<div id="share" popover tabindex="-1" role="dialog" aria-label="Share">
-${panel(id, visibility, await listGrants(db, id))}</div>
+${panel(id, visibility, (await listGrants(db, id)).map((grant) => grant.email))}</div>
 <div id="toast" popover="manual" role="status"></div>`;
 }
 
@@ -93,7 +93,7 @@ export async function handleShareRoute(request: Request, url: URL, env: Env): Pr
     // Read again, so the popover shows what is stored, including changes made over MCP.
     const found = await authorize(env.DB, user, "share", id);
     if (!found.ok) return answer(404, GONE);
-    return answer(200, note, panel(id, found.artifact.visibility, await listGrants(env.DB, id)));
+    return answer(200, note, panel(id, found.artifact.visibility, (await listGrants(env.DB, id)).map((grant) => grant.email)));
   } catch (err) {
     console.error("sharing from the page failed", err);
     return answer(503, "Something went wrong. Reload the page to check, then try again.");

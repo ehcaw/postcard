@@ -181,7 +181,7 @@ describe("sessions", () => {
     expect(html).toContain("ada@example.com");
 
     await env.DB.prepare(
-      "INSERT INTO grants SELECT ?, email, id, 0 FROM users WHERE workos_user_id = 'user_ada'",
+      "INSERT INTO grants SELECT ?, email, id, 0, 'viewer' FROM users WHERE workos_user_id = 'user_ada'",
     ).bind(id).run();
     expect(await (await go(`/a/${id}`, { cookie })).text()).toContain("Secret plan");
   });
