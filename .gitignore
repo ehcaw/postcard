@@ -5,3 +5,5 @@ dist/
 !.dev.vars.example
 *.log
 .DS_Store
+apps/app/src/editor/
+apps/app/public/_editor/

@@ -4,6 +4,10 @@
   "name": "shard-app",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
+  // Builds the editor page's script into public/_editor/ before dev and deploy (ticket 51).
+  "build": { "command": "pnpm build:editor" },
+  // Served by Cloudflare before the Worker runs, and not counted in its size. Only the editor script so far.
+  "assets": { "directory": "./public" },
   // The default theme (src/theme) is part of the Worker, which copies it into artifacts.
   "rules": [
     { "type": "Text", "globs": ["**/*.css", "**/*.txt", "**/*.html", "**/*.md", "**/*.svg", "**/theme/*.js", "**/landing/*.js"] },
