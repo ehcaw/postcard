@@ -202,6 +202,7 @@ const REQUEST_UPLOAD_DESCRIPTION = `Upload files that can't be sent as text, suc
 - You must be able to run commands and reach the upload_url. If you can't, use SVG, or a data: URI for a small image.
 - Files are published exactly as they are. Photos can contain the place they were taken, so remove that first, for example with exiftool -all= --icc_profile:all -tagsfromfile @ -orientation -o clean.jpg photo.jpg. Make large photos smaller, and convert HEIC to JPEG, because most browsers can't show it.
 - Only upload files that the user wants in the artifact.
+- Someone who was made an editor of an artifact can upload files for it, without an invite.
 - HTML and Markdown files, and the CSV of a sheet, can't be uploaded. Send them as text.
 - At most ${MAX_UPLOADS_PER_CALL} files per call and 5 MB per file. An account can upload ${MAX_UPLOAD_BYTES_PER_DAY / 1024 / 1024} MB per day.
 - A link works once, for 15 minutes. Keep it secret: whoever has it can send the file. After that, you can use the upload_id for a day, more than once.`;
