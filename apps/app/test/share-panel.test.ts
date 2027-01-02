@@ -3,6 +3,8 @@ import { env, exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import { authorize } from "../src/permissions";
 import { publish } from "../src/publish";
+import { CLOSE_CHECK } from "../src/socket";
+import { connect, until } from "./sockets";
 import { grant, newUser, owner, signedIn } from "./users";
 
 const ORIGIN = "https://usepostcard.app";
@@ -72,6 +74,47 @@ describe("the Share popover", () => {
     expect((await send(id, { remove: email })).note).toBe(`Removed ${email}. Anyone with the link can still open it.`);
   });
 
+  it("makes someone an editor and takes it back, which disconnects open pages", async () => {
+    const id = await create();
+    const friend = await newUser();
+    const email = `${friend.id}@example.com`;
+    const roleOf = () => env.DB.prepare("SELECT role FROM grants WHERE artifact_id = ?").bind(id).first("role");
+
+    const added = await send(id, { add: email, role: "editor" });
+    expect(added).toMatchObject({ status: 200, note: `Added ${email}. Send them the link` });
+    expect(await roleOf()).toBe("editor");
+    expect(added.html).toContain(`data-email="${email}" aria-label="What ${email} can do"><option value="viewer">Can view</option><option value="editor" selected>`);
+    expect((await authorize(env.DB, friend, "edit", id)).ok).toBe(true);
+
+    // An editor's page stays open until the right is taken away.
+    const page = await connect(`/live/${id}`, await signedIn(friend));
+    expect((await send(id, { person: email, role: "editor" })).note).toBe(`${email} can edit now`);
+    const viewer = await send(id, { person: email, role: "viewer" });
+    expect(viewer).toMatchObject({ status: 200, note: `${email} can only view now` });
+    expect(viewer.html).toContain('<option value="viewer" selected>');
+    expect(await roleOf()).toBe("viewer");
+    expect((await authorize(env.DB, friend, "edit", id)).ok).toBe(false);
+    await until(() => expect(page.closed()).toBe(CLOSE_CHECK));
+
+    // Adding again with "Can view" takes it away too.
+    await send(id, { person: email, role: "editor" });
+    const again = await connect(`/live/${id}`, await signedIn(friend));
+    await send(id, { add: email, role: "viewer" });
+    expect(await roleOf()).toBe("viewer");
+    await until(() => expect(again.closed()).toBe(CLOSE_CHECK));
+  });
+
+  it("never adds a grant back with a role change", async () => {
+    const id = await create();
+    const email = "gone@example.com";
+    await send(id, { add: email });
+    await send(id, { remove: email });
+    const late = await send(id, { person: email, role: "editor" });
+    expect(late).toMatchObject({ status: 200, note: `${email} was removed, so nothing changed` });
+    expect(await grantsOf(id)).toEqual([]);
+    expect(late.html).not.toContain(email);
+  });
+
   it("widens and narrows the visibility at once, and leaves no request behind", async () => {
     const id = await create();
     for (const visibility of ["unlisted", "public", "public", "unlisted", "private"]) {
@@ -92,7 +135,8 @@ describe("the Share popover", () => {
 
   it("refuses bad input", async () => {
     const id = await create();
-    for (const fields of [{ add: "ada" }, { visibility: "everyone" }, {}] as Record<string, string>[]) {
+    const fields_ = [{ add: "ada" }, { visibility: "everyone" }, {}, { person: "a@example.com" }, { person: "ada", role: "editor" }];
+    for (const fields of fields_ as Record<string, string>[]) {
       const refused = await send(id, fields);
       expect(refused.status).toBe(400);
       expect(refused.html).toBeUndefined();

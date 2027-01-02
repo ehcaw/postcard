@@ -71,6 +71,10 @@ describe("announce", () => {
         await call("share", { id, email });
         return call("revoke", { id, email });
       }],
+      ["share: editor to viewer", async (id) => {
+        await call("share", { id, email, role: "editor" });
+        return call("share", { id, email, role: "viewer" });
+      }],
       ["set_visibility", (id) => call("set_visibility", { id, visibility: "private" })],
       ["delete", (id) => call("delete", { id })],
       ["take_down", (id) => call("take_down", { id, reason: "Copied photo" })],

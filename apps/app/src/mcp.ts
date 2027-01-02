@@ -915,6 +915,8 @@ async function shareWith(env: Env, user: User, input: z.output<typeof shareInput
   if (!id) return noArtifact();
   const result = await share(env.DB, user, id, input.email, input.role);
   if (!result.ok) return result.error === "bad-email" ? badEmail() : refused(result.error);
+  // Their open pages check again, and lose the editor.
+  if (result.lostEdit) await announce(env, id, "access");
   return sharingResult(id, result, `No email was sent. Send the link to ${result.email}, who must sign in with that address.`);
 }
 

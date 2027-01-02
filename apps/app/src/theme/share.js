@@ -37,26 +37,54 @@
     }
   });
 
-  popover.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    if (sending) return;
+  /** Sends a change. `refocus` finds what gets the focus back once the popover is replaced. */
+  async function send(url, body, refocus) {
+    if (sending) return false;
     sending = true;
-    const body = new URLSearchParams(new FormData(event.target, event.submitter));
     try {
-      const res = await fetch(event.target.action, { method: "POST", body });
+      const res = await fetch(url, { method: "POST", body });
       const { note, html } = await res.json();
       if (html) {
         popover.innerHTML = html;
-        // The button that had the focus is gone.
-        popover.querySelector(body.has("visibility") ? "[name=visibility]:checked" : "[name=add]").focus();
+        // The control that had the focus is gone.
+        (refocus() ?? popover.querySelector("[name=add]")).focus();
       }
       say(note);
       // The dashboard updates its details panel.
       if (res.ok) popover.dispatchEvent(new Event("postcard:shared"));
+      return res.ok;
     } catch {
       say("That may not have been saved. Reload the page to check.");
+      return false;
     } finally {
       sending = false;
     }
+  }
+
+  popover.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const body = new URLSearchParams(new FormData(event.target, event.submitter));
+    send(event.target.action, body, () =>
+      popover.querySelector(body.has("visibility") ? "[name=visibility]:checked" : "[name=add]"),
+    );
+  });
+
+  // Enter in a role picker would send its form as if the first Remove button had been pressed.
+  popover.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.matches("select[data-email]")) event.preventDefault();
+  });
+
+  // A person's role is sent as soon as it's picked, with no button to press.
+  popover.addEventListener("change", async (event) => {
+    const picker = event.target.closest("select[data-email]");
+    if (!picker) return;
+    const { email } = picker.dataset;
+    const body = new URLSearchParams({ person: email, role: picker.value });
+    const previous = [...picker.options].find((option) => option.defaultSelected)?.value;
+    const sent = await send(picker.form.action, body, () =>
+      popover.querySelector(`select[data-email="${CSS.escape(email)}"]`),
+    );
+    // Show what is stored if it wasn't saved, and the popover wasn't replaced.
+    if (!sent && picker.isConnected && previous) picker.value = previous;
   });
 })();

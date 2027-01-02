@@ -368,7 +368,7 @@ async function dashboardPage(request: Request, url: URL, env: Env): Promise<Resp
   const wantedId = url.searchParams.get("id");
   const selected = rows.find((r) => r.id === wantedId) ?? rows[0] ?? null;
   const mine = selected && !selected.role;
-  const emails = mine ? (await listGrants(env.DB, selected.id)).map((grant) => grant.email) : [];
+  const grants = mine ? await listGrants(env.DB, selected.id) : [];
   const heading = show === "shared" ? "Shared with me" : show ? VISIBILITY[show] : "All artifacts";
   const emptyText =
     show === "shared" ? "Nothing shared with you yet." : show ? "Nothing here." : "Nothing here yet. Ask your agent to make something with Postcard.";
@@ -385,9 +385,9 @@ async function dashboardPage(request: Request, url: URL, env: Env): Promise<Resp
 <main class="list"><div class="bar"><h1>${heading}</h1><label class="search">${icon("search", 14)}<input type="search" placeholder="Search" aria-label="Search" autocomplete="off"><kbd>/</kbd></label></div>
 <div class="rows" role="listbox" aria-label="${heading}">${rowsHtml(rows, selected?.id ?? null)}</div>
 <p class="empty"${rows.length === 0 ? "" : " hidden"}>${emptyText}</p><p class="none" hidden>No matches.</p>${more}</main>
-<aside class="inspector" aria-label="Details"${selected ? "" : " hidden"}>${selected ? inspector(selected, emails.length, await preview(env, request, selected)) : ""}</aside>
+<aside class="inspector" aria-label="Details"${selected ? "" : " hidden"}>${selected ? inspector(selected, grants.length, await preview(env, request, selected)) : ""}</aside>
 </div>
-<div id="share" popover tabindex="-1" role="dialog" aria-label="Share">${mine && !selected.takenDown ? panel(selected.id, selected.visibility, emails) : ""}</div>
+<div id="share" popover tabindex="-1" role="dialog" aria-label="Share">${mine && !selected.takenDown ? panel(selected.id, selected.visibility, grants) : ""}</div>
 <dialog id="confirm" aria-label="Delete"><form method="dialog"><p></p><div class="end"><button value="cancel" autofocus>Cancel</button><button class="s-btn" value="delete">Delete</button></div></form></dialog>
 <div id="toast" popover="manual" role="status"></div>
 <script>${script}</script>`,
@@ -402,11 +402,11 @@ async function details(request: Request, url: URL, env: Env): Promise<Response> 
   const id = url.pathname.slice("/dashboard/".length);
   const r = await findRow(env.DB, session.user, id);
   if (!r) return answer(404, { note: GONE });
-  const emails = r.role ? [] : (await listGrants(env.DB, r.id)).map((grant) => grant.email);
+  const grants = r.role ? [] : await listGrants(env.DB, r.id);
   const selected = url.searchParams.get("selected") !== "0";
   return answer(200, {
-    inspector: inspector(r, emails.length, url.searchParams.get("preview") === "0" ? "" : await preview(env, request, r)),
-    share: r.takenDown || r.role ? "" : panel(r.id, r.visibility, emails),
+    inspector: inspector(r, grants.length, url.searchParams.get("preview") === "0" ? "" : await preview(env, request, r)),
+    share: r.takenDown || r.role ? "" : panel(r.id, r.visibility, grants),
     row: row(r, selected),
     // Sharing one's own artifact can change its visibility; nothing here changes the shared count.
     counts: r.role ? {} : await countMine(env.DB, session.user),
